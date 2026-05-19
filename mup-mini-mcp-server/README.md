@@ -1,0 +1,131 @@
+# mup-mini-mcp-server
+
+Scaffolding-style MCP server for iterative development of a single MUP. Loads one `.html` MUP, serves it full-screen in your browser, hot-reloads on file changes, and pipes every user interaction back to Claude through the MCP `claude/channel` extension.
+
+It is intentionally minimal: no catalog, no grid, no workspace, no pipelines, no convenience tools. Just the plumbing you need to iterate on one MUP with an LLM in the loop.
+
+## Install
+
+```bash
+npm install -g mup-mini-mcp-server
+# or
+npx mup-mini-mcp-server ./path/to/mup.html
+```
+
+## Claude Code setup
+
+```bash
+claude mcp add --transport stdio --scope user mup-mini -- \
+  npx mup-mini-mcp-server ./path/to/mup.html
+```
+
+Then enable channel events:
+
+```bash
+claude --dangerously-load-development-channels server:mup-mini
+```
+
+## Design scope
+
+> **mup-mini is the MUP protocol's faithful implementation in the "single MUP" case.**
+>
+> It is **not** a slimmed-down `mup-mcp-server`. It is a different host that intentionally does not implement any platform extensions. The MUP protocol itself is one spec, one SDK — what differs is which host you run a MUP on.
+
+### Host assumptions
+
+- Browser host (Chrome / Safari / Firefox / Chromium-based)
+- Isolation via sandboxed iframe (MUP spec §8 leaves the isolation mechanism to the host; in practice, iframe is the only option for a browser host that needs DOM)
+- JSON-RPC 2.0 over `MessageChannel` between the host shell and the iframe-loaded MUP
+
+### What focus implements (the protocol core)
+
+| SDK method | Behavior on focus |
+|---|---|
+| `mup.registerFunction(name, handler)` | Register a function the agent can call |
+| `mup.onReady(cb)` / `mup.onThemeChange(cb)` | Lifecycle callbacks (theme is hardcoded `"light"`) |
+| `mup.notifyInteraction(action, summary, data?)` | Pushed to agent as `<channel action="<action>">summary</channel>` |
+| `mup.updateState(summary, data?)` | Pushed to agent as `<channel action="state">summary</channel>` |
+| `mup.emitEvent(event, data?)` | Pushed to agent as `<channel action="event:<event>">event</channel>` |
+| Manifest parsing | Required fields, function declarations, no platform-extension fields |
+| Hot reload | File watcher → re-bundle → rebuild iframe |
+
+All three notification methods share a per-MUP 500 ms debounce. If the manifest declares a function named `sendMessage` or `speak`, the channel push automatically adds `reply_function` / `reply_mup_id` meta so the agent knows how to reply through the MUP.
+
+### What focus deliberately does NOT implement
+
+| Feature | Why not |
+|---|---|
+| `mup.system(*)` — `readFile`, `writeFile`, `deleteFile`, `scanDirectory`, etc. | Platform extension. The agent has filesystem tools through its own harness; pass data to the MUP via `functionArgs` instead. |
+| `mup.registerWorkspace` / `.mup/<mupId>/` dedicated dirs | Platform extension. |
+| HTTP `/ws-file?path=` endpoint for iframe-side asset loading | Platform extension. |
+| Multi-MUP catalog / grid / pipes / scheduler / multi-instance | Out of scope — focus is single-MUP. |
+| System MUPs (mup-chat, mup-voice) | If you need a chat or voice UI, build it as your own MUP. |
+| Permission relay (forwarding MCP tool prompts to the browser) | Browser handles its own permission prompts natively. |
+| Workspace persistence across sessions | No state to persist. |
+| Polling / `checkInteractions` tool | Channel push is the only event path. |
+| `--enable=...` / capability system / runtime permission tools | No platform extensions to toggle. |
+
+### Which MUPs are focus-friendly?
+
+A MUP runs on focus if it uses only:
+
+1. The protocol-core SDK methods listed above
+2. Browser-native APIs (`fetch`, `getUserMedia`, `localStorage`, `navigator.clipboard`, drag-and-drop, `FileReader`, etc.)
+
+A MUP needs `mup-mcp-server` (the dashboard host) if it relies on:
+
+- `mup.system(*)` for filesystem I/O
+- `registerWorkspace` for dedicated storage
+- Communication with other MUPs
+
+In this repo's `mups/` folder:
+
+- **focus-friendly**: `notes`, `timer`, `pixel-art`, `chord-pad`, `sound-pad`, `progress`, `voice`, `diagram`, `star-map`
+- **dashboard-only**: `pdf-reader`, `markdown`, `slides` (use `mup.system` for file I/O)
+
+## Browser permissions
+
+The iframe is created with:
+
+```
+allow="microphone; camera; clipboard-read; clipboard-write"
+```
+
+The browser itself shows the actual permission dialog the first time a MUP calls `getUserMedia()` / `navigator.clipboard.*` / etc. focus does not gate, mediate, or persist these grants — that's the browser's job.
+
+To restrict what the iframe can request, edit the `allow` attribute in `ui/index.html`. There is no CLI flag for this; focus is a dev tool, not a runtime permission system.
+
+## Comparison vs `mup-mcp-server`
+
+| | `mup-mcp-server` | `mup-mini-mcp-server` |
+|---|---|---|
+| Role | Platform showcasing MUP collaboration features | Protocol-core host for a single MUP |
+| MUPs loaded | Many (catalog + grid + chat coexistence) | Exactly one |
+| Platform extensions (`mup.system(*)`, workspace, etc.) | Implemented | **Not implemented** |
+| Tools | `mup` with many actions | `mup` (call function) + `load` (switch target) |
+| UI | Dashboard with chat, voice, drawer, grid | Full-screen iframe, no chrome |
+| Use case | Daily-driver assistant, multi-tool workflows | Build / iterate on one agentic app's UI |
+
+## Workflow
+
+Edit the `.html` file → the watcher detects the change, re-bundles, and pushes a fresh copy to the browser iframe → the user clicks / types → the MUP calls `mup.notifyInteraction(...)` (or `updateState` / `emitEvent`) → a `<channel>` event arrives at the agent → the agent calls the `mup` tool to react → loop.
+
+## CLI
+
+```
+mup-mini [mup-file.html | mup-directory/]
+  --port <port>     UI port (default 3210)
+  --no-open         Do not auto-open the browser
+  -h, --help        Show help
+```
+
+The target is optional. If omitted, the server starts empty; Claude can load a MUP at runtime with the `load` tool. If you pass a directory, the server treats `<dir>/index.html` as the entry point and bundles local `<link>` / `<script>` references on every reload.
+
+## Tools
+
+- **`mup`** — call a function on the currently focused MUP. Schema: `{ functionName: string, functionArgs?: object }`. The tool description is rebuilt from the manifest on every hot reload, so it always reflects the current function list.
+- **`load`** — switch the focused MUP at runtime. Schema: `{ path: string }`. Replaces the current MUP, repoints the file watcher, and updates the browser. Lets you (or Claude) jump between MUPs without editing config or restarting.
+
+## License
+
+MIT

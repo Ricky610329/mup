@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MUP Mini</title>
+<style>
+  html, body { margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden; background: #fff; }
+  iframe { display: block; width: 100vw; height: 100vh; border: 0; }
+</style>
+</head>
+<body>
+<iframe
+  id="mup-frame"
+  allow="microphone; camera; clipboard-read; clipboard-write"
+></iframe>
+<script>
+// ---- MUP SDK (injected into the focused MUP's iframe) ----
+const MUP_SDK_SOURCE = `
+class MupSDK {
+  constructor() {
+    this._port = null; this._functions = new Map(); this._readyCallback = null;
+    this._pendingRequests = new Map(); this._nextId = 1; this._initialized = false;
+    this._themeCallback = null; this.theme = 'light';
+    window.addEventListener("message", (event) => {
+      if (event.data && event.data.type === "mup:init" && event.ports[0]) {
+        this._port = event.ports[0];
+        this._port.onmessage = (msg) => this._handleMessage(msg.data);
+      }
+    });
+  }
+  registerFunction(name, handler) { this._functions.set(name, handler); }
+  onReady(callback) { this._readyCallback = callback; if (this._initialized && this._initParams) callback(this._initParams); }
+  onThemeChange(callback) { this._themeCallback = callback; if (this.theme) callback(this.theme); }
+  updateState(summary, data) { this._notify("notifications/state/update", { summary, data }); }
+  notifyInteraction(action, summary, data) { this._notify("notifications/interaction", { action, summary, data }); }
+  emitEvent(event, data) { this._notify("notifications/event", { event, data }); }
+  _handleMessage(data) {
+    if (!data || data.jsonrpc !== "2.0") return;
+    if ("id" in data && !("method" in data)) {
+      const p = this._pendingRequests.get(data.id);
+      if (p) { this._pendingRequests.delete(data.id); data.error ? p.reject(new Error(data.error.message)) : p.resolve(data.result); }
+      return;
+    }
+    if ("id" in data && "method" in data) { this._handleRequest(data); return; }
+    if ("method" in data) { this._handleNotification(data); return; }
+  }
+  _handleNotification(msg) {
+    if (msg.method === "notifications/shutdown") this._notify("notifications/shutdown/complete", {});
+    if (msg.method === "notifications/theme") {
+      this.theme = msg.params?.theme || 'light';
+      if (this._themeCallback) this._themeCallback(this.theme);
+    }
+  }
+  async _handleRequest(msg) {
+    const { id, method, params } = msg;
+    if (method === "initialize") {
+      this._initParams = params; this._initialized = true;
+      if (params.theme) { this.theme = params.theme; }
+      this._sendResponse(id, { protocolVersion: "mup/2026-03-17", mupInfo: { name: document.title || "MUP", version: "1.0.0" } });
+      if (this._themeCallback) this._themeCallback(this.theme);
+      if (this._readyCallback) this._readyCallback(params);
+      return;
+    }
+    if (method === "functions/call") {
+      const handler = this._functions.get(params.name);
+      if (!handler) { this._sendError(id, -32603, "Function not registered: " + params.name); return; }
+      try { this._sendResponse(id, await handler(params.arguments, params.source)); }
+      catch (e) { this._sendError(id, -32603, e.message || "Internal error"); }
+      return;
+    }
+    this._sendError(id, -32601, "Method not found: " + method);
+  }
+  _sendResponse(id, result) { if (this._port) this._port.postMessage({ jsonrpc: "2.0", id, result }); }
+  _sendError(id, code, message) { if (this._port) this._port.postMessage({ jsonrpc: "2.0", id, error: { code, message } }); }
+  _notify(method, params) { if (this._port) this._port.postMessage({ jsonrpc: "2.0", method, params }); }
+  _request(method, params) {
+    if (!this._port) return Promise.reject(new Error("Not connected"));
+    const id = this._nextId++;
+    return new Promise((resolve, reject) => { this._pendingRequests.set(id, { resolve, reject }); this._port.postMessage({ jsonrpc: "2.0", id, method, params }); });
+  }
+}
+const mup = new MupSDK();
+`;
+
+// ---- Bridge state ----
+let ws = null;
+let port = null;           // MessageChannel port to current iframe
+let currentBlobUrl = null;
+let currentMupId = null;
+let nextInitId = 1;
+const iframe = document.getElementById("mup-frame");
+
+// ---- Load a MUP into the iframe ----
+function loadMup(mupId, html /*, manifest */) {
+  currentMupId = mupId;
+
+  // Inject SDK
+  const sdkScript = `<script>${MUP_SDK_SOURCE}<\/script>`;
+  let injected = html;
+  if (injected.includes("</head>")) {
+    injected = injected.replace("</head>", sdkScript + "\n</head>");
+  } else if (injected.includes("<body")) {
+    injected = injected.replace(/<body([^>]*)>/, `<body$1>\n${sdkScript}`);
+  } else {
+    injected = sdkScript + "\n" + injected;
+  }
+  injected = injected.replace(/<script[^>]*src="[^"]*mup-sdk\.js"[^>]*><\/script>/g, "");
+
+  // Revoke any old blob
+  if (currentBlobUrl) {
+    try { URL.revokeObjectURL(currentBlobUrl); } catch (_) {}
+    currentBlobUrl = null;
+  }
+
+  const blob = new Blob([injected], { type: "text/html" });
+  const blobUrl = URL.createObjectURL(blob);
+  currentBlobUrl = blobUrl;
+
+  // Set up MessageChannel
+  const channel = new MessageChannel();
+  port = channel.port1;
+  port.onmessage = (e) => handleMupMessage(e.data);
+
+  iframe.onload = () => {
+    iframe.contentWindow.postMessage({ type: "mup:init" }, "*", [channel.port2]);
+    const initId = nextInitId++;
+    const initParams = {
+      protocolVersion: "mup/2026-03-17",
+      hostInfo: { name: "mup-mini", version: "0.1.0" },
+      theme: "light",
+    };
+    port.postMessage({
+      jsonrpc: "2.0",
+      id: initId,
+      method: "initialize",
+      params: initParams,
+    });
+  };
+  iframe.onerror = () => {
+    console.error("[mup-mini-ui] iframe failed to load");
+  };
+  iframe.src = blobUrl;
+}
+
+// ---- Handle messages from the MUP (postMessage from iframe) ----
+const pendingCalls = new Map(); // jsonrpc id → { callId }
+
+function handleMupMessage(data) {
+  if (!data || data.jsonrpc !== "2.0") return;
+
+  // Response to a request we sent
+  if ("id" in data && !("method" in data)) {
+    const pending = pendingCalls.get(data.id);
+    if (pending) {
+      pendingCalls.delete(data.id);
+      const result = data.error
+        ? { content: [{ type: "text", text: data.error.message || "Function error" }], isError: true }
+        : (data.result || { content: [{ type: "text", text: "" }], isError: false });
+      sendToServer({ type: "result", callId: pending.callId, result });
+      return;
+    }
+    // initialize response: signal mup-loaded
+    if (currentMupId) {
+      sendToServer({ type: "mup-loaded", mupId: currentMupId });
+    }
+    return;
+  }
+
+  // Notification from MUP
+  if ("method" in data && !("id" in data)) {
+    if (!currentMupId) return;
+    const p = data.params || {};
+    if (data.method === "notifications/interaction") {
+      sendToServer({
+        type: "interaction",
+        mupId: currentMupId,
+        action: p.action || "",
+        summary: p.summary || "",
+        data: p.data,
+      });
+    } else if (data.method === "notifications/state/update") {
+      sendToServer({
+        type: "state",
+        mupId: currentMupId,
+        summary: p.summary || "",
+        data: p.data,
+      });
+    } else if (data.method === "notifications/event") {
+      sendToServer({
+        type: "event",
+        mupId: currentMupId,
+        event: p.event || "",
+        data: p.data,
+      });
+    }
+  }
+}
+
+// ---- Server-bound calls ----
+function callMupFunction(callId, mupId, fn, args) {
+  if (!port) {
+    sendToServer({
+      type: "result",
+      callId,
+      result: { content: [{ type: "text", text: "MUP iframe not initialized" }], isError: true },
+    });
+    return;
+  }
+  const id = nextInitId++;
+  pendingCalls.set(id, { callId });
+  port.postMessage({
+    jsonrpc: "2.0",
+    id,
+    method: "functions/call",
+    params: { name: fn, arguments: args || {} },
+  });
+}
+
+// ---- WebSocket ----
+function sendToServer(msg) {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(msg));
+  }
+}
+
+function connect() {
+  ws = new WebSocket(`ws://${location.host}`);
+  ws.onopen = () => {
+    sendToServer({ type: "ready" });
+  };
+  ws.onmessage = (event) => {
+    let msg;
+    try { msg = JSON.parse(event.data); } catch { return; }
+    if (msg.type === "load-mup") {
+      loadMup(msg.mupId, msg.html, msg.manifest);
+    } else if (msg.type === "call") {
+      callMupFunction(msg.callId, msg.mupId, msg.fn, msg.args);
+    }
+  };
+  ws.onclose = () => {
+    ws = null;
+    setTimeout(connect, 1000);
+  };
+  ws.onerror = () => {
+    try { ws.close(); } catch (_) {}
+  };
+}
+
+connect();
+</script>
+</body>
+</html>
