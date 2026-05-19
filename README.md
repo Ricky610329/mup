@@ -7,7 +7,7 @@
 
 > Bring interactive UI into LLM chat — so anyone can experience agentic AI, not just developers.
 
-Current version: 0.2.8 | Protocol: `mup/2026-03-17`
+Current version: 0.2.11 | Protocol: `mup/2026-03-17`
 
 ## Demos
 
@@ -64,9 +64,19 @@ MUP changes this. It puts clickable, visual UI right inside the chat — so anyo
 - **PDF Reader** — PDF viewer with page text extraction and region selection/capture
 - **Markdown** — Markdown workspace with annotations and document management
 - **Sound Pad** — 16-pad synthesizer with sequencer, per-track volume, and event system ([demo](https://youtu.be/e5JqRT9t5vU))
+- **Chord Pad** — Music theory keyboard with 5 synth voices, chord progressions, and melody playback
+- **Diagram** — Auto-layouted node-and-edge diagrams (flowcharts, mind maps, architectures) with multiple layout algorithms
+- **Star Map** — Location-based interactive star map with constellations, ecliptic, and Milky Way
 - **Voice** — Speech synthesis and recognition (Jarvis mode)
+- **Notes** — Sticky-note workspace with groups, styles, and export
+- **Pixel Art** — Pixel canvas with shapes, ASCII patterns, fills, and PNG export
+- **Timer** — Countdown timer / stopwatch with event-driven completion
 - **Progress** — Task progress tracking
-- More examples in [`archive/examples/`](archive/examples/) (pixel art, games, productivity, etc.)
+- More examples in [`archive/examples/`](archive/examples/) (games, productivity, etc.)
+
+## Focused Development
+
+For iteratively building a single MUP with Claude (edit `.html` → Chrome hot reloads → user interacts → channel pushes back to Claude → repeat), see [`mup-mini-mcp-server`](mup-mini-mcp-server/) — a scaffolding-style sibling that loads exactly one MUP and provides only the plumbing: hot reload, WebSocket bridge, and channel push. No catalog, no grid, no extras.
 
 ## Docs
 
@@ -117,8 +127,6 @@ claude --dangerously-load-development-channels server:mup
 ```
 
 This lets MUPs deliver user actions to Claude in real time. Without this flag, all MUP features still work — interactions are just delivered via polling instead of push.
-
-> **Known issue (March 2026):** Claude Code v2.1.80+ has a bug where `notifications/claude/channel` events are silently dropped and never reach the conversation. This affects all MCP channel implementations. MUP still works via polling (`checkInteractions`), but real-time push is broken. See [anthropics/claude-code#36431](https://github.com/anthropics/claude-code/issues/36431) for tracking.
 
 ### With Claude Desktop
 

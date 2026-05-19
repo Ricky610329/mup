@@ -55,7 +55,11 @@ A **MUP** is an interactive UI component that lives inside an LLM chat. It's a s
 
 The user operates it by clicking buttons; the LLM operates it through function calls. Both sides see each other's actions in real time.
 
-Includes a built-in Chat widget. Load your own MUP `.html` files via `--mups-dir`, or use the ones in the [mups/](https://github.com/Ricky610329/mup/tree/main/mups) folder (Slides, Voice, Progress).
+Includes a built-in Chat widget. Load your own MUP `.html` files via `--mups-dir`, or use the ones in the [mups/](https://github.com/Ricky610329/mup/tree/main/mups) folder (Slides, PDF Reader, Markdown, Sound Pad, Chord Pad, Diagram, Star Map, Voice, Notes, Pixel Art, Timer, Progress).
+
+## Iterating on a single MUP?
+
+If you're developing one MUP with Claude — editing the `.html` and watching it hot-reload — use the sibling [`mup-mini-mcp-server`](https://github.com/Ricky610329/mup/tree/main/mup-mini-mcp-server) instead. It's a scaffolding-only variant: one MUP, full screen, hot reload, channel push. No catalog, no grid, no built-in chat.
 
 ## Links
 

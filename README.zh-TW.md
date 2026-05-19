@@ -7,7 +7,7 @@
 
 > 在 LLM 聊天介面裡放進可互動的 UI — 讓每個人都能體驗 agentic AI，不只是開發者。
 
-目前版本：0.2.8 | 協議版本：`mup/2026-03-17`
+目前版本：0.2.11 | 協議版本：`mup/2026-03-17`
 
 ## 示範
 
@@ -64,9 +64,19 @@ MUP 把可以點、可以看、可以操作的 UI 直接放進聊天裡 — 不�
 - **PDF Reader** — PDF 閱覽器，支援頁面文字擷取與區域選取/截圖
 - **Markdown** — Markdown 工作區，支援標註與文件管理
 - **Sound Pad** — 16 鍵合成器，含音序器、獨立音量、事件系統（[示範](https://youtu.be/e5JqRT9t5vU)）
+- **Chord Pad** — 音樂理論鍵盤，5 種合成音色、和弦進行與旋律播放
+- **Diagram** — 自動排版的節點圖（流程圖、心智圖、架構圖），多種版面演算法
+- **Star Map** — 位置感知的互動星空圖，含星座、黃道與銀河
 - **Voice** — 語音合成與辨識（Jarvis 模式）
+- **Notes** — 便利貼工作區，支援分組、樣式、匯出
+- **Pixel Art** — 像素畫板，含形狀、ASCII 模板、填色、PNG 匯出
+- **Timer** — 倒數計時 / 碼錶，含事件驅動的完成通知
 - **Progress** — 任務進度追蹤
-- 更多範例在 [`archive/examples/`](archive/examples/)（像素畫、遊戲、生產力工具等）
+- 更多範例在 [`archive/examples/`](archive/examples/)（遊戲、生產力工具等）
+
+## 聚焦式開發
+
+如果想一邊跟 Claude 對話、一邊迭代開發單一 MUP（改 `.html` → Chrome 自動 hot reload → 使用者操作 → channel 推回 Claude → 重複），請改用 [`mup-mini-mcp-server`](mup-mini-mcp-server/) — 這是一個 scaffolding 風格的姊妹 server，只載入一個 MUP，只提供 plumbing：hot reload、WebSocket bridge、channel push。沒有目錄、沒有格狀面板、沒有附加功能。
 
 ## 文件
 
@@ -117,8 +127,6 @@ claude --dangerously-load-development-channels server:mup
 ```
 
 這讓 MUP 可以即時將使用者的操作傳遞給 Claude。不加此 flag 時，所有功能仍然正常運作，只是互動會透過 polling 而非即時推送。
-
-> **已知問題（2026 年 3 月）：** Claude Code v2.1.80+ 存在一個 bug，`notifications/claude/channel` 事件會被靜默丟棄，無法送達對話。此問題影響所有 MCP channel 實作。MUP 仍可透過 polling（`checkInteractions`）使用，但即時推送暫時無法運作。追蹤 issue：[anthropics/claude-code#36431](https://github.com/anthropics/claude-code/issues/36431)。
 
 ### 搭配 Claude Desktop
 
