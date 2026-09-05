@@ -4,6 +4,8 @@ MCP server that turns HTML [MUP](https://github.com/Ricky610329/mup) panels into
 
 ## Install
 
+Requires Node.js 22.13 or newer.
+
 ```bash
 npm install -g mup-mcp-server
 ```
@@ -48,6 +50,12 @@ Add to `claude_desktop_config.json`:
 --port <port>        UI panel port (default: 3200)
 --no-open            Don't auto-open the browser
 ```
+
+## Development
+
+Run `npm ci` and `npm test` in this directory. Tests rebuild TypeScript first. The repository root also provides `npm run setup` and `npm test` for both servers.
+
+The server binds to `127.0.0.1`, checks browser origins, and resolves symlinks when checking file access. MUPs run with same-origin browser access and must be trusted; workspace registration grants access to the working directory.
 
 ## What is MUP?
 

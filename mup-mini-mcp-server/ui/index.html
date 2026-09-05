@@ -11,6 +11,8 @@
 <body>
 <iframe
   id="mup-frame"
+  title="Active MUP"
+  sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"
   allow="microphone; camera; clipboard-read; clipboard-write"
 ></iframe>
 <script>
@@ -22,7 +24,7 @@ class MupSDK {
     this._pendingRequests = new Map(); this._nextId = 1; this._initialized = false;
     this._themeCallback = null; this.theme = 'light';
     window.addEventListener("message", (event) => {
-      if (event.data && event.data.type === "mup:init" && event.ports[0]) {
+      if (event.source === window.parent && event.data && event.data.type === "mup:init" && event.ports[0]) {
         this._port = event.ports[0];
         this._port.onmessage = (msg) => this._handleMessage(msg.data);
       }
@@ -92,6 +94,8 @@ const iframe = document.getElementById("mup-frame");
 
 // ---- Load a MUP into the iframe ----
 function loadMup(mupId, html /*, manifest */) {
+  if (port) { port.onmessage = null; port.close(); }
+  pendingCalls.clear();
   currentMupId = mupId;
 
   // Inject SDK
@@ -119,7 +123,7 @@ function loadMup(mupId, html /*, manifest */) {
   // Set up MessageChannel
   const channel = new MessageChannel();
   port = channel.port1;
-  port.onmessage = (e) => handleMupMessage(e.data);
+  port.onmessage = (e) => { if (port === channel.port1) handleMupMessage(e.data); };
 
   iframe.onload = () => {
     iframe.contentWindow.postMessage({ type: "mup:init" }, "*", [channel.port2]);
@@ -129,7 +133,7 @@ function loadMup(mupId, html /*, manifest */) {
       hostInfo: { name: "mup-mini", version: "0.1.0" },
       theme: "light",
     };
-    port.postMessage({
+    channel.port1.postMessage({
       jsonrpc: "2.0",
       id: initId,
       method: "initialize",
@@ -198,7 +202,7 @@ function handleMupMessage(data) {
 
 // ---- Server-bound calls ----
 function callMupFunction(callId, mupId, fn, args) {
-  if (!port) {
+  if (!port || mupId !== currentMupId) {
     sendToServer({
       type: "result",
       callId,
@@ -212,7 +216,7 @@ function callMupFunction(callId, mupId, fn, args) {
     jsonrpc: "2.0",
     id,
     method: "functions/call",
-    params: { name: fn, arguments: args || {} },
+    params: { name: fn, arguments: args || {}, source: "llm" },
   });
 }
 
@@ -237,9 +241,9 @@ function connect() {
       callMupFunction(msg.callId, msg.mupId, msg.fn, msg.args);
     }
   };
-  ws.onclose = () => {
+  ws.onclose = (event) => {
     ws = null;
-    setTimeout(connect, 1000);
+    if (event.code !== 4001) setTimeout(connect, 1000);
   };
   ws.onerror = () => {
     try { ws.close(); } catch (_) {}

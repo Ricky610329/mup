@@ -6,6 +6,8 @@ It is intentionally minimal: no catalog, no grid, no workspace, no pipelines, no
 
 ## Install
 
+Requires Node.js 22.13 or newer.
+
 ```bash
 npm install -g mup-mini-mcp-server
 # or
@@ -14,16 +16,44 @@ npx mup-mini-mcp-server ./path/to/mup.html
 
 ## Claude Code setup
 
+Register the server:
+
 ```bash
 claude mcp add --transport stdio --scope user mup-mini -- \
   npx mup-mini-mcp-server ./path/to/mup.html
 ```
 
-Then enable channel events:
+### Real-time channel events (the dev flag)
+
+The MUP pushes interactions back to the agent through `notifications/claude/channel` —
+an experimental mechanism that Claude Code only honors when started with:
 
 ```bash
 claude --dangerously-load-development-channels server:mup-mini
 ```
+
+**Without this flag, channel events are silently dropped on the client side.**
+The agent can still call MUP functions, but it won't see what the user does
+in the MUP.
+
+You need the flag when the agent must react to user actions:
+
+- Games where the agent responds to user moves (chess, go, cards, board games)
+- Chat or voice assistants embedded in the MUP
+- Drawing or editing copilots that react to user strokes
+- Any "user does X, agent does Y in response" pattern
+
+You can skip the flag for one-shot rendering:
+
+- "Generate a pixel art of X" (agent draws, user views)
+- "Make slides about Y" (agent builds, user reviews)
+- "Show me a flowchart of Z" (agent creates, user observes)
+
+If the agent does not react to clicks, check `/mcp` for a connected server and confirm that channels are enabled. For this custom server, restart with the development flag above. Organization channel policy can still block it. See the [official channels reference](https://code.claude.com/docs/en/channels-reference).
+
+> The server's MCP `instructions` field also tells the agent about this
+> requirement, so it should proactively warn you when you describe a real-time
+> use case without the flag enabled.
 
 ## Design scope
 
@@ -34,12 +64,12 @@ claude --dangerously-load-development-channels server:mup-mini
 ### Host assumptions
 
 - Browser host (Chrome / Safari / Firefox / Chromium-based)
-- Isolation via sandboxed iframe (MUP spec §8 leaves the isolation mechanism to the host; in practice, iframe is the only option for a browser host that needs DOM)
+- A sandboxed, same-origin iframe for trusted MUPs; same-origin access is retained for browser storage and media APIs
 - JSON-RPC 2.0 over `MessageChannel` between the host shell and the iframe-loaded MUP
 
-### What focus implements (the protocol core)
+### What mup-mini implements (the protocol core)
 
-| SDK method | Behavior on focus |
+| SDK method | Behavior on mup-mini |
 |---|---|
 | `mup.registerFunction(name, handler)` | Register a function the agent can call |
 | `mup.onReady(cb)` / `mup.onThemeChange(cb)` | Lifecycle callbacks (theme is hardcoded `"light"`) |
@@ -51,23 +81,23 @@ claude --dangerously-load-development-channels server:mup-mini
 
 All three notification methods share a per-MUP 500 ms debounce. If the manifest declares a function named `sendMessage` or `speak`, the channel push automatically adds `reply_function` / `reply_mup_id` meta so the agent knows how to reply through the MUP.
 
-### What focus deliberately does NOT implement
+### What mup-mini deliberately does NOT implement
 
 | Feature | Why not |
 |---|---|
 | `mup.system(*)` — `readFile`, `writeFile`, `deleteFile`, `scanDirectory`, etc. | Platform extension. The agent has filesystem tools through its own harness; pass data to the MUP via `functionArgs` instead. |
 | `mup.registerWorkspace` / `.mup/<mupId>/` dedicated dirs | Platform extension. |
 | HTTP `/ws-file?path=` endpoint for iframe-side asset loading | Platform extension. |
-| Multi-MUP catalog / grid / pipes / scheduler / multi-instance | Out of scope — focus is single-MUP. |
+| Multi-MUP catalog / grid / pipes / scheduler / multi-instance | Out of scope — mup-mini is single-MUP. |
 | System MUPs (mup-chat, mup-voice) | If you need a chat or voice UI, build it as your own MUP. |
 | Permission relay (forwarding MCP tool prompts to the browser) | Browser handles its own permission prompts natively. |
 | Workspace persistence across sessions | No state to persist. |
-| Polling / `checkInteractions` tool | Channel push is the only event path. |
+| Polling / `checkInteractions` tool | Channel push is the only event path (see flag requirement above). |
 | `--enable=...` / capability system / runtime permission tools | No platform extensions to toggle. |
 
-### Which MUPs are focus-friendly?
+### Which MUPs are mup-mini-friendly?
 
-A MUP runs on focus if it uses only:
+A MUP runs on mup-mini if it uses only:
 
 1. The protocol-core SDK methods listed above
 2. Browser-native APIs (`fetch`, `getUserMedia`, `localStorage`, `navigator.clipboard`, drag-and-drop, `FileReader`, etc.)
@@ -80,7 +110,7 @@ A MUP needs `mup-mcp-server` (the dashboard host) if it relies on:
 
 In this repo's `mups/` folder:
 
-- **focus-friendly**: `notes`, `timer`, `pixel-art`, `chord-pad`, `sound-pad`, `progress`, `voice`, `diagram`, `star-map`
+- **mup-mini-friendly**: `notes`, `timer`, `pixel-art`, `chord-pad`, `sound-pad`, `progress`, `voice`, `diagram`, `star-map`, `chess`
 - **dashboard-only**: `pdf-reader`, `markdown`, `slides` (use `mup.system` for file I/O)
 
 ## Browser permissions
@@ -91,9 +121,15 @@ The iframe is created with:
 allow="microphone; camera; clipboard-read; clipboard-write"
 ```
 
-The browser itself shows the actual permission dialog the first time a MUP calls `getUserMedia()` / `navigator.clipboard.*` / etc. focus does not gate, mediate, or persist these grants — that's the browser's job.
+The browser itself shows the actual permission dialog the first time a MUP calls `getUserMedia()` / `navigator.clipboard.*` / etc. mup-mini does not gate, mediate, or persist these grants — that's the browser's job.
 
-To restrict what the iframe can request, edit the `allow` attribute in `ui/index.html`. There is no CLI flag for this; focus is a dev tool, not a runtime permission system.
+To restrict what the iframe can request, edit the `allow` attribute in `ui/index.html`. There is no CLI flag for this; mup-mini is a dev tool, not a runtime permission system.
+
+The HTTP/WebSocket listener binds to `127.0.0.1` and rejects unrelated browser origins. The iframe's same-origin setting means it is not a security boundary for untrusted HTML. Load panels you trust.
+
+## Development
+
+From this package directory, run `npm ci` then `npm test`. Tests rebuild TypeScript first. From the repository root, `npm run setup` and `npm test` cover both hosts.
 
 ## Comparison vs `mup-mcp-server`
 

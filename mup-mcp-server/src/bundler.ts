@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { isWithinPath } from "./access.js";
 
 /**
  * Bundle a directory-based MUP into a single HTML string.
@@ -7,7 +8,7 @@ import * as path from "node:path";
  * by inlining their file contents. External URLs are left untouched.
  */
 export function bundleHtml(indexPath: string): string {
-  const dir = path.dirname(indexPath);
+  const dir = path.resolve(path.dirname(indexPath));
   let html = fs.readFileSync(indexPath, "utf-8");
 
   // Inline <link rel="stylesheet" href="./...">
@@ -36,7 +37,7 @@ function isRelativePath(ref: string): boolean {
 
 function isEscaping(dir: string, ref: string): boolean {
   const resolved = path.resolve(dir, ref);
-  return !resolved.startsWith(dir + path.sep) && resolved !== dir;
+  return !isWithinPath(dir, resolved);
 }
 
 function inlineCss(dir: string, href: string, originalTag: string): string {

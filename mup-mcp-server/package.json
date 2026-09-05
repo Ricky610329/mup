@@ -1,9 +1,12 @@
 {
   "name": "mup-mcp-server",
   "version": "0.2.11",
-  "description": "MCP server that turns HTML MUP panels into interactive tools for LLMs — render UI, call functions, and pipe data between panels",
+  "description": "MCP server that turns HTML MUP panels into interactive tools for LLMs \u2014 render UI, call functions, and pipe data between panels",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "author": "Ricky610329",
   "repository": {
     "type": "git",
@@ -28,21 +31,26 @@
   },
   "files": [
     "dist",
+    "!dist/__tests__",
     "ui"
   ],
   "scripts": {
     "build": "tsc",
     "prepare": "npm run build",
     "start": "node dist/index.js",
+    "pretest": "npm run build",
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
+    "dompurify": "^3.4.14",
     "ws": "^8.18.0"
   },
   "devDependencies": {
+    "@types/jsdom": "^30.0.0",
     "@types/node": "^22.0.0",
     "@types/ws": "^8.5.0",
+    "jsdom": "^29.1.1",
     "typescript": "^5.7.0"
   }
 }

@@ -86,3 +86,8 @@ describe("parseManifest", () => {
     assert.equal(m.functions[0].description, "ping");
   });
 });
+
+it('accepts attributes around the manifest type and uppercase HTML tags', () => {
+  const manifest = parseManifest('<SCRIPT id="manifest" TYPE="application/mup-manifest" data-version="1">{"name":"Flexible"}</SCRIPT>', '/flex.html');
+  assert.equal(manifest.name, 'Flexible');
+});

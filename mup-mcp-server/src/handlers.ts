@@ -24,8 +24,8 @@ export const text = (t: string) => ({ type: "text" as const, text: t });
 
 export function parseArgs(raw: unknown): Record<string, unknown> {
   if (!raw) return {};
-  if (typeof raw === "string") { try { return JSON.parse(raw); } catch { return {}; } }
-  if (typeof raw === "object") return raw as Record<string, unknown>;
+  if (typeof raw === "string") { try { return parseArgs(JSON.parse(raw)); } catch { return {}; } }
+  if (typeof raw === "object" && !Array.isArray(raw)) return raw as Record<string, unknown>;
   return {};
 }
 
@@ -187,7 +187,7 @@ export function handlePipe(pipeline: PipelineManager, args: Record<string, unkno
 
   if (sub === "enable") {
     if (!args.pipeId) return { content: [text('Provide "pipeId".')], isError: true };
-    return { content: [text(pipeline.enablePipe(args.pipeId as string) ? `Enabled ${args.pipeId}` : `Pipe not found: ${args.pipeId}`)] };
+    return { content: [text(pipeline.enablePipe(args.pipeId as string) ? `Enabled ${args.pipeId}` : `Pipe not found or enabling would create a cycle: ${args.pipeId}`)] };
   }
 
   if (sub === "disable") {
@@ -212,7 +212,7 @@ export async function handleToolCall(
   if (args.action === "detail") {
     const mupId = args.mupId as string;
     if (!mupId) return { content: [text('Provide "mupId".')], isError: true };
-    const entry = manager.getCatalog().find(e => e.manifest.id === mupId);
+    const entry = manager.get(mupId) || manager.getCatalog().find(e => e.manifest.id === mupId);
     if (!entry) return { content: [text(`MUP not found: ${mupId}`)], isError: true };
     return { content: [text(buildMupDetail(entry.manifest))] };
   }
@@ -347,7 +347,8 @@ export async function handleToolCall(
   // Lightweight schema validation: check required fields and basic types
   const mup = manager.get(mupId);
   const fnDef = mup?.manifest.functions.find(f => f.name === fn);
-  if (fnDef?.inputSchema) {
+  if (!fnDef) return { content: [text(`Function "${fn}" not declared in manifest.`)], isError: true };
+  if (fnDef.inputSchema) {
     const schema = fnDef.inputSchema;
     const required = (schema.required || []) as string[];
     const properties = (schema.properties || {}) as Record<string, Record<string, unknown>>;

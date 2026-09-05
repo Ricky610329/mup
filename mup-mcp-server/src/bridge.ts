@@ -2,8 +2,10 @@ import * as http from "node:http";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { WebSocketServer, WebSocket } from "ws";
 import { EventEmitter } from "node:events";
+import { canonicalPath, isWithinPath, isLocalRequest } from "./access.js";
 import type { MupManager } from "./manager.js";
 import { CONFIG } from "./config.js";
 import type {
@@ -16,6 +18,7 @@ import type {
 } from "./types.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const purifyPath = path.join(path.dirname(createRequire(import.meta.url).resolve("dompurify")), "purify.min.js");
 
 interface PendingCall {
   resolve: (result: FunctionResult) => void;
@@ -30,6 +33,7 @@ export class UiBridge extends EventEmitter {
   private ws: WebSocket | null = null;
   private pendingCalls = new Map<string, PendingCall>();
   private callIdCounter = 0;
+  private loadedMups = new Set<string>();
   private connectionEpoch = 0;
   private port: number;
   private manager: MupManager;
@@ -52,18 +56,20 @@ export class UiBridge extends EventEmitter {
     this.port = port;
 
     this.httpServer = http.createServer((req, res) => this.handleHttp(req, res));
-    this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: CONFIG.wsMaxPayloadBytes });
+    this.wss = new WebSocketServer({ server: this.httpServer, maxPayload: CONFIG.wsMaxPayloadBytes,
+      verifyClient: ({ req }: { req: http.IncomingMessage }) => isLocalRequest(req, this.port),
+    });
+
+    this.wss.on("error", error => console.error("[mup] WebSocket server error:", error.message));
 
     this.wss.on("connection", (ws) => {
       this.connectionEpoch++;
+      this.loadedMups.clear();
+      this.cancelPendingCalls("Browser reconnected — previous call cancelled");
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         console.error("[mup-mcp] New connection replacing existing one");
         this.ws.close(4001, "Replaced by new connection");
-        for (const [id, pending] of this.pendingCalls) {
-          clearTimeout(pending.timer);
-          pending.resolve({ content: [{ type: "text", text: "Browser reconnected — previous call cancelled" }], isError: true });
-          this.pendingCalls.delete(id);
-        }
+
       }
 
       this.ws = ws;
@@ -72,9 +78,12 @@ export class UiBridge extends EventEmitter {
       console.error("[mup-mcp] Browser panel connected");
       this.typedEmit("browser-connected");
 
-      ws.on("pong", () => { this.isAlive = true; });
+      ws.on("pong", () => { if (this.ws === ws) this.isAlive = true; });
+
+      ws.on("error", (error) => console.error("[mup] WebSocket error:", error.message));
 
       ws.on("message", (data) => {
+        if (this.ws !== ws) return;
         try {
           const msg = JSON.parse(data.toString()) as BrowserMessage;
           this.handleBrowserMessage(msg);
@@ -84,14 +93,12 @@ export class UiBridge extends EventEmitter {
       });
 
       ws.on("close", () => {
+        if (this.ws !== ws) return;
         this.stopHeartbeat();
+        this.loadedMups.clear();
         console.error("[mup-mcp] Browser panel disconnected");
         this.ws = null;
-        for (const [id, pending] of this.pendingCalls) {
-          clearTimeout(pending.timer);
-          pending.resolve({ content: [{ type: "text", text: "Browser disconnected" }], isError: true });
-          this.pendingCalls.delete(id);
-        }
+        this.cancelPendingCalls("Browser disconnected");
         this.typedEmit("browser-disconnected");
       });
 
@@ -121,12 +128,33 @@ export class UiBridge extends EventEmitter {
   // ---- Lifecycle ----
 
   async start(): Promise<void> {
-    return new Promise((resolve) => {
-      this.httpServer.listen(this.port, () => {
+    return new Promise((resolve, reject) => {
+      this.httpServer.once("error", reject);
+      this.httpServer.listen(this.port, "127.0.0.1", () => {
+        this.httpServer.removeListener("error", reject);
+        this.port = (this.httpServer.address() as import("node:net").AddressInfo).port;
         console.error(`[mup-mcp] UI panel: http://localhost:${this.port}`);
         resolve();
       });
     });
+  }
+
+  private cancelPendingCalls(reason: string): void {
+    for (const pending of this.pendingCalls.values()) {
+      clearTimeout(pending.timer);
+      pending.resolve({ content: [{ type: "text", text: reason }], isError: true });
+    }
+    this.pendingCalls.clear();
+  }
+
+  async stop(): Promise<void> {
+    this.stopHeartbeat();
+    this.cancelPendingCalls("Server shutting down");
+    for (const client of this.wss.clients) client.terminate();
+    this.ws = null;
+    await new Promise<void>(resolve => this.wss.close(() => resolve()));
+    this.httpServer.closeAllConnections();
+    await new Promise<void>(resolve => this.httpServer.close(() => resolve()));
   }
 
   isConnected(): boolean {
@@ -135,6 +163,7 @@ export class UiBridge extends EventEmitter {
 
   /** Wait for a specific MUP to finish loading in the browser, with timeout fallback */
   waitForMupLoaded(mupId: string, timeoutMs = CONFIG.functionCallTimeoutMs): Promise<void> {
+    if (!this.isConnected() || this.loadedMups.has(mupId)) return Promise.resolve();
     return new Promise((resolve) => {
       const onLoaded = (loadedId: string) => {
         if (loadedId === mupId) { clearTimeout(timer); this.removeListener("mup-loaded", onLoaded); resolve(); }
@@ -185,6 +214,7 @@ export class UiBridge extends EventEmitter {
   // ---- Communication ----
 
   sendRaw(msg: ServerMessage): void {
+    if (msg.type === "load-mup" || msg.type === "mup-deactivated") this.loadedMups.delete(msg.mupId);
     if (this.isConnected()) {
       this.ws!.send(JSON.stringify(msg));
     } else if ((msg as Record<string, unknown>).type === "permission-request") {
@@ -255,6 +285,7 @@ export class UiBridge extends EventEmitter {
         break;
 
       case "mup-loaded":
+        this.loadedMups.add(msg.mupId);
         console.error(`[mup-mcp] MUP initialized: ${msg.mupId}`);
         this.typedEmit("mup-loaded", msg.mupId);
         break;
@@ -305,7 +336,7 @@ export class UiBridge extends EventEmitter {
   // ---- System Requests (readFile etc.) ----
 
   setFileAccess(mupId: string, allowedPaths: string[]): void {
-    this.fileAccess.set(mupId, allowedPaths.map(p => path.resolve(p)));
+    this.fileAccess.set(mupId, allowedPaths.map(p => canonicalPath(p)));
   }
 
   getFileAccess(mupId: string): string[] {
@@ -315,11 +346,7 @@ export class UiBridge extends EventEmitter {
   /** Check if a resolved path is within the MUP's allowed paths */
   private checkPathAccess(mupId: string, resolved: string): boolean {
     const allowed = this.fileAccess.get(mupId) || [];
-    return allowed.some(prefix => {
-      // Normalize: strip trailing sep for comparison, then check with sep
-      const base = prefix.endsWith(path.sep) ? prefix.slice(0, -1) : prefix;
-      return resolved === base || resolved === base + path.sep || resolved.startsWith(base + path.sep);
-    });
+    return allowed.some(prefix => isWithinPath(prefix, resolved));
   }
 
   /** Rate limit system requests per MUP */
@@ -408,7 +435,15 @@ export class UiBridge extends EventEmitter {
 
       if (dedicated) {
         // Dedicated workspace: flat directory at .mup/<mup-id>/
+        if (!/^[a-zA-Z][a-zA-Z0-9._-]*$/.test(mupId)) {
+          this.sendRaw({ type: "system-response", requestId, result: { error: "Invalid MUP ID" } });
+          return;
+        }
         const workspacePath = path.join(cwd, '.mup', mupId);
+        if (!isWithinPath(cwd, workspacePath)) {
+          this.sendRaw({ type: "system-response", requestId, result: { error: "Workspace escapes working directory" } });
+          return;
+        }
         fs.mkdirSync(workspacePath, { recursive: true });
         // Auto-grant access to this MUP's workspace
         const existing = this.fileAccess.get(mupId) || [];
@@ -459,10 +494,9 @@ export class UiBridge extends EventEmitter {
       }
       // Security: MUP can only self-grant access within cwd
       const cwd = process.cwd();
-      const cwdPrefix = cwd.endsWith(path.sep) ? cwd : cwd + path.sep;
       const resolved = paths.map(p => path.resolve(p));
-      const withinCwd = resolved.filter(p => p === cwd || p.startsWith(cwdPrefix));
-      const denied = resolved.filter(p => p !== cwd && !p.startsWith(cwdPrefix));
+      const withinCwd = resolved.filter(p => isWithinPath(cwd, p));
+      const denied = resolved.filter(p => !isWithinPath(cwd, p));
       if (withinCwd.length) {
         const existing = this.fileAccess.get(mupId) || [];
         this.fileAccess.set(mupId, [...new Set([...existing, ...withinCwd])]);
@@ -553,24 +587,25 @@ export class UiBridge extends EventEmitter {
   };
 
   private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
+    if (!isLocalRequest(req, this.port)) { res.writeHead(403); res.end("Forbidden"); return; }
+    res.setHeader("X-Content-Type-Options", "nosniff");
     const rawUrl = req.url || "/";
 
     // Serve workspace files: /ws-file?path=/absolute/path
-    if (rawUrl.startsWith("/ws-file")) {
+    if (rawUrl.split("?")[0] === "/ws-file") {
       const urlObj = new URL(`http://localhost${rawUrl}`);
       const wsPath = urlObj.searchParams.get("path");
       if (!wsPath) { res.writeHead(400); res.end("Missing path"); return; }
       const resolved = path.resolve(wsPath);
       const cwd = process.cwd();
       const cwdBase = cwd.endsWith(path.sep) ? cwd.slice(0, -1) : cwd;
-      if (resolved !== cwdBase && !resolved.startsWith(cwdBase + path.sep)) { res.writeHead(403); res.end("Forbidden"); return; }
+      if (!isWithinPath(cwdBase, resolved)) { res.writeHead(403); res.end("Forbidden"); return; }
       try {
         const content = fs.readFileSync(resolved);
         const ext = path.extname(resolved).toLowerCase();
         res.writeHead(200, {
           "Content-Type": UiBridge.CONTENT_TYPES[ext] || "application/octet-stream",
           "Cache-Control": "no-cache",
-          "Access-Control-Allow-Origin": "*",
         });
         res.end(content);
       } catch { res.writeHead(404); res.end("Not found"); }
@@ -584,7 +619,7 @@ export class UiBridge extends EventEmitter {
       res.writeHead(403); res.end("Forbidden"); return;
     }
 
-    const fullPath = path.join(__dirname, "..", "ui", filePath);
+    const fullPath = filePath === "vendor/purify.min.js" ? purifyPath : path.join(__dirname, "..", "ui", filePath);
     try {
       const content = fs.readFileSync(fullPath, "utf-8");
       const ext = path.extname(fullPath).toLowerCase();

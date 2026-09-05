@@ -34,19 +34,18 @@ function openBrowser(url: string): void {
 }
 
 async function findAvailablePort(startPort: number): Promise<number> {
-  for (let port = startPort; port < startPort + PORT_SCAN_RANGE; port++) {
+  for (let port = startPort; port <= 65535 && port < startPort + PORT_SCAN_RANGE; port++) {
     const available = await new Promise<boolean>((resolve) => {
       const server = net.createServer();
       server.once("error", () => resolve(false));
       server.once("listening", () => {
-        server.close();
-        resolve(true);
+        server.close(() => resolve(true));
       });
-      server.listen(port);
+      server.listen(port, "127.0.0.1");
     });
     if (available) return port;
   }
-  return startPort;
+  throw new Error(`No available port starting at ${startPort}`);
 }
 
 // ---- CLI ----
@@ -82,15 +81,18 @@ function parseCliArgs(): CliConfig {
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
-    if (arg === "--port" && args[i + 1]) {
-      port = parseInt(args[++i], 10);
+    if (arg === "--port") {
+      port = Number(args[++i]);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("--port must be an integer between 1 and 65535");
     } else if (arg === "--no-open") {
       noOpen = true;
     } else if (arg === "-h" || arg === "--help") {
       printHelp();
       process.exit(0);
-    } else if (!arg.startsWith("--") && !target) {
+    } else if (!arg.startsWith("-") && !target) {
       target = path.resolve(arg);
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
@@ -177,6 +179,41 @@ const INSTRUCTIONS = [
   `  <channel source="mup" mup_id="..." mup_name="..." action="...">summary</channel>`,
   ``,
   `Only functions declared in the active MUP's manifest are callable; see the "mup" tool description for the current list.`,
+  ``,
+  `## Channel events require an opt-in Claude Code flag`,
+  ``,
+  `The "<channel ...>" events above arrive via "notifications/claude/channel",`,
+  `an experimental Claude Code mechanism that is only enabled when Claude Code`,
+  `is started with:`,
+  `  claude --dangerously-load-development-channels server:mup-mini`,
+  ``,
+  `WITHOUT this flag, channel events are silently dropped on the client side.`,
+  `You can still call MUP functions normally, but you will not see what the`,
+  `user does in the MUP.`,
+  ``,
+  `## When to proactively warn the user about the flag`,
+  ``,
+  `If the user describes a use case where they expect you to react to their`,
+  `MUP interactions in real-time, check whether they have the flag enabled.`,
+  `If you cannot tell from the conversation, ask before starting work.`,
+  ``,
+  `Real-time use cases that REQUIRE the flag (warn the user):`,
+  `  - Games where you respond to user moves (chess, go, cards, board games)`,
+  `  - Chat or voice assistants embedded in the MUP`,
+  `  - Drawing or editing copilots that react to user strokes`,
+  `  - Any pattern where the user does X and you should do Y in response`,
+  ``,
+  `One-shot rendering does NOT need the flag (no warning needed):`,
+  `  - "Generate a pixel art of X" (you draw, user views)`,
+  `  - "Make slides about Y" (you build, user reviews)`,
+  `  - "Show me a flowchart of Z" (you create, user observes)`,
+  ``,
+  `Suggested wording when you spot a real-time use case:`,
+  ``,
+  `  "Heads up — for me to react to your MUP interactions in real-time,`,
+  `  you'll need to /exit and restart Claude Code with`,
+  `  --dangerously-load-development-channels server:mup-mini. Without that,`,
+  `  I can call MUP functions but won't see what you do in the MUP."`,
 ].join("\n");
 
 async function main(): Promise<void> {
@@ -187,9 +224,11 @@ async function main(): Promise<void> {
   await bridge.start();
 
   // ---- Tool description cache ----
+  let mcpReady = false;
   let cachedToolDesc: string | null = null;
   const invalidateToolDesc = () => {
     cachedToolDesc = null;
+    if (mcpReady) server.sendToolListChanged().catch(error => console.error("[mup-mini] Tool update failed:", error));
   };
   const getToolDesc = () => {
     const cur = bridge.getMup();
@@ -205,8 +244,6 @@ async function main(): Promise<void> {
 
   function activate(target: string): LoadResult {
     const loaded = loadMup(target);
-    bridge.setMup(loaded.mup);
-    invalidateToolDesc();
     // Stop previous watcher (if any) only after the new one is ready to bind
     const myTarget = target;
     const newStop = watchTarget(loaded.watchPath, () => {
@@ -226,6 +263,8 @@ async function main(): Promise<void> {
     if (stopActiveWatcher) stopActiveWatcher();
     stopActiveWatcher = newStop;
     activeTarget = myTarget;
+    bridge.setMup(loaded.mup);
+    invalidateToolDesc();
     console.error(
       `[mup-mini] Activated: ${loaded.mup.manifest.name} (${loaded.mup.manifest.id}) from ${loaded.htmlPath}`,
     );
@@ -249,7 +288,7 @@ async function main(): Promise<void> {
     { name: "mup-mini", version: "0.1.0" },
     {
       capabilities: {
-        tools: {},
+        tools: { listChanged: true },
         experimental: { "claude/channel": {} },
       },
       instructions: INSTRUCTIONS,
@@ -333,14 +372,19 @@ async function main(): Promise<void> {
     }
 
     // ---- mup tool (call function on current MUP) ----
-    const functionName = args.functionName as string | undefined;
+    if (toolName !== "mup") return { content: [{ type: "text", text: `Unknown tool: ${toolName}` }], isError: true };
+    const functionName = args.functionName;
     const rawArgs = args.functionArgs;
-    const functionArgs: Record<string, unknown> =
-      typeof rawArgs === "string"
-        ? (JSON.parse(rawArgs) as Record<string, unknown>)
-        : ((rawArgs as Record<string, unknown> | undefined) ?? {});
+    let functionArgs: Record<string, unknown>;
+    try {
+      const parsed: unknown = typeof rawArgs === "string" ? JSON.parse(rawArgs) : rawArgs ?? {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("expected an object");
+      functionArgs = parsed as Record<string, unknown>;
+    } catch {
+      return { content: [{ type: "text", text: "functionArgs must be a JSON object." }], isError: true };
+    }
 
-    if (!functionName) {
+    if (typeof functionName !== "string" || !functionName) {
       return {
         content: [{ type: "text", text: "Missing required field: functionName" }],
         isError: true,
@@ -371,7 +415,12 @@ async function main(): Promise<void> {
     }
 
     const result = await bridge.callFunction(cur.manifest.id, functionName, functionArgs);
-    return { content: result.content, isError: result.isError };
+    return {
+      content: result.content.map(item => item.type === "data"
+        ? { type: "text" as const, text: JSON.stringify(item.data) ?? "null" }
+        : item),
+      isError: result.isError,
+    };
   });
 
   // ---- Channel notifications ----
@@ -419,6 +468,7 @@ async function main(): Promise<void> {
   // ---- Start MCP transport ----
   const transport = new StdioServerTransport();
   await server.connect(transport);
+  mcpReady = true;
   const cur = bridge.getMup();
   console.error(
     `[mup-mini] MCP server running (stdio). UI on port ${port}. ` +

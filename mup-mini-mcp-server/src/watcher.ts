@@ -13,11 +13,14 @@ const WATCHED_EXTS = new Set([".html", ".htm", ".js", ".css"]);
  * Returns a function that stops the watcher.
  */
 export function watchTarget(target: string, onChange: () => void): () => void {
+  target = path.resolve(target);
   const stat = fs.statSync(target);
 
   if (stat.isFile()) {
-    const watcher = fs.watch(target, () => {
-      onChange();
+    // Editors often save by renaming a temporary file over the original.
+    // Watching the parent keeps tracking the path after its inode changes.
+    const watcher = fs.watch(path.dirname(target), (_event, filename) => {
+      if (!filename || filename.toString() === path.basename(target)) onChange();
     });
     return () => watcher.close();
   }

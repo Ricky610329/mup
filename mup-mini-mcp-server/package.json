@@ -1,9 +1,12 @@
 {
   "name": "mup-mini-mcp-server",
   "version": "0.1.0",
-  "description": "Focused MCP server — load one MUP, hot reload, push channel events. Scaffolding for iterative MUP development with Claude.",
+  "description": "Focused MCP server \u2014 load one MUP, hot reload, push channel events. Scaffolding for iterative MUP development with Claude.",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "author": "Ricky610329",
   "repository": {
     "type": "git",
@@ -27,12 +30,14 @@
   },
   "files": [
     "dist",
+    "!dist/__tests__",
     "ui"
   ],
   "scripts": {
     "build": "tsc",
     "prepare": "npm run build",
     "start": "node dist/index.js",
+    "pretest": "npm run build",
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {

@@ -1,4 +1,5 @@
 import * as path from "node:path";
+import { validateManifest } from "./validation.js";
 import type { MupManifest } from "./types.js";
 
 /**
@@ -8,12 +9,13 @@ import type { MupManifest } from "./types.js";
  */
 export function parseManifest(html: string, filePath: string): MupManifest {
   const match = html.match(
-    /<script\s+type=["']application\/mup-manifest["']\s*>([\s\S]*?)<\/script>/,
+    /<script\b[^>]*\btype=["']application\/mup-manifest["'][^>]*>([\s\S]*?)<\/script>/i,
   );
   if (!match) {
     throw new Error(`No MUP manifest found in ${filePath}`);
   }
   const raw = JSON.parse(match[1].trim()) as Record<string, unknown>;
+    validateManifest(raw);
   const name = raw.name as string;
   return {
     protocol: (raw.protocol as string) ?? "mup/2026-03-17",

@@ -35,6 +35,7 @@ export class Scheduler {
   private delays = new Map<string, DelayEntry>();
   private listeners = new Map<string, EventListener>();
   private executeTimers = new Set<ReturnType<typeof setTimeout>>();
+  private generation = 0;
   private nextDelayId = 1;
   private nextListenerId = 1;
   private callFn: CallFn;
@@ -47,6 +48,7 @@ export class Scheduler {
 
   scheduleDelay(delayMs: number, calls: ScheduledCall[]): string | { error: string } {
     if (this.delays.size >= MAX_DELAYS) return { error: `Max ${MAX_DELAYS} pending delays reached.` };
+    if (!Number.isFinite(delayMs) || delayMs < 0) return { error: "delayMs must be a non-negative finite number." };
     if (delayMs > MAX_DELAY_MS) return { error: `delayMs cannot exceed ${MAX_DELAY_MS} (5 minutes).` };
     if (calls.length > MAX_CALLS_PER_LISTENER) return { error: `Max ${MAX_CALLS_PER_LISTENER} calls per delay.` };
 
@@ -89,7 +91,6 @@ export class Scheduler {
   }
 
   async onMupEvent(mupId: string, event: string, data?: unknown): Promise<void> {
-    const toRemove: string[] = [];
     let onceHandled = false;
 
     for (const [id, listener] of this.listeners) {
@@ -104,19 +105,21 @@ export class Scheduler {
       if (listener.once) {
         if (!listener.filter && onceHandled) continue;
         if (!listener.filter) onceHandled = true;
-        toRemove.push(id);
+        // Consume before awaiting: another event may arrive during the call.
+        this.listeners.delete(id);
       }
 
       await this.executeCalls(listener.calls, id);
     }
 
-    for (const id of toRemove) this.listeners.delete(id);
   }
 
   // ---- Shared call executor ----
 
   private async executeCalls(calls: ScheduledCall[], sourceId: string): Promise<void> {
+    const generation = this.generation;
     for (const call of calls) {
+      if (generation !== this.generation) return;
       if (call.delayMs && call.delayMs > 0) {
         const timer = setTimeout(async () => {
           this.executeTimers.delete(timer);
@@ -140,6 +143,7 @@ export class Scheduler {
   // ---- Cleanup ----
 
   clearAll(): void {
+    this.generation++;
     for (const entry of this.delays.values()) {
       for (const t of entry.timers) clearTimeout(t);
     }

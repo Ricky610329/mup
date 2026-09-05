@@ -188,4 +188,59 @@ describe("UiBridge", () => {
 
     ws.close();
   });
+
+  it("stays connected to the replacement when a second client connects", async () => {
+    // Regression: the OLD ws's close handler used to unconditionally null
+    // this.ws after it had already been reassigned to the new ws. Browser→
+    // server messages kept working (handler bound to local ws), but server→
+    // browser sends silently failed because this.ws was null.
+    bridge.setMup(fakeMup());
+
+    const wsA = new WebSocket(`ws://localhost:${port}`);
+    await new Promise<void>((resolve) => wsA.once("open", () => resolve()));
+    assert.ok(bridge.isConnected(), "A should be connected initially");
+
+    const wsB = new WebSocket(`ws://localhost:${port}`);
+    await new Promise<void>((resolve) => wsB.once("open", () => resolve()));
+
+    // Let A's close event drain — the race window we're guarding against.
+    await wait(200);
+
+    assert.ok(
+      bridge.isConnected(),
+      "Bridge should still consider B alive after A's close fires",
+    );
+
+    // And a server→browser call routed to B should round-trip cleanly.
+    wsB.on("message", (data) => {
+      const msg = JSON.parse(data.toString()) as { type: string; callId?: string };
+      if (msg.type === "call" && msg.callId) {
+        wsB.send(
+          JSON.stringify({
+            type: "result",
+            callId: msg.callId,
+            result: { content: [{ type: "text", text: "pong" }], isError: false },
+          }),
+        );
+      }
+    });
+    const result = await bridge.callFunction("mup-test", "ping", {});
+    assert.equal(result.isError, false);
+    assert.deepEqual(result.content, [{ type: "text", text: "pong" }]);
+
+    wsB.close();
+  });
+});
+
+it('cancels in-flight calls when the focused MUP reloads', { timeout: 3000 }, async () => {
+  const bridge = new UiBridge(0);
+  await bridge.start();
+  const client = new WebSocket(`ws://127.0.0.1:${bridge.getPort()}`);
+  try {
+    await new Promise<void>(resolve => client.once('open', () => resolve()));
+    bridge.setMup(fakeMup());
+    const pending = bridge.callFunction('mup-test', 'ping', {});
+    bridge.setMup(fakeMup());
+    assert.equal((await pending).isError, true);
+  } finally { client.terminate(); await bridge.stop(); }
 });

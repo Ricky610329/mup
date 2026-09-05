@@ -32,8 +32,8 @@ const METADATA_VERSION = 1;
 
 export class WorkspaceManager {
   /** Session-only call history (not persisted) */
-  callHistory: Record<string, CallHistoryEntry[]> = {};
-  customNames: Record<string, string> = {};
+  callHistory: Record<string, CallHistoryEntry[]> = Object.create(null);
+  customNames: Record<string, string> = Object.create(null);
   gridLayout: GridLayoutItem[] = [];
   name = "";
   mupsPath = "";
@@ -169,7 +169,7 @@ export class WorkspaceManager {
   /** Load workspace from .mup/ folder, activate MUPs and restore state */
   restoreFromDisk(): string[] {
     const meta = this.loadMetadata();
-    if (!meta || meta.activeMups.length === 0) return [];
+    if (!meta || !Array.isArray(meta.activeMups)) return [];
 
     this.gridLayout = meta.gridLayout || [];
     if (meta.name) this.name = meta.name;
@@ -179,14 +179,15 @@ export class WorkspaceManager {
     const restored: string[] = [];
     for (const mupId of meta.activeMups) {
       let mup: ReturnType<typeof this.manager.activate>;
+      if (typeof mupId !== "string") continue;
       const instanceMatch = mupId.match(/^(.+)_(\d+)$/);
-      if (instanceMatch) {
+      if (instanceMatch && !this.manager.getCatalog().some(entry => entry.manifest.id === mupId)) {
         mup = this.manager.activateInstanceWithId(instanceMatch[1], mupId);
       } else {
         mup = this.manager.activate(mupId);
       }
       if (mup) {
-        if (meta.customNames[mupId]) mup.manifest.name = meta.customNames[mupId];
+        if (this.customNames[mupId]) mup.manifest.name = this.customNames[mupId];
         restored.push(this.customNames[mupId] || mup.manifest.name);
       }
     }
@@ -208,6 +209,7 @@ export class WorkspaceManager {
   onMupDeactivated(mupId: string): void {
     delete this.callHistory[mupId];
     delete this.customNames[mupId];
+    this.gridLayout = this.gridLayout.filter(item => item.id !== mupId);
     this.markMetadataDirty();
   }
 

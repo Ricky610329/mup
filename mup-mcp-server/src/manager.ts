@@ -1,5 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { validateManifest } from "./validation.js";
 import { CONFIG } from "./config.js";
 import { bundleHtml } from "./bundler.js";
 import type {
@@ -78,7 +79,7 @@ export class MupManager {
     if (!entry) return null;
     entry.active = true;
     const loaded: LoadedMup = {
-      manifest: entry.manifest,
+      manifest: structuredClone(entry.manifest),
       html: entry.html,
       filePath: entry.filePath,
       stateSummary: "",
@@ -107,6 +108,7 @@ export class MupManager {
       stateSummary: "",
       pendingEvents: [],
     };
+    entry.active = true;
     this.mups.set(instanceId, loaded);
     return loaded;
   }
@@ -128,6 +130,7 @@ export class MupManager {
       stateSummary: "",
       pendingEvents: [],
     };
+    entry.active = true;
     this.mups.set(instanceId, loaded);
     return loaded;
   }
@@ -168,9 +171,10 @@ export class MupManager {
 
   loadFromHtml(html: string, filePath: string): MupManifest {
     const manifest = this.parseManifest(html, filePath);
+    if (this.systemMups.has(manifest.id)) throw new Error(`Cannot replace system MUP: ${manifest.id}`);
     const existing = this.catalog.get(manifest.id);
     if (existing) {
-      existing.active = true;
+      Object.assign(existing, { manifest, html, filePath, active: true });
     } else {
       this.catalog.set(manifest.id, { manifest, html, filePath, active: true });
     }
@@ -183,12 +187,13 @@ export class MupManager {
 
   parseManifest(html: string, filePath: string): MupManifest {
     const match = html.match(
-      /<script\s+type=["']application\/mup-manifest["']\s*>([\s\S]*?)<\/script>/
+      /<script\b[^>]*\btype=["']application\/mup-manifest["'][^>]*>([\s\S]*?)<\/script>/i
     );
     if (!match) {
       throw new Error(`No MUP manifest found in ${filePath}`);
     }
     const raw = JSON.parse(match[1].trim());
+    validateManifest(raw);
     return {
       protocol: raw.protocol ?? "mup/2026-03-17",
       id: raw.id ?? "mup-" + (

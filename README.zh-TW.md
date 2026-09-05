@@ -108,6 +108,28 @@ cd mup/mup-mcp-server
 npm install && npm run build
 ```
 
+## 開發與專案結構
+
+需要 Node.js 22.13 以上。在專案根目錄執行：
+
+```bash
+npm run setup  # 按 lockfile 安裝並編譯兩個伺服器
+npm test       # 編譯、執行兩個伺服器測試，檢查 MUP manifest 與腳本
+```
+
+| 路徑 | 用途 |
+|---|---|
+| `mup-mcp-server/` | Dashboard 主機、工作區、資料管線與排程 |
+| `mup-mini-mcp-server/` | 單一面板主機、熱更新與 channel 事件 |
+| `mups/` | 現行面板與示範，包括基本規則的 Chess（未實作將軍、將死與吃過路兵） |
+| `spec/` | 協定文件、schema 與範例 |
+| `scripts/` | 專案檢查工具 |
+| `archive/` | 歷史實作與範例 |
+
+兩個套件仍可獨立安裝；各自的 `npm test` 會先編譯。CI 在 Node.js 22 執行兩者的測試。[審查紀錄](docs/REVIEW.md) 說明修正內容與驗證範圍。
+
+兩個主機都只綁定 `127.0.0.1`，並檢查本機 UI 的來源。請載入可信任的 MUP：為支援瀏覽器儲存與媒體 API，iframe 使用同源設定，不能作為不可信 HTML 的安全隔離。Dashboard 註冊工作區時會授予目前工作目錄的存取權。
+
 ## 快速開始
 
 ### 搭配 Claude Code（推薦）

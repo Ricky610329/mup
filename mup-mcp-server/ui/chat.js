@@ -66,7 +66,7 @@ function chatCreateMsgEl(m) {
       const caption = document.createElement('div');
       caption.style.marginTop = '4px';
       if (m.role === 'assistant') {
-        try { caption.innerHTML = marked.parse(m.text); } catch { caption.textContent = m.text; }
+        try { caption.innerHTML = DOMPurify.sanitize(marked.parse(m.text), { USE_PROFILES: { html: true }, FORBID_TAGS: ["style"], FORBID_ATTR: ["style"] }); } catch { caption.textContent = m.text; }
       } else {
         caption.innerHTML = chatAutoLink(escapeHtml(m.text));
       }
@@ -74,7 +74,7 @@ function chatCreateMsgEl(m) {
     }
   } else if (m.role === 'assistant') {
     const content = document.createElement('div');
-    try { content.innerHTML = marked.parse(m.text); } catch { content.textContent = m.text; }
+    try { content.innerHTML = DOMPurify.sanitize(marked.parse(m.text), { USE_PROFILES: { html: true }, FORBID_TAGS: ["style"], FORBID_ATTR: ["style"] }); } catch { content.textContent = m.text; }
     content.querySelectorAll('a').forEach(a => { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener'); });
     bubble.appendChild(content);
   } else {

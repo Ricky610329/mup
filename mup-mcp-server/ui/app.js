@@ -196,9 +196,9 @@ function connect() {
       }
     }
   };
-  ws.onclose = () => {
+  ws.onclose = (event) => {
     statusDot.className = "status-dot disconnected";
-    setTimeout(connect, _reconnectDelay);
+    if (event.code !== 4001) setTimeout(connect, _reconnectDelay);
     _reconnectDelay = Math.min(_reconnectDelay * 2, _maxReconnectDelay);
   };
   ws.onerror = () => { statusDot.className = "status-dot disconnected"; };
@@ -219,6 +219,7 @@ function clearAllMupWidgets() {
         if (gid !== '__manager__' && gid !== 'mup-chat') grid.removeWidget(item);
     }
   }
+  for (const mup of mups.values()) mup.port?.close();
   mups.clear();
 }
 
@@ -341,7 +342,17 @@ function loadMup(mupId, html, manifest) {
   if (mupId === 'mup-chat') { initChatWidget(); return; }
   if (grid) {
     for (const item of grid.getGridItems()) {
-      if (item.getAttribute('gs-id') === mupId) return;
+      if (item.getAttribute('gs-id') === mupId) {
+        const current = mups.get(mupId);
+        if (current) {
+          current.port?.close();
+          current.html = html;
+          current.manifest = manifest;
+          current.loaded = true;
+          setupMupIframe(mupId, manifest, current.iframe, html);
+        }
+        return;
+      }
     }
   }
   if (!grid) { pendingMups.push({ mupId, html, manifest }); return; }
@@ -363,10 +374,10 @@ function loadMup(mupId, html, manifest) {
     <div class="grid-stack-item-content">
       <div class="mup-card-header">
         <span class="mup-name" title="Click to rename">${escapeHtml(displayName)}</span>
-        <button class="mup-close-btn" data-mup-id="${mupId}" title="Remove">&times;</button>
+        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="Remove">&times;</button>
       </div>
       <div class="mup-card-body"${manifest.darkMode ? ' data-dark-mode' : ''}>
-        <iframe sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
+        <iframe title="${escapeHtml(displayName)}" sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
       </div>
     </div>`;
 
@@ -434,7 +445,7 @@ function setupMupIframe(mupId, manifest, iframe, html) {
 
   const channel = new MessageChannel();
   const port = channel.port1;
-  port.onmessage = (e) => handleMupMessage(mupId, manifest.name, e.data);
+  port.onmessage = (e) => { if (mups.get(mupId)?.port === port) handleMupMessage(mupId, manifest.name, e.data); };
 
   iframe.onload = () => {
     URL.revokeObjectURL(blobUrl);
@@ -574,6 +585,7 @@ function removeMup(mupId, widgetEl) {
     }
   }
   debouncedSaveGrid();
+  mups.get(mupId)?.port?.close();
   mups.delete(mupId);
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: "deactivate-mup", mupId }));

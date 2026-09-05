@@ -88,3 +88,19 @@ describe("watchTarget", () => {
     assert.equal(calls, 0);
   });
 });
+
+it('continues watching a file after repeated atomic saves', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mup-atomic-'));
+  const target = path.join(dir, 'panel.html');
+  fs.writeFileSync(target, 'initial');
+  let calls = 0;
+  const stop = watchTarget(target, () => calls++);
+  t.after(() => { stop(); fs.rmSync(dir, { recursive: true, force: true }); });
+  for (let version = 1; version <= 2; version++) {
+    const before = calls;
+    fs.writeFileSync(path.join(dir, 'temp.html'), String(version));
+    fs.renameSync(path.join(dir, 'temp.html'), target);
+    for (let i = 0; i < 50 && calls === before; i++) await wait(20);
+    assert(calls > before, `Missing atomic save ${version}`);
+  }
+});

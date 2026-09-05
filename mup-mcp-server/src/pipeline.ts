@@ -90,6 +90,7 @@ export class PipelineManager {
   enablePipe(pipeId: string): boolean {
     const p = this.pipes.get(pipeId);
     if (!p) return false;
+    if (this.detectCycle(p)) return false;
     p.enabled = true;
     return true;
   }
@@ -143,12 +144,15 @@ export class PipelineManager {
       let sourceData = stateData;
       if (pipe.sourceFunction) {
         const result = await this.callFn(pipe.sourceMupId, pipe.sourceFunction, {});
+        if (result?.isError) throw new Error("Source function failed: " + JSON.stringify(result.content));
         // Extract data from function result
         sourceData = this.extractResultData(result);
       }
 
+      if (!pipe.enabled || !this.pipes.has(pipe.id)) return;
       const args = this.applyTransform(sourceData, pipe.transform);
-      await this.callFn(pipe.targetMupId, pipe.targetFunction, args);
+      const result = await this.callFn(pipe.targetMupId, pipe.targetFunction, args);
+      if (result?.isError) throw new Error("Target function failed: " + JSON.stringify(result.content));
 
       this.addLog(pipe.id, true);
     } catch (err) {

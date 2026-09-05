@@ -80,7 +80,7 @@ function renderCurrentView() {
       const cls = isActive ? 'manager-file active' : 'manager-file';
       const multiAttr = multi ? ' data-multi="true"' : '';
       const multiLabel = isActive && multi ? ' <span style="font-size:9px;color:var(--text-tertiary);">+</span>' : '';
-      html += `<div class="${cls}" data-id="${item.id}"${multiAttr} title="${escapeHtml(item.description || item.name)}">${FILE_ICON}<span class="manager-file-name">${escapeHtml(item.name)}${multiLabel}</span></div>`;
+      html += `<div class="${cls}" data-id="${escapeHtml(item.id)}"${multiAttr} title="${escapeHtml(item.description || item.name)}">${FILE_ICON}<span class="manager-file-name">${escapeHtml(item.name)}${multiLabel}</span></div>`;
     }
   }
   return html;

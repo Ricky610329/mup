@@ -6,7 +6,7 @@ class MupSDK {
     this._pendingRequests = new Map(); this._nextId = 1; this._initialized = false;
     this._themeCallback = null; this.theme = 'light';
     window.addEventListener("message", (event) => {
-      if (event.data && event.data.type === "mup:init" && event.ports[0]) {
+      if (event.source === window.parent && event.data && event.data.type === "mup:init" && event.ports[0]) {
         this._port = event.ports[0];
         this._port.onmessage = (msg) => this._handleMessage(msg.data);
       }

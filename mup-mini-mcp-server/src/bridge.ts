@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocketServer, WebSocket } from "ws";
 import { EventEmitter } from "node:events";
+import { isLocalRequest } from "./access.js";
 import type {
   FunctionResult,
   BrowserMessage,
@@ -71,14 +72,17 @@ export class UiBridge extends EventEmitter {
     this.wss = new WebSocketServer({
       server: this.httpServer,
       maxPayload: WS_MAX_PAYLOAD,
+      verifyClient: ({ req }: { req: http.IncomingMessage }) => isLocalRequest(req, this.port),
     });
+
+    this.wss.on("error", error => console.error("[mup] WebSocket server error:", error.message));
 
     this.wss.on("connection", (ws) => {
       this.connectionEpoch++;
+      this.cancelPendingCalls("Browser reconnected — previous call cancelled");
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         console.error("[mup-mini] New connection replacing existing one");
         this.ws.close(4001, "Replaced by new connection");
-        this.cancelPendingCalls("Browser reconnected — previous call cancelled");
       }
 
       this.ws = ws;
@@ -87,10 +91,13 @@ export class UiBridge extends EventEmitter {
       console.error("[mup-mini] Browser connected");
 
       ws.on("pong", () => {
-        this.isAlive = true;
+        if (this.ws === ws) this.isAlive = true;
       });
 
+      ws.on("error", (error) => console.error("[mup] WebSocket error:", error.message));
+
       ws.on("message", (data) => {
+        if (this.ws !== ws) return;
         try {
           const msg = JSON.parse(data.toString()) as BrowserMessage;
           this.handleBrowserMessage(msg);
@@ -100,6 +107,8 @@ export class UiBridge extends EventEmitter {
       });
 
       ws.on("close", () => {
+        // Closing a replaced client must not clear the active connection.
+        if (this.ws !== ws) return;
         this.stopHeartbeat();
         console.error("[mup-mini] Browser disconnected");
         this.ws = null;
@@ -109,8 +118,11 @@ export class UiBridge extends EventEmitter {
   }
 
   async start(): Promise<void> {
-    return new Promise((resolve) => {
-      this.httpServer.listen(this.port, () => {
+    return new Promise((resolve, reject) => {
+      this.httpServer.once("error", reject);
+      this.httpServer.listen(this.port, "127.0.0.1", () => {
+        this.httpServer.removeListener("error", reject);
+        this.port = (this.httpServer.address() as import("node:net").AddressInfo).port;
         console.error(`[mup-mini] UI: http://localhost:${this.port}`);
         resolve();
       });
@@ -121,10 +133,12 @@ export class UiBridge extends EventEmitter {
     this.stopHeartbeat();
     this.cancelPendingCalls("Server shutting down");
     if (this.ws) {
-      this.ws.close();
+      this.ws.terminate();
       this.ws = null;
     }
+    for (const client of this.wss.clients) client.terminate();
     await new Promise<void>((resolve) => this.wss.close(() => resolve()));
+    this.httpServer.closeAllConnections();
     await new Promise<void>((resolve) => this.httpServer.close(() => resolve()));
   }
 
@@ -138,6 +152,7 @@ export class UiBridge extends EventEmitter {
 
   /** Set (or replace) the focused MUP. Pushes load-mup to client if connected. */
   setMup(mup: LoadedMup): void {
+    this.cancelPendingCalls("MUP reloaded — previous call cancelled");
     this.current = mup;
     if (this.isConnected()) {
       this.sendRaw({
@@ -283,6 +298,8 @@ export class UiBridge extends EventEmitter {
   // ---- HTTP ----
 
   private handleHttp(req: http.IncomingMessage, res: http.ServerResponse): void {
+    if (!isLocalRequest(req, this.port)) { res.writeHead(403); res.end("Forbidden"); return; }
+    res.setHeader("X-Content-Type-Options", "nosniff");
     const url = (req.url || "/").split("?")[0];
     const filePath = url === "/" ? "index.html" : url.replace(/^\//, "");
 

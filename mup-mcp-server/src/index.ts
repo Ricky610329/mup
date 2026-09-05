@@ -25,16 +25,16 @@ function openBrowser(url: string): void {
 }
 
 async function findAvailablePort(startPort: number): Promise<number> {
-  for (let port = startPort; port < startPort + CONFIG.portScanRange; port++) {
+  for (let port = startPort; port <= 65535 && port < startPort + CONFIG.portScanRange; port++) {
     const available = await new Promise<boolean>((resolve) => {
       const server = net.createServer();
       server.once("error", () => resolve(false));
-      server.once("listening", () => { server.close(); resolve(true); });
-      server.listen(port);
+      server.once("listening", () => { server.close(() => resolve(true)); });
+      server.listen(port, "127.0.0.1");
     });
     if (available) return port;
   }
-  return startPort;
+  throw new Error(`No available port starting at ${startPort}`);
 }
 
 // ---- CLI ----
@@ -52,13 +52,15 @@ function parseCliArgs(): CliConfig {
 
   for (let i = 0; i < cliArgs.length; i++) {
     const arg = cliArgs[i];
-    if (arg === "--mups-dir" && cliArgs[i + 1]) {
+    if (arg === "--mups-dir") {
+      if (!cliArgs[i + 1] || cliArgs[i + 1].startsWith("--")) throw new Error("--mups-dir requires a directory");
       const dir = path.resolve(cliArgs[++i]);
-      if (!fs.existsSync(dir)) { console.error(`[mup-mcp] Directory not found (skipped): ${dir}`); continue; }
+      if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { console.error(`[mup-mcp] Directory not found (skipped): ${dir}`); continue; }
       config.mupFiles.push(...scanHtmlFiles(dir));
       config.mupsDirs.push(dir);
-    } else if (arg === "--port" && cliArgs[i + 1]) {
-      config.port = parseInt(cliArgs[++i], 10);
+    } else if (arg === "--port") {
+      config.port = Number(cliArgs[++i]);
+      if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new Error("--port must be an integer between 1 and 65535");
     } else if (arg === "--no-open") {
       config.noOpen = true;
     } else if (arg === "--help" || arg === "-h") {
@@ -66,6 +68,8 @@ function parseCliArgs(): CliConfig {
       process.exit(0);
     } else if (arg.endsWith(".html") || arg.endsWith(".htm")) {
       config.mupFiles.push(path.resolve(arg));
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
     }
   }
   return config;
@@ -128,14 +132,17 @@ function setupBrowserEvents(bridge: UiBridge, manager: MupManager, ws: Workspace
 
 // ---- Hot-Reload File Watching ----
 
+const activeWatchers: fs.FSWatcher[] = [];
+
 function setupFileWatching(
   mupsDirs: string[], manager: MupManager, bridge: UiBridge,
   sendLoadMup: SendLoadMupFn, rebuildFolderTree: () => void,
   ws: WorkspaceManager, pipeline: PipelineManager
 ): void {
+  for (const watcher of activeWatchers.splice(0)) watcher.close();
   for (const dir of mupsDirs) {
     try {
-      fs.watch(dir, { recursive: true }, (_, filename) => {
+      const watcher = fs.watch(dir, { recursive: true }, (_, filename) => {
         if (!filename) return;
         const ext = path.extname(filename).toLowerCase();
         if (![".html", ".js", ".css"].includes(ext)) return;
@@ -192,6 +199,8 @@ function setupFileWatching(
           console.error(`[mup-mcp] Error processing file change "${filename}":`, err);
         }
       });
+      watcher.on("error", error => console.error(`[mup-mcp] Watch error for ${dir}:`, error));
+      activeWatchers.push(watcher);
     } catch (err) {
       console.error(`[mup-mcp] Failed to watch directory "${dir}":`, err);
     }
@@ -218,7 +227,7 @@ function switchMupsFolder(newPath: string, deps: FolderSwitchDeps): { ok: boolea
   if (now - _lastFolderSwitch < 1000) return { ok: false, warnings: ["Folder switch rate limited (1s cooldown)."] };
   _lastFolderSwitch = now;
   const resolved = path.resolve(newPath);
-  if (!fs.existsSync(resolved)) return { ok: false, warnings: [`Directory not found: ${resolved}`] };
+  if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) return { ok: false, warnings: [`Directory not found: ${resolved}`] };
 
   // Scan new folder
   const newFiles = scanHtmlFiles(resolved);
@@ -290,7 +299,7 @@ function setupMcpServer(
   ensureActive: (mupId: string) => { error?: string; activated?: string },
   pipeline: PipelineManager,
   scheduler: Scheduler,
-): { server: Server; invalidateToolDesc: () => void } {
+): { server: Server } {
   const server = new Server(
     { name: "mup", version: "0.2.0" },
     {
@@ -325,14 +334,10 @@ function setupMcpServer(
     },
   );
 
-  // Cache tool description — rebuild only when catalog changes
-  let cachedToolDesc: string | null = null;
-  const invalidateToolDesc = () => { cachedToolDesc = null; };
-
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: [{
       name: "mup",
-      description: cachedToolDesc ?? (cachedToolDesc = buildToolDescription(manager, port)),
+      description: buildToolDescription(manager, port),
       inputSchema: {
         type: "object" as const,
         properties: {
@@ -405,7 +410,7 @@ function setupMcpServer(
     console.error(`[mup-mcp] Permission verdict: ${requestId} → ${behavior}`);
   });
 
-  return { server, invalidateToolDesc };
+  return { server };
 }
 
 // ---- Lifecycle ----
@@ -530,12 +535,7 @@ async function main() {
   setupLifecycle(ws);
 
   // --- MCP Server ---
-  const { server, invalidateToolDesc } = setupMcpServer(manager, bridge, ws, port, sendLoadMup, ensureActive, pipeline, scheduler);
-
-  // Invalidate tool description cache on catalog changes
-  bridge.typedOn("activate-mup", () => invalidateToolDesc());
-  bridge.typedOn("deactivate-mup", () => invalidateToolDesc());
-  bridge.typedOn("register-and-activate", () => invalidateToolDesc());
+  const { server } = setupMcpServer(manager, bridge, ws, port, sendLoadMup, ensureActive, pipeline, scheduler);
 
   // --- Log client capabilities on init ---
   server.oninitialized = () => {

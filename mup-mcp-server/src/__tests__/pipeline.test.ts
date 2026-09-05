@@ -442,3 +442,21 @@ describe("PipelineManager", () => {
     });
   });
 });
+
+it('cannot re-enable a pipe that would form a cycle', () => {
+  const pipeline = new PipelineManager(async () => ({}));
+  const first = pipeline.addPipe({ sourceMupId: 'a', targetMupId: 'b', targetFunction: 'fn', transform: {} }) as { id: string };
+  pipeline.disablePipe(first.id);
+  pipeline.addPipe({ sourceMupId: 'b', targetMupId: 'a', targetFunction: 'fn', transform: {} });
+  assert.equal(pipeline.enablePipe(first.id), false);
+});
+
+it('records isError function results as pipeline failures', async () => {
+  let report!: (error: string) => void;
+  const failed = new Promise<string>(resolve => { report = resolve; });
+  const pipeline = new PipelineManager(async () => ({ isError: true, content: [{ type: 'text', text: 'failed' }] }), (_id, _source, _target, error) => report(error));
+  pipeline.addPipe({ sourceMupId: 'a', targetMupId: 'b', targetFunction: 'fn', transform: {}, debounceMs: 0 });
+  pipeline.onStateUpdate('a', {});
+  assert.match(await failed, /Target function failed/);
+  assert.equal(pipeline.getLog()[0].success, false);
+});

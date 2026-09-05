@@ -72,6 +72,7 @@ MUP changes this. It puts clickable, visual UI right inside the chat — so anyo
 - **Pixel Art** — Pixel canvas with shapes, ASCII patterns, fills, and PNG export
 - **Timer** — Countdown timer / stopwatch with event-driven completion
 - **Progress** — Task progress tracking
+- **Chess** — Board and mascot demo with basic movement rules (check/checkmate and en passant are not implemented)
 - More examples in [`archive/examples/`](archive/examples/) (games, productivity, etc.)
 
 ## Focused Development
@@ -107,6 +108,28 @@ git clone https://github.com/Ricky610329/mup.git
 cd mup/mup-mcp-server
 npm install && npm run build
 ```
+
+## Development
+
+Requires Node.js 22.13 or newer. From the repository root:
+
+```bash
+npm run setup  # install and build both servers from their lockfiles
+npm test       # build, test both servers, and check MUP manifests/scripts
+```
+
+| Path | Purpose |
+|---|---|
+| `mup-mcp-server/` | Dashboard host, workspace, pipelines, scheduler |
+| `mup-mini-mcp-server/` | Single-panel host, hot reload, channel events |
+| `mups/` | Maintained panels and demos |
+| `spec/` | Protocol documents, schema, examples |
+| `scripts/` | Repository validation |
+| `archive/` | Historical implementations and examples |
+
+Both packages remain independently installable. `npm test` inside either package rebuilds it first. CI tests both packages on Node.js 22. See [the review report](docs/REVIEW.md) for the fixes and validation scope.
+
+Both hosts bind to `127.0.0.1` and accept the local UI's origin. Run trusted MUPs: the same-origin iframe setup supports browser storage and media APIs, and is not an isolation boundary for untrusted HTML. The dashboard's workspace registration grants access to the working directory.
 
 ## Getting Started
 

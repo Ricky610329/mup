@@ -369,3 +369,31 @@ describe("Scheduler", () => {
     });
   });
 });
+
+it('consumes a once listener before an asynchronous call completes', async () => {
+  let release!: () => void;
+  let calls = 0;
+  const scheduler = new Scheduler(async () => { calls++; await new Promise<void>(resolve => { release = resolve; }); });
+  scheduler.registerEvent('source', 'move', [{ mupId: 'target', functionName: 'reply', functionArgs: {} }]);
+  const first = scheduler.onMupEvent('source', 'move');
+  await scheduler.onMupEvent('source', 'move');
+  assert.equal(calls, 1);
+  release();
+  await first;
+  scheduler.clearAll();
+});
+
+it('clearAll prevents later calls in an already-running sequence', async () => {
+  let release!: () => void;
+  const calls: string[] = [];
+  const scheduler = new Scheduler(async (_id, fn) => {
+    calls.push(fn);
+    if (fn === 'first') await new Promise<void>(resolve => { release = resolve; });
+  });
+  scheduler.registerEvent('source', 'move', ['first', 'second'].map(functionName => ({ mupId: 'target', functionName, functionArgs: {} })));
+  const running = scheduler.onMupEvent('source', 'move');
+  scheduler.clearAll();
+  release();
+  await running;
+  assert.deepEqual(calls, ['first']);
+});

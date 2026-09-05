@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chess</title>
+  <script type="application/mup-manifest">
+  {
+    "name": "Chess",
+    "description": "A chess demo with turn order, piece movement, castling and automatic queen promotion. Check, checkmate and en passant are not implemented. Agent can move pieces, reset the board, and animate a mascot (a smiling pixel-art square) with speech bubbles for in-MUP conversation.",
+    "functions": [
+      {
+        "name": "move",
+        "description": "Move a piece from one square to another in algebraic notation (e.g. e2 → e4). Enforces turn order and basic piece movement; an opposing piece at the destination is captured. Does not validate check.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": { "type": "string", "description": "Source square, e.g. 'e2'" },
+            "to": { "type": "string", "description": "Destination square, e.g. 'e4'" }
+          },
+          "required": ["from", "to"]
+        }
+      },
+      {
+        "name": "showMascot",
+        "description": "Make the mascot (smiling square) appear in the corner, optionally with a speech bubble.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "speech": { "type": "string", "description": "Optional text for the speech bubble." }
+          }
+        }
+      },
+      {
+        "name": "hideMascot",
+        "description": "Hide the mascot.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "speak",
+        "description": "Change the mascot's speech bubble text. Brings the mascot in if it was hidden.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "text": { "type": "string", "description": "Speech bubble text." }
+          },
+          "required": ["text"]
+        }
+      },
+      {
+        "name": "reset",
+        "description": "Reset the board to starting position, set turn to white, and hide the mascot.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "setTurn",
+        "description": "Override whose turn it is. Useful for testing or after manual setup. Accepts 'w' or 'b'.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "color": { "type": "string", "description": "'w' for white, 'b' for black" }
+          },
+          "required": ["color"]
+        }
+      },
+      {
+        "name": "getBoard",
+        "description": "Return the current board state in FEN-like notation: ranks (rank 8 first, '/' separated, digits = empty squares) then a space and the side to move ('w' or 'b').",
+        "inputSchema": { "type": "object", "properties": {} }
+      }
+    ]
+  }
+  </script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --bg: #f5f1ea;
+      --light-sq: #f0d9b5;
+      --dark-sq: #b58863;
+      --selected: #f7ec4f;
+      --hint: rgba(0, 0, 0, 0.18);
+      --white-piece: #fafafa;
+      --white-piece-shadow: #1a1a1a;
+      --black-piece: #1a1a1a;
+      --text: #1a1a1a;
+      --text-faint: #999;
+      --bubble-bg: #ffffff;
+      --bubble-border: #1a1a1a;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+    }
+
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .board {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      aspect-ratio: 1;
+      width: min(80vmin, 720px);
+      height: min(80vmin, 720px);
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.25), 0 8px 20px -8px rgba(0, 0, 0, 0.1);
+    }
+
+    .square {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      user-select: none;
+      transition: background 0.12s;
+    }
+    .square.light { background: var(--light-sq); }
+    .square.dark { background: var(--dark-sq); }
+    .square.selected { background: var(--selected) !important; }
+    .square.selected.dark { background: #d9c84e !important; }
+    .square.hint::before {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 28%; height: 28%;
+      border-radius: 50%;
+      background: var(--hint);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    /* Capture target: a ring around the piece instead of a dot in the middle. */
+    .square.capture::before {
+      content: '';
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 86%; height: 86%;
+      border-radius: 50%;
+      border: 4px solid var(--hint);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .pieces-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+
+    .piece {
+      position: absolute;
+      width: 12.5%;
+      height: 12.5%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(28px, 8vmin, 72px);
+      line-height: 1;
+      transition: transform 0.32s cubic-bezier(.4, .15, .25, 1), opacity 0.25s;
+      will-change: transform;
+      user-select: none;
+    }
+    .piece.white {
+      color: var(--white-piece);
+      text-shadow:
+        -1px -1px 0 var(--white-piece-shadow),
+         1px -1px 0 var(--white-piece-shadow),
+        -1px  1px 0 var(--white-piece-shadow),
+         1px  1px 0 var(--white-piece-shadow),
+         0 2px 4px rgba(0, 0, 0, 0.25);
+    }
+    .piece.black {
+      color: var(--black-piece);
+      text-shadow: 0 2px 3px rgba(0, 0, 0, 0.25);
+    }
+    .piece.captured {
+      opacity: 0;
+      transform: scale(0.4) translate(var(--cx, 0), var(--cy, 0)) !important;
+    }
+
+    /* ---- Mascot ---- */
+
+    .mascot-container {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      display: flex;
+      align-items: flex-end;
+      gap: 14px;
+      opacity: 0;
+      transform: translateY(28px) scale(0.92);
+      transition: opacity 0.45s cubic-bezier(.34, 1.56, .64, 1),
+                  transform 0.45s cubic-bezier(.34, 1.56, .64, 1);
+      pointer-events: none;
+      z-index: 100;
+    }
+    .mascot-container.visible {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    .speech-bubble {
+      background: var(--bubble-bg);
+      border: 2.5px solid var(--bubble-border);
+      padding: 12px 18px;
+      border-radius: 18px;
+      font-size: 18px;
+      font-weight: 500;
+      max-width: 280px;
+      position: relative;
+      box-shadow: 0 6px 20px -4px rgba(0, 0, 0, 0.18);
+      line-height: 1.35;
+    }
+    .speech-bubble::before {
+      content: '';
+      position: absolute;
+      bottom: 16px;
+      right: -14px;
+      width: 0; height: 0;
+      border-top: 10px solid transparent;
+      border-bottom: 10px solid transparent;
+      border-left: 12px solid var(--bubble-border);
+    }
+    .speech-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: 18px;
+      right: -10px;
+      width: 0; height: 0;
+      border-top: 8px solid transparent;
+      border-bottom: 8px solid transparent;
+      border-left: 9px solid var(--bubble-bg);
+    }
+
+    .mascot {
+      width: 96px;
+      height: 96px;
+      flex-shrink: 0;
+      animation: bob 2.4s ease-in-out infinite;
+      filter:
+        drop-shadow(0 8px 14px rgba(0, 0, 0, 0.18))
+        drop-shadow(0 2px 4px rgba(0, 0, 0, 0.12));
+    }
+    @keyframes bob {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(-4px); }
+    }
+
+    /* ---- Subtle hint ---- */
+    .hint-text {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: var(--text-faint);
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      opacity: 0;
+      transition: opacity 0.4s;
+    }
+    .hint-text.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div class="hint-text" id="hint-text">Click a piece to move</div>
+
+  <div class="board" id="board">
+    <!-- 64 squares injected by JS -->
+    <div class="pieces-layer" id="pieces"></div>
+  </div>
+
+  <div class="mascot-container" id="mascot-container" aria-hidden="true">
+    <div class="speech-bubble" id="speech-bubble">Hi!</div>
+    <svg class="mascot" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-label="Smiling square mascot">
+      <!-- Body: full yellow square, no outline (shadow comes from CSS filter). -->
+      <rect x="0" y="0" width="8" height="8" fill="#FFD93D"/>
+      <!-- Eyes (row 3, cols 2 and 5) -->
+      <rect x="2" y="3" width="1" height="1" fill="#1a1a1a"/>
+      <rect x="5" y="3" width="1" height="1" fill="#1a1a1a"/>
+      <!-- Smile: corners pulled out to cols 1 and 6 (away from eye columns),
+           middle 4 wide on cols 2-5 — gives a \___/ smile shape. -->
+      <rect x="1" y="5" width="1" height="1" fill="#1a1a1a"/>
+      <rect x="6" y="5" width="1" height="1" fill="#1a1a1a"/>
+      <rect x="2" y="6" width="4" height="1" fill="#1a1a1a"/>
+    </svg>
+  </div>
+
+  <script>
+    // ---- Constants ----
+    // Unicode chess glyphs. We use the "solid" glyphs for both colors and
+    // distinguish via CSS color + outline — looks more consistent than mixing
+    // outline (white) and solid (black) glyphs.
+    const GLYPH = { K:'♚', Q:'♛', R:'♜', B:'♝', N:'♞', P:'♟',
+                    k:'♚', q:'♛', r:'♜', b:'♝', n:'♞', p:'♟' };
+
+    const INITIAL = [
+      ['r','n','b','q','k','b','n','r'],
+      ['p','p','p','p','p','p','p','p'],
+      ['', '', '', '', '', '', '', ''],
+      ['', '', '', '', '', '', '', ''],
+      ['', '', '', '', '', '', '', ''],
+      ['', '', '', '', '', '', '', ''],
+      ['P','P','P','P','P','P','P','P'],
+      ['R','N','B','Q','K','B','N','R']
+    ];
+
+    // ---- State ----
+    /** Pieces with stable ids so we can animate them across the board. */
+    let pieces = [];      // [{ id, type, row, col }]
+    let nextId = 1;
+    /** Selected source square or null. */
+    let selected = null;  // { row, col }
+    /** Whose turn it is: 'w' or 'b'. Flips after each successful move. */
+    let turn = 'w';
+
+    // ---- Color helpers ----
+    function isWhite(p) { return p === p.toUpperCase(); }
+    function pieceColor(type) { return isWhite(type) ? 'w' : 'b'; }
+
+    // ---- Move validation ----
+    function pathClear(fromR, fromC, toR, toC) {
+      const dr = Math.sign(toR - fromR);
+      const dc = Math.sign(toC - fromC);
+      let r = fromR + dr;
+      let c = fromC + dc;
+      while (r !== toR || c !== toC) {
+        if (getPieceAt(r, c)) return false;
+        r += dr;
+        c += dc;
+      }
+      return true;
+    }
+
+    /**
+     * Validate a move. Returns { ok: true } or { ok: false, reason }.
+     * Enforces turn order, no friendly capture, and per-piece movement rules
+     * (including pawn forward-1/forward-2/diagonal-capture). Does NOT handle
+     * en passant or check. Castling and automatic queen promotion are supported.
+     */
+    function validateMove(fromR, fromC, toR, toC) {
+      const piece = getPieceAt(fromR, fromC);
+      if (!piece) return { ok: false, reason: 'no piece on source square' };
+      if (pieceColor(piece.type) !== turn) {
+        return { ok: false, reason: `it's ${turn === 'w' ? 'white' : 'black'}'s turn` };
+      }
+      if (fromR === toR && fromC === toC) return { ok: false, reason: 'same square' };
+
+      const target = getPieceAt(toR, toC);
+      if (target && pieceColor(target.type) === pieceColor(piece.type)) {
+        return { ok: false, reason: 'cannot capture own piece' };
+      }
+
+      const dr = toR - fromR;
+      const dc = toC - fromC;
+      const adr = Math.abs(dr);
+      const adc = Math.abs(dc);
+      const type = piece.type.toUpperCase();
+
+      switch (type) {
+        case 'K':
+          // Castling: king moves exactly 2 squares horizontally on its starting rank.
+          if (adr === 0 && adc === 2 && !piece.hasMoved) {
+            const startRow = pieceColor(piece.type) === 'w' ? 7 : 0;
+            if (fromR !== startRow) return { ok: false, reason: 'king not on starting rank' };
+            const isKingside = dc > 0;
+            const rookCol = isKingside ? 7 : 0;
+            const rook = getPieceAt(fromR, rookCol);
+            if (!rook || rook.type.toUpperCase() !== 'R' ||
+                pieceColor(rook.type) !== pieceColor(piece.type) || rook.hasMoved) {
+              return { ok: false, reason: 'castling not available (rook moved or missing)' };
+            }
+            // Path between king and rook must be empty.
+            const step = isKingside ? 1 : -1;
+            let c = fromC + step;
+            while (c !== rookCol) {
+              if (getPieceAt(fromR, c)) return { ok: false, reason: 'castling path blocked' };
+              c += step;
+            }
+            // (Spec note: real chess also forbids castling through/into check.
+            //  This engine doesn't track check — sufficient for the demo.)
+            return { ok: true, castling: isKingside ? 'kingside' : 'queenside' };
+          }
+          if (adr > 1 || adc > 1) return { ok: false, reason: 'king moves one square at a time' };
+          break;
+        case 'Q':
+          if (!(dr === 0 || dc === 0 || adr === adc)) return { ok: false, reason: 'queen moves straight or diagonal' };
+          if (!pathClear(fromR, fromC, toR, toC)) return { ok: false, reason: 'path blocked' };
+          break;
+        case 'R':
+          if (!(dr === 0 || dc === 0)) return { ok: false, reason: 'rook moves in straight lines' };
+          if (!pathClear(fromR, fromC, toR, toC)) return { ok: false, reason: 'path blocked' };
+          break;
+        case 'B':
+          if (adr !== adc) return { ok: false, reason: 'bishop moves diagonally' };
+          if (!pathClear(fromR, fromC, toR, toC)) return { ok: false, reason: 'path blocked' };
+          break;
+        case 'N':
+          if (!((adr === 2 && adc === 1) || (adr === 1 && adc === 2))) {
+            return { ok: false, reason: 'knight moves in an L (2+1)' };
+          }
+          break;
+        case 'P': {
+          const color = pieceColor(piece.type);
+          const dir = color === 'w' ? -1 : 1;       // white moves up (row -1)
+          const startRow = color === 'w' ? 6 : 1;
+          if (dc === 0) {
+            if (target) return { ok: false, reason: 'pawn cannot capture forward' };
+            if (dr === dir) {
+              // single step forward — ok
+            } else if (fromR === startRow && dr === 2 * dir) {
+              if (getPieceAt(fromR + dir, fromC)) return { ok: false, reason: 'path blocked' };
+            } else {
+              return { ok: false, reason: 'pawn moves forward 1 (or 2 from start)' };
+            }
+          } else if (adc === 1 && dr === dir) {
+            if (!target) return { ok: false, reason: 'pawn captures diagonally only when target present' };
+          } else {
+            return { ok: false, reason: 'invalid pawn move' };
+          }
+          break;
+        }
+        default:
+          return { ok: false, reason: `unknown piece type ${piece.type}` };
+      }
+
+      return { ok: true };
+    }
+
+    // ---- Coords ----
+    function squareToCoords(sq) {
+      if (typeof sq !== "string" || !/^[a-h][1-8]$/i.test(sq)) return null;
+      const col = sq.toLowerCase().charCodeAt(0) - 97;
+      const row = 8 - parseInt(sq[1], 10);
+      if (col < 0 || col > 7 || row < 0 || row > 7) return null;
+      return { row, col };
+    }
+    function coordsToSquare(row, col) {
+      return String.fromCharCode(97 + col) + (8 - row);
+    }
+    function getPieceAt(row, col) {
+      return pieces.find(p => p.row === row && p.col === col);
+    }
+
+    // ---- Init pieces from board state ----
+    function initPieces() {
+      pieces = [];
+      nextId = 1;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (INITIAL[r][c]) pieces.push({ id: nextId++, type: INITIAL[r][c], row: r, col: c });
+        }
+      }
+    }
+
+    // ---- Render ----
+    let squaresBuilt = false;
+    function buildSquares() {
+      const board = document.getElementById('board');
+      // Build 64 square divs once; the pieces-layer stays last.
+      const piecesLayer = document.getElementById('pieces');
+      board.innerHTML = '';
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          const sq = document.createElement('div');
+          sq.className = 'square ' + ((r + c) % 2 === 0 ? 'light' : 'dark');
+          sq.dataset.row = r;
+          sq.dataset.col = c;
+          sq.addEventListener('click', () => onSquareClick(r, c));
+          board.appendChild(sq);
+        }
+      }
+      board.appendChild(piecesLayer);
+      squaresBuilt = true;
+    }
+
+    function renderSelection() {
+      document.querySelectorAll('.square.selected, .square.hint, .square.capture').forEach(el => {
+        el.classList.remove('selected', 'hint', 'capture');
+      });
+      if (!selected) return;
+
+      const sourceEl = document.querySelector(`.square[data-row="${selected.row}"][data-col="${selected.col}"]`);
+      if (sourceEl) sourceEl.classList.add('selected');
+
+      // Show indicators only on squares the piece can legally move to.
+      // Empty legal target → small dot (.hint). Capture target → ring (.capture).
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (r === selected.row && c === selected.col) continue;
+          const result = validateMove(selected.row, selected.col, r, c);
+          if (!result.ok) continue;
+          const el = document.querySelector(`.square[data-row="${r}"][data-col="${c}"]`);
+          if (!el) continue;
+          el.classList.add(getPieceAt(r, c) ? 'capture' : 'hint');
+        }
+      }
+    }
+
+    function renderPieces() {
+      const layer = document.getElementById('pieces');
+      const existing = new Map();
+      for (const el of layer.children) existing.set(+el.dataset.id, el);
+
+      // Remove DOM nodes whose piece is gone
+      for (const [id, el] of existing) {
+        if (!pieces.find(p => p.id === id)) {
+          // captured fade-out handled by mover; just remove orphans
+          if (!el.classList.contains('captured')) el.remove();
+        }
+      }
+
+      // Add/update pieces
+      for (const p of pieces) {
+        let el = existing.get(p.id);
+        if (!el) {
+          el = document.createElement('div');
+          el.className = 'piece ' + (isWhite(p.type) ? 'white' : 'black');
+          el.dataset.id = p.id;
+          el.textContent = GLYPH[p.type];
+          layer.appendChild(el);
+          // Initial placement without animation
+          el.style.transform = `translate(${p.col * 100}%, ${p.row * 100}%)`;
+        } else {
+          // Update glyph + color class in case piece type changed (pawn promotion).
+          const desired = GLYPH[p.type];
+          if (el.textContent !== desired) {
+            el.textContent = desired;
+            el.className = 'piece ' + (isWhite(p.type) ? 'white' : 'black');
+          }
+          el.style.transform = `translate(${p.col * 100}%, ${p.row * 100}%)`;
+        }
+      }
+    }
+
+    function render() {
+      if (!squaresBuilt) buildSquares();
+      renderSelection();
+      renderPieces();
+      reportState();
+    }
+
+    // ---- Move ----
+    function movePiece(fromRow, fromCol, toRow, toCol) {
+      const validation = validateMove(fromRow, fromCol, toRow, toCol);
+      if (!validation.ok) return validation;
+
+      const moving = getPieceAt(fromRow, fromCol);
+      const captured = getPieceAt(toRow, toCol);
+      if (captured) {
+        // Fade-out animation on the captured piece
+        const el = document.querySelector(`.piece[data-id="${captured.id}"]`);
+        if (el) {
+          el.classList.add('captured');
+          setTimeout(() => el.remove(), 280);
+        }
+        pieces = pieces.filter(p => p.id !== captured.id);
+      }
+
+      moving.row = toRow;
+      moving.col = toCol;
+      moving.hasMoved = true;
+
+      // Castling: also move the matching rook to the other side of the king.
+      if (validation.castling) {
+        const isKingside = validation.castling === 'kingside';
+        const rookFromCol = isKingside ? 7 : 0;
+        const rookToCol = isKingside ? toCol - 1 : toCol + 1;
+        const rook = getPieceAt(toRow, rookFromCol);
+        if (rook) {
+          rook.col = rookToCol;
+          rook.hasMoved = true;
+        }
+      }
+
+      // Auto-promotion: pawn reaching the far rank becomes a queen.
+      let promoted = null;
+      if (moving.type === 'P' && toRow === 0) { moving.type = 'Q'; promoted = 'Q'; }
+      else if (moving.type === 'p' && toRow === 7) { moving.type = 'q'; promoted = 'q'; }
+
+      // Flip the turn
+      turn = turn === 'w' ? 'b' : 'w';
+
+      return {
+        ok: true,
+        captured: captured ? captured.type : null,
+        promoted,
+        castling: validation.castling || null,
+      };
+    }
+
+    function onSquareClick(row, col) {
+      const piece = getPieceAt(row, col);
+
+      if (selected) {
+        // Click the same square → deselect.
+        if (selected.row === row && selected.col === col) {
+          selected = null;
+          render();
+          return;
+        }
+        // Click another own piece → switch selection (chess.com-style).
+        if (piece && pieceColor(piece.type) === turn) {
+          selected = { row, col };
+          render();
+          mup.notifyInteraction('select',
+            `User selected ${coordsToSquare(row, col)} (${piece.type})`,
+            { square: coordsToSquare(row, col), piece: piece.type });
+          return;
+        }
+        // Otherwise: attempt to move there.
+        const fromSq = coordsToSquare(selected.row, selected.col);
+        const toSq = coordsToSquare(row, col);
+        const result = movePiece(selected.row, selected.col, row, col);
+        selected = null;
+        render();
+        if (result.ok) {
+          const captureNote = result.captured ? ` (captured ${result.captured})` : '';
+          const promotedNote = result.promoted ? ` (promoted to ${result.promoted})` : '';
+          const castleNote = result.castling ? ` (${result.castling} castle)` : '';
+          mup.notifyInteraction('move',
+            `User moved ${fromSq}→${toSq}${captureNote}${promotedNote}${castleNote}`,
+            { from: fromSq, to: toSq, captured: result.captured, promoted: result.promoted, castling: result.castling });
+        }
+        // Illegal target → silently deselect. The indicator already showed
+        // legal targets; clicking elsewhere reads as "changed my mind", not as
+        // an error worth notifying the agent about.
+        return;
+      }
+
+      // Nothing selected yet.
+      if (!piece) return;
+      if (pieceColor(piece.type) !== turn) return;  // wrong color — silent ignore
+      selected = { row, col };
+      render();
+      mup.notifyInteraction('select',
+        `User selected ${coordsToSquare(row, col)} (${piece.type})`,
+        { square: coordsToSquare(row, col), piece: piece.type });
+    }
+
+    // ---- Mascot ----
+    function showMascot(speech) {
+      const container = document.getElementById('mascot-container');
+      const bubble = document.getElementById('speech-bubble');
+      if (typeof speech === 'string' && speech.length > 0) bubble.textContent = speech;
+      container.classList.add('visible');
+    }
+    function hideMascot() {
+      document.getElementById('mascot-container').classList.remove('visible');
+    }
+    function setSpeech(text) {
+      document.getElementById('speech-bubble').textContent = text;
+    }
+
+    // ---- State reporting ----
+    function reportState() {
+      const w = pieces.filter(p => isWhite(p.type)).length;
+      const b = pieces.length - w;
+      const sideLabel = turn === 'w' ? 'White' : 'Black';
+      const summary = `${pieces.length} pieces (${w}w/${b}b), ${sideLabel} to move`;
+      mup.updateState(summary, {
+        pieces: pieces.map(p => ({ type: p.type, square: coordsToSquare(p.row, p.col) })),
+        turn,
+      });
+      // Mirror turn in the on-screen hint.
+      const hint = document.getElementById('hint-text');
+      if (hint) hint.textContent = `${sideLabel} to move`;
+    }
+
+    function boardFEN() {
+      const ranks = [];
+      for (let r = 0; r < 8; r++) {
+        let s = '';
+        let empty = 0;
+        for (let c = 0; c < 8; c++) {
+          const p = getPieceAt(r, c);
+          if (!p) empty++;
+          else {
+            if (empty) { s += empty; empty = 0; }
+            s += p.type;
+          }
+        }
+        if (empty) s += empty;
+        ranks.push(s);
+      }
+      return ranks.join('/') + ' ' + turn;
+    }
+
+    // ---- Bootstrap ----
+    initPieces();
+
+    mup.onReady(() => {
+      render();
+      // Reveal the subtle "click a piece" hint after a brief delay so the
+      // first frame is just the board.
+      setTimeout(() => document.getElementById('hint-text').classList.add('visible'), 600);
+    });
+
+    // ---- Registered functions ----
+    mup.registerFunction('move', async ({ from, to }) => {
+      const f = squareToCoords(from);
+      const t = squareToCoords(to);
+      if (!f || !t) return { content: [{ type: 'text', text: `Invalid square notation: ${from} → ${to}` }], isError: true };
+      const result = movePiece(f.row, f.col, t.row, t.col);
+      if (!result.ok) return { content: [{ type: 'text', text: `Illegal: ${from}→${to} — ${result.reason}` }], isError: true };
+      render();
+      mup.emitEvent('move', { from, to, captured: result.captured, promoted: result.promoted, castling: result.castling });
+      const captureNote = result.captured ? ` (captured ${result.captured})` : '';
+      const promoteNote = result.promoted ? ` (promoted to ${result.promoted})` : '';
+      const castleNote = result.castling ? ` (${result.castling} castle)` : '';
+      return { content: [{ type: 'text', text: `Moved ${from}→${to}${captureNote}${promoteNote}${castleNote}` }], isError: false };
+    });
+
+    mup.registerFunction('showMascot', async ({ speech } = {}) => {
+      showMascot(speech);
+      return { content: [{ type: 'text', text: speech ? `Mascot speaking: "${speech}"` : 'Mascot visible' }], isError: false };
+    });
+
+    mup.registerFunction('hideMascot', async () => {
+      hideMascot();
+      return { content: [{ type: 'text', text: 'Mascot hidden' }], isError: false };
+    });
+
+    mup.registerFunction('speak', async ({ text }) => {
+      if (!text) return { content: [{ type: 'text', text: 'text is required' }], isError: true };
+      setSpeech(text);
+      showMascot();
+      return { content: [{ type: 'text', text: `Speaking: "${text}"` }], isError: false };
+    });
+
+    mup.registerFunction('reset', async () => {
+      initPieces();
+      selected = null;
+      turn = 'w';
+      hideMascot();
+      // Force pieces layer rebuild so initial-position pieces appear instantly
+      // (no animation from old random positions).
+      document.getElementById('pieces').innerHTML = '';
+      render();
+      return { content: [{ type: 'text', text: 'Board reset to starting position. White to move.' }], isError: false };
+    });
+
+    mup.registerFunction('setTurn', async ({ color }) => {
+      if (color !== 'w' && color !== 'b') {
+        return { content: [{ type: 'text', text: "color must be 'w' or 'b'" }], isError: true };
+      }
+      turn = color;
+      // Deselect anything currently selected if it now belongs to the wrong side.
+      if (selected) {
+        const p = getPieceAt(selected.row, selected.col);
+        if (!p || pieceColor(p.type) !== turn) selected = null;
+      }
+      render();
+      return { content: [{ type: 'text', text: `Turn set to ${color === 'w' ? 'white' : 'black'}.` }], isError: false };
+    });
+
+    mup.registerFunction('getBoard', async () => {
+      return { content: [{ type: 'text', text: boardFEN() }], isError: false };
+    });
+  </script>
+</body>
+</html>

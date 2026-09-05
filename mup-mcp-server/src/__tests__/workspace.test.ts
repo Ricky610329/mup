@@ -202,3 +202,32 @@ describe("WorkspaceManager (folder-based)", () => {
   });
 
 });
+
+it('restores metadata even when no panels were active', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mup-empty-'));
+  try {
+    const manager = new MupManager();
+    const workspace = new WorkspaceManager(manager, dir);
+    workspace.name = 'Empty workspace';
+    workspace.mupsPath = '/my/panels';
+    workspace.markMetadataDirty(); workspace.flushSave();
+    const restored = new WorkspaceManager(manager, dir);
+    assert.deepEqual(restored.restoreFromDisk(), []);
+    assert.equal(restored.name, 'Empty workspace');
+    assert.equal(restored.mupsPath, '/my/panels');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+it('restores old metadata without customNames and tolerates invalid activeMups', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mup-legacy-'));
+  try {
+    const manager = new MupManager();
+    manager.scanFromHtml(SAMPLE_HTML, '/test.html');
+    fs.mkdirSync(path.join(dir, '.mup'));
+    const file = path.join(dir, '.mup/workspace.json');
+    fs.writeFileSync(file, JSON.stringify({ activeMups: ['mup-test'] }));
+    assert.equal(new WorkspaceManager(manager, dir).restoreFromDisk().length, 1);
+    fs.writeFileSync(file, '{}');
+    assert.deepEqual(new WorkspaceManager(manager, dir).restoreFromDisk(), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
