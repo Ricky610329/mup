@@ -151,12 +151,15 @@
   </script>
 
   <style>
+    /* docs/DESIGN.md version 3: near-monochrome, no lines between rows, no counts, ids or status line at rest.
+       The board and the notes' paper colours are the working area; the casing around them stays grey, white and ink. */
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE;
+      --paper: #EDEEF0;
       --surface: #FFFFFF;
-      --surface-2: #F6F7F6;
+      --surface-2: #F3F4F6;
+      --surface-3: #E7E9EC;
       --ink: #17202C;
       --ink-2: #4B5563;
       --ink-3: #8B94A1;
@@ -164,41 +167,21 @@
       --line-strong: #AEB6C0;
       --mark: #FFD84A;
       --mark-ink: #6B5200;
-      --ok: #2F7D5C;   --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30;  --bad-tint: #F7E4E2;
       --radius: 6px;
       --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
-      --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
-      --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
-      --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
-      --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
       --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
       --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
     }
     body.dark {
-      --paper: #0F1318;
-      --surface: #1A2028;
-      --surface-2: #212833;
-      --ink: #E9EDF2;
-      --ink-2: #A8B1BD;
-      --ink-3: #6E7886;
-      --line: #2C3440;
-      --line-strong: #46505E;
-      --mark: #FFD84A;
-      --mark-ink: #FFE9A0;
-      --ok: #58B58D;   --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
-      --bad: #EB6B5E;  --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+      --paper: #0F1318;  --surface: #1A2028;  --surface-2: #232A35;  --surface-3: #2D3542;
+      --ink: #E9EDF2;    --ink-2: #A8B1BD;    --ink-3: #6E7886;
+      --line: #2C3440;   --line-strong: #46505E;
+      --mark: #FFD84A;   --mark-ink: #FFE9A0;
+      --bad: #EB6B5E;    --bad-tint: #3D2422;
       --float: 0 10px 28px rgba(0, 0, 0, .5);
-      --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
-      --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
-      --fam-sound: #E89470; --fam-sound-tint: #3B261D;
-      --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
       --mh: 2px;
     }
 
@@ -206,70 +189,49 @@
     .ic.s { width: 14px; height: 14px; }
     .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
+    /* The board: setStyle changes these on the body, so the top row and the groups are drawn from them, not from fixed greys. */
+    body {
+      --board: var(--surface); --board-ink: var(--ink); --board-ink-2: var(--ink-2); --board-ink-3: var(--ink-3); --board-area: var(--surface-2);
+      --board-hover: color-mix(in srgb, var(--board-ink) 8%, transparent);
+    }
     html, body { height: 100%; }
     body {
       font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
-      background: var(--surface); color: var(--ink);
-      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--board); color: var(--board-ink);
+      display: flex; flex-direction: column; overflow: hidden; position: relative;
     }
     button, input { font: inherit; color: inherit; }
-    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--board-ink); outline-offset: 2px; }
 
-    /* Tool row: 40px, main action first, icon groups, hairlines between groups, rare actions in the ellipsis menu */
-    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); z-index: 10; }
-    .toolrow[hidden] { display: none; }
+    /* Top row: 40px, no fill, no line. The main action, then the tools; the transient note in the slack on the right. */
+    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; z-index: 10; }
     .spacer { flex: 1; min-width: 0; }
-    .sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
     .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
-    .btn.primary { padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
+    .btn.primary { padding: 0 12px; border: none; background: var(--board-ink); color: var(--board); }
     .btn.primary:hover:not(:disabled) { opacity: .88; }
-    .btn.word { padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-    .btn.word .ic { color: var(--ink-2); }
-    .btn.word:hover:not(:disabled) { border-color: var(--line-strong); }
-    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--ink-2); }
-    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: color-mix(in srgb, var(--line) 60%, transparent); color: var(--ink); }
-    .btn.icon.on, .btn.icon:active:not(:disabled) { background: var(--line); color: var(--ink); }
+    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--board-ink-2); }
+    .btn.icon:hover:not(:disabled) { background: var(--board-hover); color: var(--board-ink); }
+    .btn.icon:active:not(:disabled) { background: color-mix(in srgb, var(--board-ink) 14%, transparent); }
     .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary:disabled { opacity: .4; color: var(--surface); }
 
-    /* Menu: --surface, 1px --line, radius 10, --float; rows 32px */
-    .menu { position: absolute; right: 8px; top: 36px; min-width: 164px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
-    .menu[hidden] { display: none; }
-    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
-    .menu button .ic { color: var(--ink-2); }
-    .menu button:hover:not(:disabled) { background: var(--surface-2); }
-    .menu button.danger { color: var(--bad); }
-    .menu button.danger .ic { color: var(--bad); }
-    .menu button:disabled { color: var(--ink-3); cursor: default; }
-    .menu button:disabled .ic { color: var(--ink-3); }
-    .menu .mi-val { margin-left: auto; font-size: 12px; color: var(--ink-3); }
-    .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
+    /* The one quiet place for passing information: what the AI just did, for 4 s */
+    .tnote { display: none; min-width: 0; align-items: center; gap: 6px; font-size: 12px; color: var(--board-ink-2); white-space: nowrap; pointer-events: none; }
+    .tnote.show { display: inline-flex; }
+    .tnote .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .tnote .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-    /* Badges and chips: rectangular, radius 6, 12px */
-    .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; flex: none; }
-    .badge .num { color: var(--ink); }
-
-    /* Empty state: the panel's icon on a family-tint tile, one line, one or two example requests */
+    /* Empty state: the icon in --ink-3, one line, one or two example requests */
     .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
-    .e-tile { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--radius-case); background: var(--fam-plan-tint); color: var(--fam-plan); margin-bottom: 8px; }
-    .e-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
-    .e-line { font-size: 15px; line-height: 1.5; font-weight: 600; }
-    .e-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+    .e-icon { color: var(--board-ink-3); margin-bottom: 8px; }
+    .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    .e-line { font-size: 14px; line-height: 1.5; font-weight: 600; }
+    .e-ex { font-size: 12px; line-height: 1.6; color: var(--board-ink-2); }
     .e-line + .e-ex { margin-top: 4px; }
-    @media (max-height: 360px) { .e-tile { width: 48px; height: 48px; margin-bottom: 4px; } .e-tile .ic { width: 26px; height: 26px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
+    @media (max-height: 360px) { .e-icon { margin-bottom: 2px; } .e-icon .ic { width: 22px; height: 22px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
 
-    /* Status line: 26px, icons with numbers or short phrases; the AI's note carries a small --mark square */
-    .statusline { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-    .statusline .si { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-    .statusline .si .num { color: var(--ink); font-size: 13px; }
-    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
-    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .statusline .note { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-
-    /* the board and its notes keep the original paper-on-a-board character */
+    /* The notes' paper: the six colours are content */
     :root {
-      --board: #F5F0E8; --board-ink: #2D2A26; --board-ink-2: rgba(45, 42, 38, 0.62); --board-line: rgba(45, 42, 38, 0.18);
-      --note-text: #2D2A26; --note-hair: rgba(45, 42, 38, 0.14); --note-base: rgba(45, 42, 38, 0.12);
+      --note-text: #2D2A26;
       --yellow: #FFF9C4; --yellow-edge: #E6CF3A;
       --pink: #FCE4EC; --pink-edge: #F48FB1;
       --blue: #E3F2FD; --blue-edge: #64B5F6;
@@ -278,8 +240,7 @@
       --orange: #FFF3E0; --orange-edge: #FFB74D;
     }
     body.dark {
-      --board: #1A1816; --board-ink: #F0EBE3; --board-ink-2: rgba(240, 235, 227, 0.62); --board-line: rgba(240, 235, 227, 0.2);
-      --note-text: #F0EBE3; --note-hair: rgba(240, 235, 227, 0.16); --note-base: rgba(0, 0, 0, 0.4);
+      --note-text: #F0EBE3;
       --yellow: #4A4520; --yellow-edge: #BBA820;
       --pink: #4A2030; --pink-edge: #C06080;
       --blue: #1A3048; --blue-edge: #4090D0;
@@ -293,40 +254,40 @@
     .green { --n-bg: var(--green); --n-edge: var(--green-edge); }
     .purple { --n-bg: var(--purple); --n-edge: var(--purple-edge); }
     .orange { --n-bg: var(--orange); --n-edge: var(--orange-edge); }
-    body { position: relative; }
 
-    /* Inline dialog: the name of a new group */
-    .dialog { position: absolute; left: 8px; top: 46px; width: min(340px, calc(100% - 16px)); display: none; align-items: center; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
+    /* Inline dialog: the name of a new group. It floats, so it has the float shadow and no border. */
+    .dialog { position: absolute; left: 8px; top: 44px; width: min(340px, calc(100% - 16px)); display: none; align-items: center; gap: 4px; padding: 6px; background: var(--surface); color: var(--ink); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
     .dialog.active { display: flex; }
-    .field { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); outline: none; }
-    .field:focus { border-color: var(--ink); outline: none; }
+    .dialog .btn.primary { width: 30px; padding: 0; background: var(--ink); color: var(--surface); }
+    .dialog .btn.icon { color: var(--ink-2); }
+    .dialog .btn.icon:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+    .field { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: none; border-radius: var(--radius); background: var(--surface-2); color: var(--ink); outline: none; }
+    .field:focus { box-shadow: inset 0 0 0 1px var(--line-strong); outline: none; }
     .field::placeholder { color: var(--ink-3); }
-    .btn.primary.sq { width: 30px; padding: 0; }
 
-    /* Board: flat paper notes on the original warm board */
+    /* Board: the notes on a plain field; groups are areas of one step of tone */
     .board {
-      flex: 1; min-height: 0; overflow-y: auto; padding: 12px;
-      display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; align-items: flex-start;
+      flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 16px;
+      display: flex; flex-wrap: wrap; gap: 12px; align-content: flex-start; align-items: flex-start;
       background: var(--board); color: var(--board-ink);
     }
     .board.is-empty { align-content: center; }
     .board::-webkit-scrollbar { width: 6px; }
-    .board::-webkit-scrollbar-thumb { background: var(--board-line); border-radius: 3px; }
+    .board::-webkit-scrollbar-thumb { background: var(--board-hover); border-radius: 3px; }
 
-    /* Note */
+    /* Note: flat paper, no outline, no shadow. Its controls wait for the pointer, in space that is reserved. */
     .note {
-      position: relative; width: 100%; min-height: 76px; padding: 10px 12px 22px;
+      position: relative; width: 100%; min-height: 76px; padding: 10px 12px 24px;
       background: var(--n-bg); color: var(--note-text);
-      border: 1px solid var(--note-hair); border-radius: 2px;
-      box-shadow: 0 1px 0 var(--note-base);
+      border-radius: 2px;
       cursor: grab; display: flex; gap: 6px; align-items: flex-start;
     }
     .board > .note { width: 150px; flex: 0 0 150px; }
     .note.dragging { opacity: 0.35; }
-    .note.drop-before { box-shadow: 0 -3px 0 0 var(--ink), 0 1px 0 var(--note-base); }
-    .note.drop-after { box-shadow: 0 3px 0 0 var(--ink), 0 1px 0 var(--note-base); }
-    .board > .note.drop-before { box-shadow: -3px 0 0 0 var(--ink), 0 1px 0 var(--note-base); }
-    .board > .note.drop-after { box-shadow: 3px 0 0 0 var(--ink), 0 1px 0 var(--note-base); }
+    .note.drop-before { box-shadow: 0 -3px 0 0 var(--board-ink); }
+    .note.drop-after { box-shadow: 0 3px 0 0 var(--board-ink); }
+    .board > .note.drop-before { box-shadow: -3px 0 0 0 var(--board-ink); }
+    .board > .note.drop-after { box-shadow: 3px 0 0 0 var(--board-ink); }
 
     /* The AI's mark on notes: a note may itself be yellow, so the mark is the outline form (2px mark, 1px ink outside) */
     .note.ai-mark::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--mark); box-shadow: 0 0 0 1px var(--ink); border-radius: 3px; pointer-events: none; z-index: 4; animation: markBox 2.8s linear forwards; }
@@ -352,87 +313,87 @@
     .n-icon { flex-shrink: 0; font-size: 14px; line-height: 20px; }
     .n-text {
       flex: 1; min-width: 0; font-size: 13px; line-height: 1.55; outline: none;
-      white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-height: 1.55em; cursor: text; padding-right: 10px;
+      white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-height: 1.55em; cursor: text; padding-right: 14px;
     }
-    .n-text:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+    .n-text:focus { outline: 2px solid var(--note-text); outline-offset: 2px; border-radius: 2px; }
     .n-text:empty::before { content: attr(data-ph); opacity: 0.5; }
-    .n-id { position: absolute; left: 12px; bottom: 4px; font-size: 12px; line-height: 16px; opacity: 0.45; pointer-events: none; }
     .n-del {
       position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: none; background: transparent; border-radius: var(--radius);
       color: inherit; opacity: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     }
     .n-del .ic { width: 14px; height: 14px; }
-    .note:hover .n-del, .n-del:focus-visible { opacity: 0.6; }
+    .note:hover .n-del, .note:focus-within .n-del, .n-del:focus-visible { opacity: 0.6; }
     .n-del:hover { opacity: 1 !important; color: var(--bad); }
-    .n-dots { position: absolute; right: 8px; bottom: 6px; display: none; gap: 4px; }
-    .note:hover .n-dots, .note:focus-within .n-dots { display: flex; }
-    .n-dot { width: 10px; height: 10px; padding: 0; border-radius: 2px; border: 1px solid var(--note-hair); cursor: pointer; }
+    .n-dots { position: absolute; right: 10px; bottom: 8px; display: flex; gap: 6px; opacity: 0; }
+    .note:hover .n-dots, .note:focus-within .n-dots { opacity: 1; }
+    .n-dot { width: 12px; height: 12px; padding: 0; border-radius: 2px; border: none; cursor: pointer; }
     .n-dot[data-c="yellow"] { background: var(--yellow-edge); } .n-dot[data-c="pink"] { background: var(--pink-edge); }
     .n-dot[data-c="blue"] { background: var(--blue-edge); } .n-dot[data-c="green"] { background: var(--green-edge); }
     .n-dot[data-c="purple"] { background: var(--purple-edge); } .n-dot[data-c="orange"] { background: var(--orange-edge); }
     .n-dot.cur { outline: 2px solid var(--note-text); outline-offset: 1px; }
+    @media (hover: none) { .n-del { opacity: 0.6; } .n-dots { opacity: 1; } }
 
-    /* Collapsed group: a small pile of sheets, as in the original */
+    /* Collapsed group: a small pile of sheets, as in the original. Its count is the tooltip. */
     .stack { position: relative; width: 150px; flex: 0 0 150px; min-height: 76px; cursor: pointer; padding-bottom: 6px; padding-right: 6px; }
     .stack.dragging { opacity: 0.35; }
-    .stack.drop-over { outline: 2px solid var(--ink); outline-offset: 3px; }
-    .stack.drop-before { box-shadow: -3px 0 0 0 var(--ink); }
-    .stack.drop-after { box-shadow: 3px 0 0 0 var(--ink); }
-    .stack-behind { position: absolute; inset: 0; border-radius: 2px; background: var(--n-bg); border: 1px solid var(--note-hair); }
+    .stack.drop-over { outline: 2px solid var(--board-ink); outline-offset: 3px; }
+    .stack.drop-before { box-shadow: -3px 0 0 0 var(--board-ink); }
+    .stack.drop-after { box-shadow: 3px 0 0 0 var(--board-ink); }
+    .stack-behind { position: absolute; inset: 0; border-radius: 2px; background: var(--n-bg); }
     .stack-behind:nth-child(1) { transform: translate(6px, 6px) rotate(1deg); opacity: 0.6; }
     .stack-behind:nth-child(2) { transform: translate(3px, 3px) rotate(-0.6deg); opacity: 0.85; }
-    .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border: 1px solid var(--note-hair); border-radius: 2px; box-shadow: 0 1px 0 var(--note-base); }
+    .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border-radius: 2px; }
     .stack.ai-mark .stack-front::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--mark); box-shadow: 0 0 0 1px var(--ink); border-radius: 3px; pointer-events: none; z-index: 4; animation: markBox 2.8s linear forwards; }
     .stack-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .stack-label { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .stack-count { flex-shrink: 0; margin-left: auto; height: 18px; padding: 0 6px; border-radius: var(--radius); background: var(--note-hair); font-size: 12px; line-height: 18px; }
     .stack-preview { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 
-    /* Expanded group: a region of the board, not a card */
+    /* Expanded group: an area of one step of tone, no outline. The group's colour is the small square by its name. */
     .group-expanded {
       flex: 1 1 230px; min-width: min(230px, 100%); max-width: 100%;
-      border: 1px solid var(--board-line); border-radius: var(--radius); padding: 4px 10px 10px;
+      background: var(--board-area); border-radius: var(--radius-case); padding: 4px 12px 12px;
     }
-    .group-expanded.drop-over { border-color: var(--ink); outline: 1px solid var(--ink); }
-    .g-head { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; min-height: 32px; }
-    .g-sq { width: 8px; height: 8px; flex-shrink: 0; background: var(--n-edge); border: 1px solid var(--board-ink); }
+    .group-expanded.drop-over { outline: 2px solid var(--board-ink); outline-offset: 0; }
+    .g-head { display: flex; align-items: center; gap: 8px; padding: 0; min-height: 36px; }
+    .g-sq { width: 8px; height: 8px; flex-shrink: 0; background: var(--n-edge); }
     .g-chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; font-size: 13px; font-weight: 600; cursor: text; color: var(--board-ink); }
     .g-chip .g-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
-    .g-chip .g-label:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .g-count { height: 20px; padding: 0 6px; border-radius: var(--radius); background: color-mix(in srgb, var(--board-ink) 9%, transparent); color: var(--board-ink); font-size: 12px; line-height: 20px; flex: none; }
+    .g-chip .g-label:focus { outline: 2px solid var(--board-ink); outline-offset: 2px; }
     .g-spacer { flex: 1; }
-    .g-head .btn.icon { width: 28px; height: 28px; color: var(--board-ink-2); }
-    .g-head .btn.icon:hover { background: color-mix(in srgb, var(--board-ink) 10%, transparent); color: var(--board-ink); }
+    .g-acts { display: inline-flex; gap: 2px; opacity: 0; }
+    .group-expanded:hover .g-acts, .group-expanded:focus-within .g-acts { opacity: 1; }
+    @media (hover: none) { .g-acts { opacity: 1; } }
+    .g-head .btn.icon { width: 28px; height: 28px; }
     .g-head .btn.icon.del:hover { color: var(--bad); }
     .g-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: start; }
-    .g-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--board-ink-2); font-size: 12px; padding: 14px 0; border: 1px dashed var(--board-line); border-radius: var(--radius); }
+    .g-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--board-ink-2); font-size: 12px; padding: 14px 0; }
 
     /* Empty state, on the board */
     .empty-state { flex: 1 1 100%; color: var(--board-ink); }
-    .empty-state .e-ex { color: var(--board-ink-2); }
 
     @media (prefers-reduced-motion: reduce) {
       .note.ai-mark::before, .stack.ai-mark .stack-front::before, .group-expanded.ai-mark .g-label::before { animation: markBoxStill 2.8s steps(1, end) forwards; clip-path: none; transform: none; }
     }
     @media (max-height: 320px) {
-      .board { padding: 8px; gap: 8px; }
+      .board { padding: 4px 8px 8px; gap: 8px; }
     }
     @media (max-width: 300px) { .board > .note, .stack { width: 100%; flex: 1 1 100%; } }
+    @media (max-width: 340px) { .tnote { display: none !important; } }
   </style>
 </head>
 <body>
   <div class="toolrow">
     <button class="btn primary" id="btnAdd" title="新增一張便利貼"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新增便利貼</span></button>
-    <span class="sep"></span>
     <button class="btn icon" id="btnGroup" title="新增群組" aria-label="新增群組"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></svg></button>
+    <span class="spacer"></span>
+    <span class="tnote" id="note" role="status" aria-live="polite"></span>
   </div>
   <div class="dialog" id="groupInputRow" role="dialog" aria-label="新增群組">
     <input class="field" id="groupInput" placeholder="群組名稱" maxlength="60" />
-    <button class="btn primary sq" id="groupInputOk" title="確定" aria-label="確定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="btn primary" id="groupInputOk" title="確定" aria-label="確定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
     <button class="btn icon" id="groupInputCancel" title="取消" aria-label="取消"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </div>
   <div class="board" id="board"></div>
-  <div class="statusline" id="statusLine"></div>
 
   <script>
     const ICONS = { idea: '\u{1F4A1}', todo: '✅', question: '❓', important: '\u{1F525}', star: '⭐', warning: '⚠️' };
@@ -464,7 +425,7 @@
     let dragNoteId = null, dragGroupId = null;
     const newEmpty = new Set();             // notes created by the user's "+ Note" that are still blank
     let fx = { flashNotes: [], flashGroups: [] };   // the AI's mark for the next render
-    let aiText = '', aiTimer = null;                // note about the last model action, shown in the status line for 4s
+    let aiText = '', aiTimer = null;                // note about the last model action, shown in the top row for 4s
 
     // ---------- helpers ----------
     const snip = (t, n = 40) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
@@ -635,7 +596,7 @@
       board.classList.toggle('is-empty', n === 0 && !Object.values(S.groups).some(g => g.pinned));
       const hasPinned = Object.values(S.groups).some(g => g.pinned);
       if (n === 0 && !hasPinned) {
-        board.innerHTML = `<div class="empty-state"><div class="e-tile">${icon('sticky-note')}</div><div class="e-line">貼上想法，再分組整理</div><div class="e-ex">「幫我替社團迎新發想十個點子，並分組」</div><div class="e-ex">「把這些便利貼整理成三組」</div></div>`;
+        board.innerHTML = `<div class="empty-state"><div class="e-icon">${icon('sticky-note')}</div><div class="e-line">貼上想法，再分組整理</div><div class="e-ex">「幫我替社團迎新發想十個點子，並分組」</div><div class="e-ex">「把這些便利貼整理成三組」</div></div>`;
       } else {
         let idx = 0;
         for (const id of S.order) {
@@ -649,20 +610,21 @@
       }
       board.scrollTop = st;
       persist(); pushState();
-      renderStatus();
       applyFx();
     }
 
-    // status line: what is on the board, or a note about what the AI just did
-    function renderStatus() {
-      const el = $('statusLine');
-      if (aiText) { el.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; el.querySelector('.t').textContent = aiText; return; }
-      const n = boardIds().length, g = Object.keys(S.groups).length;
-      el.innerHTML = n === 0 && !g ? `<span class="si">${icon('sticky-note', 's')}<span>尚無便利貼</span></span>` : `<span class="si" title="便利貼">${icon('sticky-note', 's')}<span class="num">${n}</span></span>${g ? `<span class="si" title="群組">${icon('group', 's')}<span class="num">${g}</span></span>` : ''}`;
+    // the transient note: what the AI just did, for 4 s, then nothing
+    function renderNote() {
+      const el = $('note');
+      el.classList.toggle('show', !!aiText);
+      if (!aiText) { el.innerHTML = ''; return; }
+      el.innerHTML = '<i class="sq"></i><span class="t"></span>';
+      el.querySelector('.t').textContent = aiText;
+      el.title = aiText;
     }
     function aiNote(text) {
-      aiText = text; renderStatus();
-      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+      aiText = text; renderNote();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderNote(); }, 4000);
     }
 
     function applyFx() {
@@ -688,9 +650,9 @@
       el.className = `note ${note.color || 'yellow'}`;
       el.draggable = true;
       el.dataset.noteId = id;
+      el.title = id;
       const i = ic(note.icon);
       el.innerHTML = `${i ? `<span class="n-icon">${esc(i)}</span>` : ''}<div class="n-text" contenteditable="true" spellcheck="false" data-ph="輸入內容…">${esc(note.text)}</div>
-        <span class="n-id">${esc(id)}</span>
         <div class="n-dots">${COLORS.map(c => `<button class="n-dot${c === note.color ? ' cur' : ''}" data-c="${c}" title="${COLOR_ZH[c]}" aria-label="${COLOR_ZH[c]}"></button>`).join('')}</div>
         <button class="n-del" title="刪除便利貼" aria-label="刪除便利貼">${icon('trash-2')}</button>`;
 
@@ -738,10 +700,11 @@
       el.className = `stack ${group.color || 'yellow'}`;
       el.draggable = true;
       el.dataset.groupId = gid;
+      el.title = `${group.label}（${notes.length} 張）`;
       let html = '';
       if (notes.length > 2) html += '<div class="stack-behind"></div>';
       if (notes.length > 1) html += '<div class="stack-behind"></div>';
-      html += `<div class="stack-front"><div class="stack-head"><span class="stack-label">${esc(group.label)}</span><span class="stack-count num">${notes.length}</span></div><div class="stack-preview">${esc(notes[0].text)}</div></div>`;
+      html += `<div class="stack-front"><div class="stack-head"><span class="stack-label">${esc(group.label)}</span></div><div class="stack-preview">${esc(notes[0].text)}</div></div>`;
       el.innerHTML = html;
       el.addEventListener('click', () => { if (el.classList.contains('dragging')) return; S.expanded[gid] = true; render(); });
       el.addEventListener('dragstart', e => { dragGroupId = gid; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gid); });
@@ -766,10 +729,10 @@
       el.dataset.groupId = gid;
       const head = document.createElement('div');
       head.className = 'g-head';
-      head.innerHTML = `<i class="g-sq"></i><span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="點一下重新命名">${esc(group.label)}</span></span>
-        <span class="g-count num" title="${notes.length} 張便利貼">${notes.length}</span><span class="g-spacer"></span>
-        ${notes.length ? `<button class="btn icon collapse" title="收合成一疊" aria-label="收合成一疊">${icon('chevron-up')}</button>` : ''}
-        <button class="btn icon del" title="解散群組，保留便利貼" aria-label="解散群組">${icon('ungroup')}</button>`;
+      head.innerHTML = `<i class="g-sq"></i><span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="${esc(group.label)}（${notes.length} 張）：點一下重新命名">${esc(group.label)}</span></span>
+        <span class="g-spacer"></span>
+        <span class="g-acts">${notes.length ? `<button class="btn icon collapse" title="收合成一疊" aria-label="收合成一疊">${icon('chevron-up')}</button>` : ''}
+        <button class="btn icon del" title="解散群組，保留便利貼" aria-label="解散群組">${icon('ungroup')}</button></span>`;
       const lab = head.querySelector('.g-label');
       let orig = group.label;
       lab.addEventListener('focus', () => { orig = S.groups[gid] ? S.groups[gid].label : ''; });
@@ -966,7 +929,7 @@
       const r = createNote(p, {}, notes);
       if (r.error) return fail(`${r.error} Example: {"text":"Offer free trial","color":"green","group":"Growth"}`);
       const id = insertNote(r);
-      if (ai) { fx.flashNotes.push(id); aiNote(`新增了便利貼 ${id}`); }
+      if (ai) { fx.flashNotes.push(id); aiNote("新增了便利貼"); }
       render();
       return ok(`Added ${id} (${S.notes[id].color}${S.notes[id].group ? `, group "${S.notes[id].group}"` : ''}): "${snip(r.text, 50)}". ${notes.length ? 'Note: ' + notes.join('; ') + '. ' : ''}${summaryLine()}`, { id, color: S.notes[id].color, group: S.notes[id].group });
     });
@@ -1009,7 +972,7 @@
         cleanGroups();
       }
       if (!changed.length) return fail(`Nothing to change for ${id}. Pass at least one of: text, color, icon, group. Example: {"id":"${id}","color":"green"}`);
-      if (ai) { fx.flashNotes.push(id); aiNote(`修改了便利貼 ${id}`); }
+      if (ai) { fx.flashNotes.push(id); aiNote("修改了便利貼"); }
       render();
       return ok(`Updated ${id}: ${changed.join(', ')}.${hints.length ? ' ' + hints.join('; ') + '.' : ''} ${summaryLine()}`, noteView(id));
     });
@@ -1107,7 +1070,7 @@
     reg('setStyle', '{"bg":"#FDF6E3"?,"font":"Georgia, serif"?,"reset":true?}', async (p, ai) => {
       if (p.bg !== undefined && p.bg !== '' && !validCss(p.bg)) return fail(`bg "${String(p.bg).slice(0, 30)}" is not a valid CSS colour. Use a name ("beige"), hex ("#FDF6E3") or rgb(). Nothing was changed.`);
       const done = [];
-      const BOARD_VARS = ['--board', '--board-ink', '--board-ink-2', '--board-line'];
+      const BOARD_VARS = ['--board', '--board-ink', '--board-ink-2', '--board-ink-3', '--board-area'];
       if (p.reset === true) { styleLock.bg = false; BOARD_VARS.forEach(v => document.body.style.removeProperty(v)); $('board').style.fontFamily = ''; done.push('reset'); }
       if (p.bg) {
         const c = p.bg.trim(), [r, g, b] = cssRGB(c), dark = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
@@ -1115,7 +1078,8 @@
         root.setProperty('--board', c);
         root.setProperty('--board-ink', dark ? '#F1F5F9' : '#17202C');
         root.setProperty('--board-ink-2', dark ? 'rgba(241,245,249,0.62)' : 'rgba(23,32,44,0.62)');
-        root.setProperty('--board-line', dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.18)');
+        root.setProperty('--board-ink-3', dark ? 'rgba(241,245,249,0.42)' : 'rgba(23,32,44,0.42)');
+        root.setProperty('--board-area', `color-mix(in srgb, ${dark ? '#FFFFFF' : '#000000'} 5%, ${c})`);
         styleLock.bg = true; done.push('bg');
       }
       if (p.font) { $('board').style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); done.push('font'); }

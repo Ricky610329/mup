@@ -83,12 +83,15 @@
   </script>
 
   <style>
+    /* docs/DESIGN.md version 3: near-monochrome, no lines, no status line. The timer's face and ring are the working area
+       (the AI can restyle them with setStyle), so the top row takes the face's own colours. */
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE;
+      --paper: #EDEEF0;
       --surface: #FFFFFF;
-      --surface-2: #F6F7F6;
+      --surface-2: #F3F4F6;
+      --surface-3: #E7E9EC;
       --ink: #17202C;
       --ink-2: #4B5563;
       --ink-3: #8B94A1;
@@ -96,107 +99,27 @@
       --line-strong: #AEB6C0;
       --mark: #FFD84A;
       --mark-ink: #6B5200;
-      --ok: #2F7D5C;   --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30;  --bad-tint: #F7E4E2;
       --radius: 6px;
       --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
-      --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
-      --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
-      --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
-      --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
       --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
       --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
     }
     body.dark {
-      --paper: #0F1318;
-      --surface: #1A2028;
-      --surface-2: #212833;
-      --ink: #E9EDF2;
-      --ink-2: #A8B1BD;
-      --ink-3: #6E7886;
-      --line: #2C3440;
-      --line-strong: #46505E;
-      --mark: #FFD84A;
-      --mark-ink: #FFE9A0;
-      --ok: #58B58D;   --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
-      --bad: #EB6B5E;  --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+      --paper: #0F1318;  --surface: #1A2028;  --surface-2: #232A35;  --surface-3: #2D3542;
+      --ink: #E9EDF2;    --ink-2: #A8B1BD;    --ink-3: #6E7886;
+      --line: #2C3440;   --line-strong: #46505E;
+      --mark: #FFD84A;   --mark-ink: #FFE9A0;
+      --bad: #EB6B5E;    --bad-tint: #3D2422;
       --float: 0 10px 28px rgba(0, 0, 0, .5);
-      --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
-      --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
-      --fam-sound: #E89470; --fam-sound-tint: #3B261D;
-      --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
       --mh: 2px;
     }
 
     .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     .ic.s { width: 14px; height: 14px; }
     .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-
-    html, body { height: 100%; }
-    body {
-      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
-      background: var(--surface); color: var(--ink);
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    button, input { font: inherit; color: inherit; }
-    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-
-    /* Tool row: 40px, main action first, icon groups, hairlines between groups, rare actions in the ellipsis menu */
-    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); z-index: 10; }
-    .toolrow[hidden] { display: none; }
-    .spacer { flex: 1; min-width: 0; }
-    .sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
-    .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
-    .btn.primary { padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
-    .btn.primary:hover:not(:disabled) { opacity: .88; }
-    .btn.word { padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-    .btn.word .ic { color: var(--ink-2); }
-    .btn.word:hover:not(:disabled) { border-color: var(--line-strong); }
-    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--ink-2); }
-    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: color-mix(in srgb, var(--line) 60%, transparent); color: var(--ink); }
-    .btn.icon.on, .btn.icon:active:not(:disabled) { background: var(--line); color: var(--ink); }
-    .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary:disabled { opacity: .4; color: var(--surface); }
-
-    /* Menu: --surface, 1px --line, radius 10, --float; rows 32px */
-    .menu { position: absolute; right: 8px; top: 36px; min-width: 164px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
-    .menu[hidden] { display: none; }
-    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
-    .menu button .ic { color: var(--ink-2); }
-    .menu button:hover:not(:disabled) { background: var(--surface-2); }
-    .menu button.danger { color: var(--bad); }
-    .menu button.danger .ic { color: var(--bad); }
-    .menu button:disabled { color: var(--ink-3); cursor: default; }
-    .menu button:disabled .ic { color: var(--ink-3); }
-    .menu .mi-val { margin-left: auto; font-size: 12px; color: var(--ink-3); }
-    .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
-
-    /* Badges and chips: rectangular, radius 6, 12px */
-    .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; flex: none; }
-    .badge .num { color: var(--ink); }
-
-    /* Empty state: the panel's icon on a family-tint tile, one line, one or two example requests */
-    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
-    .e-tile { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--radius-case); background: var(--fam-plan-tint); color: var(--fam-plan); margin-bottom: 8px; }
-    .e-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
-    .e-line { font-size: 15px; line-height: 1.5; font-weight: 600; }
-    .e-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
-    .e-line + .e-ex { margin-top: 4px; }
-    @media (max-height: 360px) { .e-tile { width: 48px; height: 48px; margin-bottom: 4px; } .e-tile .ic { width: 26px; height: 26px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
-
-    /* Status line: 26px, icons with numbers or short phrases; the AI's note carries a small --mark square */
-    .statusline { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-    .statusline .si { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-    .statusline .si .num { color: var(--ink); font-size: 13px; }
-    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
-    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .statusline .note { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 
     /* the timer's own character: the warm face and terracotta ring of the original (user/LLM-styleable) */
     :root {
@@ -206,7 +129,7 @@
       --text: #2D2A26;
       --text-dim: rgba(45, 42, 38, 0.6);
       --ring-track: rgba(0, 0, 0, 0.07);
-      --ring: clamp(88px, min(80vw, calc(100vh - 160px)), 480px);
+      --ring: clamp(88px, min(80vw, calc(100vh - 136px)), 480px);
     }
     body.dark {
       --bg: #1C1917;
@@ -215,22 +138,57 @@
       --ring-track: rgba(255, 255, 255, 0.1);
     }
 
-    /* Tool row: presets while nothing is set, the transport once a timer exists */
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
+      background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; overflow: hidden; position: relative; transition: background 300ms;
+    }
+    button, input { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+    /* Top row: 40px, no fill, no line. Presets while nothing is set, the transport once a timer exists; the note in the slack. */
+    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; z-index: 10; }
+    .spacer { flex: 1; min-width: 0; }
+    .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
+    .btn.primary { padding: 0 12px; border: none; background: var(--text); color: var(--bg); }
+    .btn.primary:hover:not(:disabled) { opacity: .88; }
+    .btn.word { padding: 0 10px; border: none; background: transparent; color: var(--text); }
+    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--text-dim); }
+    .btn.word:hover:not(:disabled), .btn.icon:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+    .btn.icon:active:not(:disabled), .btn.word:active:not(:disabled) { background: color-mix(in srgb, var(--text) 14%, transparent); }
+    .btn:disabled { opacity: .4; cursor: default; }
+
     .toolrow .when-active { display: none; }
     .toolrow .when-idle { display: inline-flex; }
     body.active .toolrow .when-active { display: inline-flex; }
     body.active .toolrow .when-idle { display: none; }
-    .presets { gap: 8px; align-items: center; }
+    .presets { gap: 4px; align-items: center; }
     #mainIc { display: inline-flex; }
     .btn.preset .num { font-size: 13px; }
-    .btn.preset .unit { font-size: 12px; color: var(--ink-3); }
+    .btn.preset .unit { font-size: 12px; color: var(--text-dim); }
+    .toolrow > .btn.icon + .btn.icon { margin-left: -4px; }
+
+    /* The one quiet place for passing information: what the AI just did, for 4 s */
+    .tnote { display: none; min-width: 0; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); white-space: nowrap; pointer-events: none; }
+    .tnote.show { display: inline-flex; }
+    .tnote .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .tnote .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+    /* Empty state: the icon in a quiet tone, one line, one or two example requests */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
+    .e-icon { color: var(--text-dim); opacity: .8; margin-bottom: 8px; }
+    .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    .e-line { font-size: 14px; line-height: 1.5; font-weight: 600; }
+    .e-ex { font-size: 12px; line-height: 1.6; color: var(--text-dim); }
+    .e-line + .e-ex { margin-top: 4px; }
+    @media (max-height: 360px) { .e-icon { margin-bottom: 2px; } .e-icon .ic { width: 22px; height: 22px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
 
     /* The timer's face */
-    .main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 12px 12px; background: var(--bg); color: var(--text); transition: background 300ms; }
+    .main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px 12px; color: var(--text); }
 
-    /* Empty state, on the timer's own warm face */
+    /* Empty state, on the timer's own face */
     .idle-state { align-self: center; color: var(--text); }
-    .idle-state .e-ex { color: var(--text-dim); }
     body.active .idle-state { display: none; }
 
     /* Stage */
@@ -261,7 +219,8 @@
     .time-text.long { font-size: calc(var(--ring) * 0.19); }
     .time-text.paused { opacity: 0.55; }
     .time-text.done { color: var(--accent); }
-    .time-sub { margin-top: calc(var(--ring) * 0.025); display: inline-flex; align-items: center; gap: 4px; font-size: 12px; line-height: 1.4; color: var(--text-dim); }
+    /* Under the digits, out of flow so the digits do not move: only when the timer is paused or has finished */
+    .time-sub { position: absolute; left: 0; right: 0; top: calc(50% + var(--ring) * 0.15); display: flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; line-height: 1.4; color: var(--text-dim); }
     .time-sub:empty { display: none; }
 
     /* The AI's mark: a highlighter stroke sweeps behind the digits, holds, then fades (an edge underline in the dark) */
@@ -284,12 +243,13 @@
 
     /* Smallest size */
     @media (max-height: 340px) {
-      :root { --ring: clamp(72px, min(70vw, calc(100vh - 116px)), 480px); }
+      :root { --ring: clamp(72px, min(70vw, calc(100vh - 92px)), 480px); }
       .title { display: none; }
-      .main { padding: 4px 8px 8px; }
+      .main { padding: 0 8px 8px; }
       .time-sub { display: none; }
       .stage { gap: 4px; }
     }
+    @media (max-width: 300px) { .tnote { display: none !important; } }
   </style>
 </head>
 <body>
@@ -302,11 +262,13 @@
     <button class="btn primary when-active" id="btnMain" title="開始"><span id="mainIc"></span><span id="mainWord">播放</span></button>
     <button class="btn icon when-active" id="btnReset" title="重設，回到完整時間" aria-label="重設"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg></button>
     <button class="btn icon when-active" id="btnStop" title="停止並清除計時器" aria-label="停止"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg></button>
+    <span class="spacer"></span>
+    <span class="tnote" id="note" role="status" aria-live="polite"></span>
   </div>
 
   <div class="main">
     <div class="empty-state idle-state" id="idle">
-      <div class="e-tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg></div>
+      <div class="e-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></svg></div>
       <div class="e-line">倒數計時，時間到就提醒</div>
       <div class="e-ex">「幫我開一個 25 分鐘的專注計時」</div>
       <div class="e-ex">「泡麵三分鐘，時間到叫我」</div>
@@ -328,21 +290,13 @@
     </div>
   </div>
 
-  <div class="statusline" id="statusLine"></div>
-
   <script>
     const C = 2 * Math.PI * 84;
     // Lucide icons (docs/icons/icons.json), inlined
     const ICON = {
       'play': '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
       'pause': '<rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/>',
-      'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
-      'timer': '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>',
-      'bell': '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
-      'bell-ring': '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/>',
-      'hourglass': '<path d="M5 22h14"/><path d="M5 2h14"/><path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22"/><path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2"/>',
-      'circle-play': '<path d="M9 9.003a1 1 0 0 1 1.517-.859l4.997 2.997a1 1 0 0 1 0 1.718l-4.997 2.997A1 1 0 0 1 9 14.996z"/><circle cx="12" cy="12" r="10"/>',
-      'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'
+      'bell-ring': '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/>'
     };
     const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
     const MAX_SECS = 24 * 3600;
@@ -457,7 +411,10 @@
         t.textContent = text;
         t.className = 'time-text' + (text.length > 5 ? ' long' : '') + (T.status === 'paused' ? ' paused' : '') + (T.status === 'done' ? ' done' : '');
         t.setAttribute('aria-label', `${text} ${STATUS_ZH[T.status]}`);
-        $('timeSub').innerHTML = T.status === 'running' ? `${ic('bell', 's')}${numSpan(clock(T.endAt).slice(0, 5))}` : T.status === 'done' ? `${ic('bell-ring', 's')}時間到` : T.status === 'ready' ? '待開始' : `${ic('pause', 's')}已暫停`;
+        // only a paused or a finished timer says anything under the digits; when it ends is the ring's tooltip
+        $('timeSub').innerHTML = T.status === 'done' ? `${ic('bell-ring', 's')}時間到` : T.status === 'paused' ? ic('pause', 's') : '';
+        $('timeSub').title = T.status === 'paused' ? '已暫停' : '';
+        $('ringWrap').title = T.status === 'running' ? `預計 ${clock(T.endAt).slice(0, 5)} 結束` : '';
         const wrap = $('ringWrap');
         wrap.classList.toggle('paused', T.status === 'paused');
         wrap.classList.toggle('done', T.status === 'done');
@@ -465,24 +422,17 @@
         $('mainIc').innerHTML = ic(m[0]); $('mainWord').textContent = m[1]; $('btnMain').title = m[1];
       }
       renderRing();
-      renderStatus();
       syncTicker();
     }
 
-    // status line: where the timer stands as icons with short phrases, or a note about what the AI just did
-    function renderStatus() {
-      const line = $('statusLine');
-      if (aiText) { line.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; line.querySelector('.t').textContent = aiText; return; }
-      const si = (icon, inner, tip) => `<span class="si"${tip ? ` title="${tip}"` : ''}>${ic(icon, 's')}${inner}</span>`;
-      let h;
-      switch (T.status) {
-        case 'idle': h = si('timer', '<span>尚未設定</span>'); break;
-        case 'ready': h = si('timer', numSpan(fmt(T.total)), '設定的時間') + si('circle-play', '<span>待開始</span>'); break;
-        case 'running': h = si('play', '<span>計時中</span>') + si('bell', numSpan(clock(T.endAt).slice(0, 5)), '預計結束時間'); break;
-        case 'paused': h = si('pause', '<span>已暫停</span>') + si('hourglass', numSpan(fmt(remSecs())), '剩餘時間'); break;
-        default: h = si('circle-check', '<span>時間到</span>') + si('timer', numSpan(fmt(T.total)), '設定的時間');
-      }
-      line.innerHTML = h;
+    // the transient note: what the AI just did, for 4 s, then nothing
+    function renderNote() {
+      const el = $('note');
+      el.classList.toggle('show', !!aiText);
+      if (!aiText) { el.innerHTML = ''; return; }
+      el.innerHTML = '<i class="sq"></i><span class="t"></span>';
+      el.querySelector('.t').textContent = aiText;
+      el.title = aiText;
     }
 
     // A dedicated worker keeps ticking while the panel is in the background, where page timers are throttled
@@ -589,13 +539,13 @@
         });
       } catch (e) {}
     }
-    // Model-driven change: highlighter stroke on the digits, and a note in the status line (4s)
+    // Model-driven change: highlighter stroke on the digits, and a note in the top row (4s)
     function aiFeedback(msg) {
       const wrap = $('timeWrap');
       wrap.classList.remove('ai-mark'); void wrap.offsetWidth; wrap.classList.add('ai-mark');
       setTimeout(() => wrap.classList.remove('ai-mark'), 2900);
-      aiText = msg; renderStatus();
-      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+      aiText = msg; renderNote();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderNote(); }, 4000);
     }
 
     // ---------- user actions (reported to the AI) ----------

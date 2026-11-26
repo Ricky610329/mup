@@ -34,8 +34,8 @@
   const CURVES = ['bezier', 'straight', 'step'];
   const STYLES = ['solid', 'dashed', 'dotted'];
   const DIRECTIONS = ['forward', 'backward', 'both', 'none'];
-  const LIGHT = { bg: '#EEF0EE', surface: '#FFFFFF', text: '#17202C', edge: '#7C8696', label: '#4B5563', groupText: '#4B5563' };
-  const DARK = { bg: '#0F1318', surface: '#1A2028', text: '#E9EDF2', edge: '#6E7886', label: '#A8B1BD', groupText: '#A8B1BD' };
+  const LIGHT = { bg: '#F3F4F6', surface: '#FFFFFF', text: '#17202C', edge: '#7C8696', label: '#4B5563', groupText: '#4B5563' };
+  const DARK = { bg: '#232A35', surface: '#1A2028', text: '#E9EDF2', edge: '#6E7886', label: '#A8B1BD', groupText: '#A8B1BD' };
 
   // =====================================================================
   // State
@@ -59,8 +59,8 @@
   const nodesLayer = document.getElementById('nodesLayer');
   const overlayLayer = document.getElementById('overlayLayer');
   const canvasArea = document.getElementById('canvasArea');
-  const statusLine = document.getElementById('statusLine');
-  let aiText = '', aiTimer = null;   // note about the last model action, shown in the status line for 4s
+  const noteEl = document.getElementById('note');
+  let aiText = '', aiTimer = null;   // note about the last model action, shown in the top row for 4s
   const emptyState = document.getElementById('emptyState');
   const nodeEls = new Map();
   let renderedEdgeKeys = new Set();
@@ -765,7 +765,7 @@
       const b = g._box; if (!b) return;
       const c = g.color;
       const gg = el('g', { class: 'group-box', 'data-group': g.id }, groupsLayer);
-      el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 4, fill: rgba(c, dark ? 0.10 : 0.06), stroke: rgba(c, dark ? 0.6 : 0.5), 'stroke-width': 1 }, gg);
+      el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 10, fill: rgba(c, dark ? 0.14 : 0.09) }, gg);   // an area of tone, no outline
       const t = el('text', { x: b.x + 12, y: b.y + 19, 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 600, 'font-family': FONT, fill: dark ? mix(c, '#FFFFFF', 0.5) : mix(c, '#000000', 0.35) }, gg);
       t.textContent = g.label;
     });
@@ -820,31 +820,19 @@
   function updateInfo() {
     emptyState.classList.toggle('show', nodes.length === 0);
     document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === (layout === 'vertical' ? 'tree' : layout)));
-    renderStatus();
   }
-  // status line: a selection, or node and edge counts as badges, or a note about what the AI just did
-  const ICON = {
-    'mouse-pointer-2': '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
-    'workflow': '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
-    'square': '<rect width="18" height="18" x="3" y="3" rx="2"/>',
-    'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
-  };
-  const icon = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-  function renderStatus() {
-    const nE = edges.filter(e => !e._skip).length;
-    if (aiText) { statusLine.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; statusLine.querySelector('.t').textContent = aiText; return; }
-    let h;
-    if (selection && selection.type === 'node' && getNode(selection.id)) h = `<span class="sel">${icon('mouse-pointer-2', 's')}<span class="t">「${escHtml(getNode(selection.id).label)}」</span></span>`;
-    else if (selection && selection.type === 'edge' && getNode(selection.ref.from) && getNode(selection.ref.to)) h = `<span class="sel">${icon('mouse-pointer-2', 's')}<span class="t">「${escHtml(getNode(selection.ref.from).label)}」→「${escHtml(getNode(selection.ref.to).label)}」</span></span>`;
-    else if (!nodes.length) h = `<span class="badge">${icon('workflow', 's')}尚無節點</span>`;
-    else h = `<span class="badge" title="節點">${icon('square', 's')}<span class="num">${nodes.length}</span></span><span class="badge" title="連線">${icon('arrow-right', 's')}<span class="num">${nE}</span></span>`;
-    statusLine.innerHTML = h;
+  // the transient note: what the AI just did, for 4 s, then nothing
+  function renderNote() {
+    noteEl.classList.toggle('show', !!aiText);
+    if (!aiText) { noteEl.innerHTML = ''; return; }
+    noteEl.innerHTML = '<i class="sq"></i><span class="t"></span>';
+    noteEl.querySelector('.t').textContent = aiText;
+    noteEl.title = aiText;
   }
   function aiNote(text) {
-    aiText = text; renderStatus();
-    clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+    aiText = text; renderNote();
+    clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderNote(); }, 4000);
   }
-  function escHtml(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   function rerenderAll() { nodeEls.forEach(g => g.remove()); nodeEls.clear(); defs.innerHTML = ''; render({ rebuild: true }); }
 
@@ -1001,7 +989,7 @@
     edgesLayer.querySelectorAll('.edge').forEach(g => g.classList.toggle('selected', !!(sel && sel.type === 'edge' && g.__edge === sel.ref)));
     updateSelectionUi();
   }
-  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; document.getElementById('menuDel').disabled = !selection; renderStatus(); }
+  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; document.getElementById('menuDel').disabled = !selection; }
 
   function userConnect(a, b) {
     if (edges.some(e => e.from === a.id && e.to === b.id)) return;
@@ -1077,7 +1065,7 @@
     select({ type: 'node', id });
     setTimeout(() => openEditor(n, true), 80);
   });
-  // the ellipsis menu: fit and delete live here when the panel is narrow
+  // the ellipsis menu: clear, and fit and delete when the MUP is narrow
   const menuEl = document.getElementById('menu'), moreBtn = document.getElementById('moreBtn');
   function setMenu(open) { menuEl.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); }
   moreBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menuEl.hidden); });
