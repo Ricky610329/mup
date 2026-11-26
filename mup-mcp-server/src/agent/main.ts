@@ -13,14 +13,15 @@ import { UiBridge } from "../bridge.js";
 import { WorkspaceManager } from "../workspace.js";
 import { CONFIG } from "../config.js";
 import { scanHtmlFiles, buildFolderTree } from "../scanner.js";
-import type { FolderTreeNode, SendLoadMupFn, ServerMessage } from "../types.js";
+import type { FolderTreeNode, FunctionResult, SendLoadMupFn, ServerMessage } from "../types.js";
 import { Agent, type TurnInput } from "./agent.js";
 import { PanelAuthoring, adoptGeneratedPanels } from "./authoring.js";
 import { ToolHost, DEFAULT_MAX_RESULT_CHARS } from "./tools.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { defaultEnvFiles, loadEnvFiles } from "./env.js";
 import { createProvider, resolveProviderName, StartupError } from "./providers/index.js";
-import { splitForSpeech } from "./speech.js";
+import { runChunks, splitForSpeech } from "./speech.js";
+import { registerVoiceActions } from "./voice.js";
 import { routeInteraction } from "./routing.js";
 
 const TAG = "[mup-agent]";
@@ -78,6 +79,7 @@ Options:
   -h, --help           Show this help
 
 Environment (also read from .env): ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENAI_API_KEY, OPENAI_MODEL, MUP_AGENT_PROVIDER
+Voice (when OPENAI_API_KEY is set): OPENAI_TRANSCRIBE_MODEL, OPENAI_TTS_MODEL, OPENAI_TTS_VOICE, MUP_VOICE_LANGUAGE
 `;
 
 // ---- Utilities ----
@@ -260,6 +262,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       });
     };
   }
+  // Speech for the Voice panel through the OpenAI API (host side only); without OPENAI_API_KEY the panel uses the browser.
+  registerVoiceActions(bridge, process.env, log);
   setupBrowserEvents(bridge, manager, ws, sendLoadMup, { type: "host-info", mode: "agent", provider: provider.name, model: provider.model, authoring: !!cli.generatedDir });
 
   function gracefulShutdown() { ws.flushSave(); log("Saved on shutdown"); process.exit(0); }
@@ -287,14 +291,25 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     const r = await bridge.callFunction("mup-chat", "sendMessage", { text });
     if (r.isError) log(`Could not deliver chat message: ${r.content.map((c) => c.text ?? "").join(" ")}`);
   };
+  // One reply is split into short chunks. The next chunk is requested while the current one plays (the panel prepares and queues it),
+  // so there is no gap of synthesis time between chunks. A panel call that comes back marked "interrupted" ends the reply.
+  let speakCallsInFlight = 0;
+  const wasInterrupted = (r: FunctionResult) => r.content.some((c) => c.type === "data" && (c.data as { interrupted?: unknown } | undefined)?.interrupted === true);
   const speak = async (text: string) => {
-    for (const chunk of splitForSpeech(text)) {
+    const speakChunk = async (chunk: string): Promise<FunctionResult> => {
       hostCallMupId = "mup-voice";
-      let r;
-      try { r = await bridge.callFunction("mup-voice", "speak", { text: chunk }); }
-      finally { hostCallMupId = null; }
-      if (r.isError) { log(`Could not speak (is the Voice panel open?): ${r.content.map((c) => c.text ?? "").join(" ")}`); return; }
-    }
+      speakCallsInFlight++;
+      try { return await bridge.callFunction("mup-voice", "speak", { text: chunk }); }
+      finally { if (--speakCallsInFlight === 0) hostCallMupId = null; }
+    };
+    const chunks = splitForSpeech(text);
+    log(`Voice reply: ${chunks.length} piece(s) of ${chunks.map((c) => c.length).join("+")} characters`);
+    const { results } = await runChunks(chunks, speakChunk, {
+      ahead: 1,
+      stop: (r) => r.isError || wasInterrupted(r),
+    });
+    const failed = results.find((r) => r.isError);
+    if (failed) log(`Could not speak (is the Voice panel open?): ${failed.content.map((c) => c.text ?? "").join(" ")}`);
   };
   agent.hooks = {
     onTurnStart: () => { bridge.sendRaw({ type: "thinking", active: true }); },

@@ -20,6 +20,22 @@ import type {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const purifyPath = path.join(path.dirname(createRequire(import.meta.url).resolve("dompurify")), "purify.min.js");
 
+/** Context handed to a host-registered system action. */
+export interface SystemActionContext { mupId: string }
+/** What a host-registered system action answers: the same shape as every built-in action (content on success, error otherwise). */
+export interface SystemActionResult { content?: string; error?: string }
+export type SystemActionHandler = (args: Record<string, unknown>, ctx: SystemActionContext) => SystemActionResult | Promise<SystemActionResult>;
+export interface SystemActionOptions {
+  /** Which panels may use the action. Anything else is answered exactly like an unknown action. Default: every panel. */
+  allow?: (mupId: string) => boolean;
+}
+
+/** System actions the bridge implements itself; a host cannot register over these. */
+const BUILTIN_SYSTEM_ACTIONS = new Set([
+  "readFile", "readFileBase64", "scanDirectory", "getCwd", "getPort", "registerWorkspace",
+  "grantFileAccess", "writeFile", "writeFileBase64", "deleteFile",
+]);
+
 interface PendingCall {
   resolve: (result: FunctionResult) => void;
   timer: ReturnType<typeof setTimeout>;
@@ -47,6 +63,8 @@ export class UiBridge extends EventEmitter {
   // File access permissions: mupId → allowed path prefixes
   private fileAccess = new Map<string, string[]>();
   private static MAX_READ_SIZE = 1_048_576; // 1MB
+  // Extra system actions a host registered (the MCP entry registers none)
+  private systemActions = new Map<string, { handler: SystemActionHandler; options: SystemActionOptions }>();
   // Rate limiting: mupId → { count, resetAt }
   private rateLimits = new Map<string, { count: number; resetAt: number }>();
 
@@ -335,6 +353,39 @@ export class UiBridge extends EventEmitter {
 
   // ---- System Requests (readFile etc.) ----
 
+  /**
+   * Let the host offer an extra system action to panels (mup.system(action, params)).
+   * The handler answers with { content } or { error }; a throw becomes { error }. Built-in actions cannot be replaced.
+   * A panel that asks for an action nobody registered gets "Unknown system action: <name>", so it can detect absence and fall back.
+   */
+  registerSystemAction(action: string, handler: SystemActionHandler, options: SystemActionOptions = {}): void {
+    if (!action || BUILTIN_SYSTEM_ACTIONS.has(action)) throw new Error(`Cannot register system action "${action}": ${action ? "it is built in" : "name is empty"}.`);
+    this.systemActions.set(action, { handler, options });
+  }
+
+  unregisterSystemAction(action: string): boolean {
+    return this.systemActions.delete(action);
+  }
+
+  hasSystemAction(action: string): boolean {
+    return this.systemActions.has(action);
+  }
+
+  private async runRegisteredAction(requestId: string, mupId: string, action: string, args: Record<string, unknown>): Promise<void> {
+    const entry = this.systemActions.get(action);
+    if (!entry || (entry.options.allow && !entry.options.allow(mupId))) {
+      this.sendRaw({ type: "system-response", requestId, result: { error: `Unknown system action: ${action}` } });
+      return;
+    }
+    let result: SystemActionResult;
+    try {
+      result = await entry.handler(args && typeof args === "object" ? args : {}, { mupId });
+    } catch (err) {
+      result = { error: `${action} failed: ${(err as Error)?.message || "internal error"}` };
+    }
+    this.sendRaw({ type: "system-response", requestId, result: result && typeof result === "object" ? result : { error: `${action} returned no result` } });
+  }
+
   setFileAccess(mupId: string, allowedPaths: string[]): void {
     this.fileAccess.set(mupId, allowedPaths.map(p => canonicalPath(p)));
   }
@@ -566,7 +617,8 @@ export class UiBridge extends EventEmitter {
         this.sendRaw({ type: "system-response", requestId, result: { error: `Delete failed: ${(err as Error).message}` } });
       }
     } else {
-      this.sendRaw({ type: "system-response", requestId, result: { error: `Unknown system action: ${action}` } });
+      // Not built in: a host-registered action, or "Unknown system action" (what a host with nothing registered answers).
+      void this.runRegisteredAction(requestId, mupId, action, args);
     }
   }
 

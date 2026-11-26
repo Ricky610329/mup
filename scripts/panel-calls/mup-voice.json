@@ -1,0 +1,18 @@
+[
+  { "fn": "getStatus", "args": {} },
+  { "fn": "setLanguage", "args": { "lang": "english" } },
+  { "fn": "setLanguage", "args": { "lang": "zh-tw" } },
+  { "fn": "setMode", "args": { "mode": "auto" } },
+  { "fn": "setEngine", "args": { "engine": "auto" } },
+  { "fn": "setVoice", "args": { "voice": "cedar", "tone": "calm and warm" } },
+  { "fn": "setActive", "args": { "active": "on" }, "waitMs": 1200 },
+  { "fn": "getStatus", "args": {} },
+  { "fn": "speak", "args": { "text": "你好，我是語音助理。", "tone": "friendly" } },
+  { "fn": "speak", "args": { "message": "Second line, queued after the first.", "lang": "en" } },
+  { "fn": "stopSpeaking", "args": {} },
+  { "fn": "setVoice", "args": { "reset": true } },
+  { "fn": "setMode", "args": { "mode": "push" } },
+  { "fn": "setMode", "args": { "mode": "auto" } },
+  { "fn": "setActive", "args": { "active": false } },
+  { "fn": "getStatus", "args": {} }
+]

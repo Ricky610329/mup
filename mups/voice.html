@@ -2,44 +2,49 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Voice</title>
 
   <script type="application/mup-manifest">
   {
     "name": "Voice",
-    "description": "Always-on voice assistant (Jarvis mode). When active, continuously listens via microphone and pushes transcripts as interactions. The LLM decides whether each utterance is directed at it and whether to respond. Use speak() to reply verbally. Use setActive() to toggle listening on/off. The user can also toggle via the UI button.",
-    "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 1, "preferredHeight": 1 },
+    "description": "Voice channel shared by the user and the AI: the user talks, the AI answers aloud. While listening is on, the panel hears the microphone, detects the end of each utterance, turns it into text and reports it as a 'speech' interaction (User said: \"...\"); the AI decides whether and how to reply. To talk, call speak(); where the host already says it speaks the AI's final text reply when the user talked (the standalone agent does), do not repeat that reply with speak. Speech recognition and speech synthesis use the host's OpenAI voice service when the host offers one (engine 'openai'), otherwise the browser's built-in speech (engine 'browser'); getStatus says which. States: off, listening, hearing (the user is talking), transcribing, thinking (waiting for the AI), speaking. If the user starts talking while the panel speaks, playback stops at once and the interrupted speak call says so. Use setActive to turn listening on/off, speak to talk (one or two short sentences per call), setLanguage / setVoice / setEngine / setMode to configure, stopSpeaking to cut speech off, getStatus to read the state.",
+    "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 2, "preferredHeight": 2 },
     "permissions": ["microphone"],
     "darkMode": true,
     "notifications": { "level": "immediate", "overridable": true },
     "functions": [
       {
         "name": "speak",
-        "description": "Speak text aloud to the user via TTS. Keep responses concise and conversational.",
+        "description": "Speak text aloud to the user. Keep it conversational: one or two short sentences per call (the call returns when the speech has finished playing, and a call never waits longer than about 25 seconds; longer text is split and the rest keeps playing in the background). Several speak calls queue and play in order. If the user starts talking while it is speaking, playback stops and the result is marked interrupted: do not repeat the rest. Optional: lang (BCP-47, e.g. 'zh-TW', default is the panel language), voice (OpenAI engine only, e.g. 'marin', 'cedar', 'alloy'; see getStatus for the list), tone (OpenAI engine only, free text such as 'calm and warm' or 'quick and cheerful'), speed (0.5 to 2, 1 = normal), id (segment id echoed in the speech-start / speech-end events so onEvent can chain actions), interrupt (true = cut off whatever is playing and speak this instead). Saying the very same text again within 15 seconds is skipped (the result says so), so never repeat a line you already spoke. Example: {\"text\":\"好的，已經設定好了。\"} or {\"text\":\"Done.\",\"lang\":\"en-US\",\"tone\":\"cheerful\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "text": { "type": "string", "description": "Text to speak aloud" },
-            "lang": { "type": "string", "description": "BCP-47 language tag for TTS voice (e.g. zh-TW, en-US). Defaults to current language." },
-            "id": { "type": "string", "description": "Optional segment ID. Included in speech-start/speech-end events for event-driven chaining via onEvent filters." }
+            "text": { "type": "string", "description": "Text to speak aloud. Plain sentences, no markdown." },
+            "lang": { "type": "string", "description": "BCP-47 language tag for the speech (e.g. zh-TW, en-US, ja-JP). Defaults to the current panel language." },
+            "voice": { "type": "string", "description": "OpenAI engine only: voice name such as marin, cedar, alloy, coral, sage, verse. Defaults to the panel's voice (see setVoice)." },
+            "tone": { "type": "string", "description": "OpenAI engine only: how to say it, free text, e.g. 'calm and warm', 'brisk and cheerful', 'whisper'." },
+            "speed": { "type": "number", "description": "Speaking speed from 0.5 to 2 (1 = normal)." },
+            "id": { "type": "string", "description": "Optional segment ID. Included in speech-start/speech-end events for event-driven chaining via onEvent filters." },
+            "interrupt": { "type": "boolean", "description": "true = stop whatever is playing or queued and speak this now (default false: queue it)." }
           },
           "required": ["text"]
         }
       },
       {
         "name": "setActive",
-        "description": "Turn voice listening on or off.",
+        "description": "Turn voice listening on or off. On: opens the microphone (the browser may ask the user for permission) and starts listening; the panel then reports each thing the user says. Off: stops listening and closes the microphone; speak still works. Returns the engine in use, or an error that says what to fix (e.g. microphone permission denied). Example: {\"active\":true}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "active": { "type": "boolean", "description": "true to start continuous listening, false to stop" }
+            "active": { "type": "boolean", "description": "true to start listening, false to stop" }
           },
           "required": ["active"]
         }
       },
       {
         "name": "setLanguage",
-        "description": "Change the speech recognition and TTS language.",
+        "description": "Change the language used for speech recognition and for speaking. Give a BCP-47 tag (zh-TW, zh-CN, en-US, en-GB, ja-JP, ko-KR, es-ES, fr-FR, de-DE, pt-BR, or any other valid tag); short forms and names are understood ('zh', 'en', 'japanese', '中文'). Example: {\"lang\":\"en-US\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
@@ -50,8 +55,48 @@
       },
       {
         "name": "getStatus",
-        "description": "Get current voice status: active/inactive, speaking, language, and recent transcript.",
+        "description": "Read the voice state: active (listening on), state (off | listening | hearing | transcribing | thinking | speaking | ready), speaking, language, mode, which engine does recognition and which does speech (openai or browser) and why, the voice and tone, the last transcript, the last few things heard and said, and any error. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "stopSpeaking",
+        "description": "Stop speaking right now and drop anything queued. Pending speak calls return marked interrupted. Does nothing if the panel is quiet. No arguments.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "setMode",
+        "description": "Choose how the panel decides the user has finished talking. 'auto' (default): hands-free, an energy detector ends each utterance after a short pause. 'push': push-to-talk, the user holds the microphone button (or Space) while talking. Example: {\"mode\":\"push\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "mode": { "type": "string", "enum": ["auto", "push"], "description": "auto = hands-free voice detection; push = hold the button to talk." }
+          },
+          "required": ["mode"]
+        }
+      },
+      {
+        "name": "setEngine",
+        "description": "Choose the speech engine. 'auto' (default): the host's OpenAI voice service when it exists, otherwise the browser; it also falls back to the browser by itself after repeated errors. 'openai': require the host service (fails if the host has none). 'browser': always use the browser's built-in speech. Returns the engines now in use. Example: {\"engine\":\"browser\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "engine": { "type": "string", "enum": ["auto", "openai", "browser"], "description": "auto | openai | browser" }
+          },
+          "required": ["engine"]
+        }
+      },
+      {
+        "name": "setVoice",
+        "description": "Set the default voice and tone for the OpenAI engine (speak can still override them per call). Pass at least one of voice, tone, speed; reset:true restores the host defaults. Voices are listed by getStatus (e.g. marin, cedar, alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). Example: {\"voice\":\"cedar\",\"tone\":\"calm and warm\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "voice": { "type": "string", "description": "Voice name, e.g. marin or cedar." },
+            "tone": { "type": "string", "description": "How to speak, free text, e.g. 'calm and warm'. Empty string clears it." },
+            "speed": { "type": "number", "description": "Default speaking speed from 0.5 to 2 (1 = normal)." },
+            "reset": { "type": "boolean", "description": "true = back to the host's default voice, no tone, normal speed." }
+          }
+        }
       }
     ]
   }
@@ -59,530 +104,1234 @@
 
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --c-bg: #FFFFFF; --c-subtle: #F8FAFC; --c-inset: #F1F5F9;
+      --border: #E2E8F0; --border-strong: #CBD5E1;
+      --c-text: #0F172A; --c-text-2: #475569; --c-muted: #94A3B8;
+      --c-accent: #2563EB; --c-accent-hover: #1D4ED8; --c-accent-soft: #DBEAFE;
+      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
+      --focus: 0 0 0 2px #FFFFFF, 0 0 0 4px #2563EB;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
+      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --mic: clamp(60px, min(26vh, 34vw), 148px);
+      --state: var(--c-muted);
+      --lvl: 0;
+    }
+    body.dark {
+      --c-bg: #0F172A; --c-subtle: #1E293B; --c-inset: #0B1220;
+      --border: #334155; --border-strong: #475569;
+      --c-text: #F1F5F9; --c-text-2: #94A3B8; --c-muted: #64748B;
+      --c-accent: #60A5FA; --c-accent-hover: #93C5FD; --c-accent-soft: #1E3A5F;
+      --focus: 0 0 0 2px #0F172A, 0 0 0 4px #60A5FA;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    html, body { height: 100%; }
     body {
-      font-family: 'Inter', -apple-system, sans-serif;
-      background: #2f3035;
-      color: #e1e2e5;
-      height: 100vh;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 10px;
-      padding: 12px;
-      -webkit-font-smoothing: antialiased;
+      font-family: var(--font); font-size: 13px; line-height: 1.5;
+      background: var(--c-bg); color: var(--c-text);
+      overflow: hidden; -webkit-font-smoothing: antialiased;
+      transition: background 160ms, color 160ms;
     }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, [tabindex]:focus-visible { outline: none; box-shadow: var(--focus); }
+    svg { display: block; }
 
-    .mic-btn {
-      width: 56px; height: 56px;
-      border-radius: 50%;
-      border: 2px solid rgba(255,255,255,0.12);
-      background: rgba(255,255,255,0.06);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.25s ease;
-      position: relative;
-    }
-    .mic-btn:hover { border-color: rgba(255,255,255,0.25); background: rgba(255,255,255,0.1); }
+    .app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
-    .mic-btn svg {
-      width: 24px; height: 24px;
-      color: rgba(255,255,255,0.4);
-      transition: color 0.25s;
-    }
+    /* ---- state colours ---- */
+    .app[data-state="listening"], .app[data-state="ready"] { --state: var(--success); }
+    .app[data-state="hearing"], .app[data-state="speaking"] { --state: var(--c-accent); }
+    .app[data-state="transcribing"], .app[data-state="thinking"] { --state: var(--warning); }
+    .app[data-state="error"] { --state: var(--danger); }
 
-    /* Active (listening) */
-    .mic-btn.active {
-      border-color: #22c55e;
-      background: rgba(34,197,94,0.1);
-    }
-    .mic-btn.active svg { color: #22c55e; }
-
-    /* Pulse ring when listening */
-    .mic-btn.active::after {
-      content: '';
-      position: absolute;
-      inset: -4px;
-      border-radius: 50%;
-      border: 2px solid rgba(34,197,94,0.3);
-      animation: ring-pulse 2s ease-out infinite;
-    }
-    @keyframes ring-pulse {
-      0% { transform: scale(1); opacity: 1; }
-      100% { transform: scale(1.4); opacity: 0; }
-    }
-
-    /* Speaking */
-    .mic-btn.speaking {
-      border-color: #3b82f6;
-      background: rgba(59,130,246,0.1);
-    }
-    .mic-btn.speaking svg { color: #3b82f6; }
-    .mic-btn.speaking::after {
-      border-color: rgba(59,130,246,0.3);
-    }
-
-    /* Volume bar */
-    .volume-bar {
-      width: 80%;
-      max-width: 120px;
-      height: 3px;
-      background: rgba(255,255,255,0.08);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .volume-fill {
-      height: 100%;
-      width: 0%;
-      background: #22c55e;
-      border-radius: 2px;
-      transition: width 0.1s ease;
-    }
-    .mic-btn.speaking ~ .volume-bar .volume-fill { background: #3b82f6; }
-
-    /* Transcript */
-    .transcript {
-      font-size: 11px;
-      color: rgba(255,255,255,0.4);
-      text-align: center;
-      max-width: 100%;
-      max-height: 32px;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      padding: 0 8px;
-      line-height: 1.4;
-    }
-    .transcript.has-text { color: rgba(255,255,255,0.6); }
-
-    /* Status line */
-    .status {
-      font-size: 10px;
-      color: rgba(255,255,255,0.25);
-      text-align: center;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-    }
-    .status-dot {
-      width: 5px; height: 5px;
-      border-radius: 50%;
-      background: rgba(255,255,255,0.2);
-    }
-    .status-dot.on { background: #22c55e; }
-
-    .lang-tag {
-      font-size: 10px;
-      color: rgba(255,255,255,0.4);
-      position: absolute;
-      bottom: 8px;
-      right: 8px;
-      cursor: pointer;
-      user-select: none;
-      transition: color 0.2s, background 0.2s, border-color 0.2s;
-      padding: 3px 8px;
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 4px;
-      background: rgba(255,255,255,0.05);
-    }
-    .lang-tag:hover { color: rgba(255,255,255,0.7); background: rgba(255,255,255,0.1); border-color: rgba(255,255,255,0.2); }
-
-    .lang-picker {
-      position: absolute;
-      bottom: 22px;
-      right: 6px;
-      background: #1e1e22;
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 6px;
-      padding: 4px 0;
-      display: none;
-      z-index: 10;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-      max-height: 140px;
-      overflow-y: auto;
-    }
+    /* ---- header ---- */
+    .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .pill { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px 0 8px; border-radius: 12px; background: var(--c-inset); border: 1px solid var(--border); font-weight: 600; font-size: 12px; white-space: nowrap; }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state); transition: background 160ms; }
+    .app[data-state="listening"] .pill .dot, .app[data-state="hearing"] .pill .dot, .app[data-state="speaking"] .pill .dot { animation: blink 1.4s ease-in-out infinite; }
+    @keyframes blink { 50% { opacity: 0.35; } }
+    .spacer { flex: 1; }
+    .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--c-subtle); color: var(--c-text-2); font-size: 12px; white-space: nowrap; transition: background 120ms, border-color 120ms, color 120ms; }
+    button.chip:hover { background: var(--c-inset); border-color: var(--border-strong); color: var(--c-text); }
+    .chip .tag { width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); }
+    .chip[data-engine="openai"] .tag { background: var(--success); }
+    .chip[data-engine="browser"] .tag { background: var(--warning); }
+    .chip[data-engine="none"] .tag { background: var(--danger); }
+    .lang-wrap { position: relative; }
+    .lang-picker { position: absolute; top: 30px; right: 0; z-index: 20; display: none; min-width: 168px; max-height: 220px; overflow-y: auto; padding: 4px; border-radius: 12px; background: var(--c-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); }
     .lang-picker.open { display: block; }
-    .lang-option {
-      padding: 4px 12px;
-      font-size: 10px;
-      color: rgba(255,255,255,0.6);
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .lang-option:hover { background: rgba(255,255,255,0.08); color: #fff; }
-    .lang-option.active { color: #22c55e; }
+    .lang-option { display: flex; justify-content: space-between; gap: 16px; padding: 6px 8px; border-radius: 8px; font-size: 12px; color: var(--c-text-2); cursor: pointer; white-space: nowrap; transition: background 120ms; }
+    .lang-option:hover { background: var(--c-inset); color: var(--c-text); }
+    .lang-option[aria-selected="true"] { color: var(--c-accent); font-weight: 600; }
+    .lang-option span { color: var(--c-muted); }
 
-    body.light .lang-picker { background: #fff; border-color: rgba(0,0,0,0.1); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-    body.light .lang-option { color: rgba(0,0,0,0.5); }
-    body.light .lang-option:hover { background: rgba(0,0,0,0.05); color: #000; }
-    body.light .lang-option.active { color: #16a34a; }
+    /* ---- stage: mic + meter ---- */
+    .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; flex: 0 0 auto; }
+    .mic-wrap { position: relative; width: var(--mic); height: var(--mic); display: grid; place-items: center; margin-bottom: calc(var(--mic) * 0.08); }
+    .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--state); opacity: 0; transform: scale(calc(1 + var(--lvl) * 0.2)); transition: transform 90ms linear, opacity 160ms; pointer-events: none; }
+    .app[data-state="listening"] .ring, .app[data-state="hearing"] .ring, .app[data-state="ready"] .ring { opacity: 0.55; }
+    .app[data-state="speaking"] .ring { opacity: 0.55; }
+    .app[data-state="hearing"] .ring { opacity: 0.9; }
+    .app[data-state="listening"] .ring::after, .app[data-state="speaking"] .ring::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--state); animation: ripple 2.2s ease-out infinite; }
+    @keyframes ripple { from { transform: scale(1); opacity: 0.5; } to { transform: scale(1.35); opacity: 0; } }
+    .mic { position: relative; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--c-subtle); border: 2px solid var(--border-strong); color: var(--c-text-2); box-shadow: var(--shadow); transition: background 160ms, border-color 160ms, color 160ms, transform 120ms; touch-action: none; user-select: none; -webkit-user-select: none; }
+    .mic:hover { border-color: var(--state); color: var(--c-text); }
+    .mic:active { transform: scale(0.96); }
+    .app:not([data-state="off"]):not([data-state="error"]) .mic { border-color: var(--state); color: var(--state); background: var(--c-inset); }
+    .app[data-state="hearing"] .mic { background: var(--c-accent-soft); }
+    .app[data-state="speaking"] .mic { background: var(--c-accent-soft); }
+    .mic svg { width: 42%; height: 42%; }
+    .mic .i-speak, .mic .i-spin, .mic .i-dots { display: none; }
+    .app[data-state="speaking"] .mic .i-mic, .app[data-state="transcribing"] .mic .i-mic, .app[data-state="thinking"] .mic .i-mic { display: none; }
+    .app[data-state="speaking"] .mic .i-speak { display: block; }
+    .app[data-state="transcribing"] .mic .i-spin { display: block; animation: spin 1s linear infinite; }
+    .app[data-state="thinking"] .mic .i-dots { display: block; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .i-dots circle { animation: hop 1.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+    .i-dots circle:nth-child(2) { animation-delay: 0.15s; } .i-dots circle:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
 
-    /* Light theme */
-    body.light {
-      background: #ffffff;
-      color: #1a1a1a;
+    .meter { position: relative; width: min(100%, 260px); height: 8px; border-radius: 4px; background: var(--c-inset); border: 1px solid var(--border); overflow: hidden; }
+    .meter-fill { height: 100%; width: 0; border-radius: 4px; background: var(--state); transition: width 80ms linear, background 160ms; }
+    .meter-thr { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--c-text-2); opacity: 0.55; left: 0; transition: left 160ms; }
+    .app[data-state="off"] .meter-thr, .app[data-state="speaking"] .meter-thr { display: none; }
+    .hint { min-height: 18px; text-align: center; color: var(--c-text-2); font-size: 12px; max-width: 100%; }
+    .hint.error { color: var(--danger); }
+    .hint.notice { color: var(--c-text-2); }
+
+    /* ---- history ---- */
+    .history { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); background: var(--c-subtle); }
+    .history .empty { margin: auto; color: var(--c-muted); font-size: 12px; text-align: center; }
+    .msg { max-width: 88%; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--c-bg); word-break: break-word; box-shadow: var(--shadow); }
+    .msg .who { display: block; font-size: 11px; font-weight: 600; color: var(--c-muted); letter-spacing: 0.02em; }
+    .msg.user { align-self: flex-start; }
+    .msg.assistant { align-self: flex-end; background: var(--c-accent-soft); border-color: transparent; }
+    .msg.assistant .who { color: var(--c-accent); }
+    .live { align-self: flex-start; padding: 2px 10px; color: var(--c-muted); font-style: italic; font-size: 12px; }
+    .last-line { display: none; max-width: 100%; padding: 0 12px; color: var(--c-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+    .last-line .who { color: var(--c-muted); margin-right: 4px; }
+    .meta-line { display: none; text-align: center; color: var(--c-muted); font-size: 11px; padding-bottom: 8px; }
+
+    /* ---- controls ---- */
+    .controls { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); flex-shrink: 0; background: var(--c-bg); flex-wrap: wrap; }
+    .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--c-inset); border: 1px solid var(--border); }
+    .seg button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--c-text-2); font-size: 12px; transition: background 120ms, color 120ms; }
+    .seg button[aria-pressed="true"] { background: var(--c-bg); color: var(--c-text); font-weight: 600; box-shadow: var(--shadow); }
+    .seg button:hover:not([aria-pressed="true"]) { color: var(--c-text); }
+    .switch { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--c-subtle); font-size: 12px; font-weight: 600; transition: background 120ms, border-color 120ms; }
+    .switch:hover { border-color: var(--border-strong); background: var(--c-inset); }
+    .switch .knob { width: 24px; height: 14px; border-radius: 7px; background: var(--border-strong); position: relative; transition: background 160ms; }
+    .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: transform 160ms; }
+    .switch[aria-checked="true"] .knob { background: var(--success); }
+    .switch[aria-checked="true"] .knob::after { transform: translateX(10px); }
+
+    /* ---- sizes ---- */
+    @media (max-height: 360px), (max-width: 300px) {
+      .top { padding: 4px 8px; min-height: 30px; border-bottom: 0; }
+      .top .chip, .top .lang-wrap { display: none; }
+      .pill { height: 22px; }
+      .stage { padding: 0 8px 4px; gap: 6px; }
+      :root { --mic: clamp(56px, min(36vh, 52vw), 120px); }
+      .history, .controls { display: none; }
+      .last-line, .meta-line { display: block; }
+      .last-line { font-size: 11px; padding: 0 8px; }
+      .meta-line { font-size: 10.5px; padding-bottom: 2px; line-height: 1.2; }
+      .hint { display: none; font-size: 11px; line-height: 1.3; min-height: 0; padding: 0 4px; }
+      .hint.error, .hint.notice { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+      .hint.error ~ .last-line, .hint.notice ~ .last-line { display: none; }
+      .meter { width: min(100%, 140px); }
     }
-    body.light .mic-btn {
-      border-color: rgba(0,0,0,0.1);
-      background: rgba(0,0,0,0.03);
+    @media (max-height: 520px) and (min-height: 361px) and (max-width: 559px) { .controls .seg button { padding: 0 8px; } }
+    @media (prefers-reduced-motion: reduce) {
+      .app[data-state="listening"] .ring::after, .app[data-state="speaking"] .ring::after { animation: none; opacity: 0.25; }
+      .pill .dot { animation: none !important; }
+      .i-dots circle { animation-duration: 2.4s; }
+      .i-spin { animation-duration: 2.4s !important; }
     }
-    body.light .mic-btn:hover { border-color: rgba(0,0,0,0.2); background: rgba(0,0,0,0.06); }
-    body.light .mic-btn svg { color: rgba(0,0,0,0.35); }
-    body.light .mic-btn.active { border-color: #16a34a; background: rgba(22,163,74,0.08); }
-    body.light .mic-btn.active svg { color: #16a34a; }
-    body.light .mic-btn.active::after { border-color: rgba(22,163,74,0.25); }
-    body.light .mic-btn.speaking { border-color: #2563eb; background: rgba(37,99,235,0.08); }
-    body.light .mic-btn.speaking svg { color: #2563eb; }
-    body.light .volume-bar { background: rgba(0,0,0,0.06); }
-    body.light .volume-fill { background: #16a34a; }
-    body.light .transcript { color: rgba(0,0,0,0.35); }
-    body.light .transcript.has-text { color: rgba(0,0,0,0.55); }
-    body.light .status { color: rgba(0,0,0,0.25); }
-    body.light .status-dot { background: rgba(0,0,0,0.15); }
-    body.light .status-dot.on { background: #16a34a; }
-    body.light .lang-tag { color: rgba(0,0,0,0.35); border-color: rgba(0,0,0,0.1); background: rgba(0,0,0,0.03); }
-    body.light .lang-tag:hover { color: rgba(0,0,0,0.6); background: rgba(0,0,0,0.06); border-color: rgba(0,0,0,0.2); }
   </style>
 </head>
 <body>
+  <div class="app" id="app" data-state="off">
+    <header class="top">
+      <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="stateText">Off</span></div>
+      <span class="spacer"></span>
+      <span class="chip" id="engineChip" data-engine="none" title="Speech engine"><span class="tag"></span><span id="engineText">--</span></span>
+      <div class="lang-wrap">
+        <button class="chip" id="langTag" type="button" aria-haspopup="listbox" aria-label="Language">zh-TW</button>
+        <div class="lang-picker" id="langPicker" role="listbox"></div>
+      </div>
+    </header>
 
-  <button class="mic-btn" id="micBtn">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-      <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-      <line x1="12" y1="19" x2="12" y2="23"/>
-      <line x1="8" y1="23" x2="16" y2="23"/>
-    </svg>
-  </button>
+    <section class="stage">
+      <div class="mic-wrap">
+        <div class="ring"></div>
+        <button class="mic" id="micBtn" type="button" aria-label="Microphone" aria-pressed="false">
+          <svg class="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <svg class="i-speak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <svg class="i-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55"/></svg>
+          <svg class="i-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
+        </button>
+      </div>
+      <div class="meter" id="meter" role="meter" aria-label="Input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="meterFill"></div><div class="meter-thr" id="meterThr"></div></div>
+      <div class="hint" id="hint"></div>
+      <div class="last-line" id="lastLine"></div>
+      <div class="meta-line" id="metaLine"></div>
+    </section>
 
-  <div class="volume-bar" id="volumeBar">
-    <div class="volume-fill" id="volumeFill"></div>
+    <section class="history" id="history" aria-label="Transcript"></section>
+
+    <footer class="controls">
+      <div class="seg" role="group" aria-label="Listening mode">
+        <button type="button" id="modeAuto" aria-pressed="true">Auto</button>
+        <button type="button" id="modePush" aria-pressed="false">Push-to-talk</button>
+      </div>
+      <span class="spacer"></span>
+      <button class="switch" id="powerBtn" type="button" role="switch" aria-checked="false"><span id="powerText">Off</span><span class="knob"></span></button>
+    </footer>
   </div>
 
-  <div class="transcript" id="transcript"></div>
+  <!-- ============ Pure logic: no DOM, no mup. Extracted and unit-tested by src/__tests__/voice-panel.test.ts ============ -->
+  <script id="voice-logic">
+  const VoiceLogic = (() => {
+    const RATE = 16000;
+    const WIDE = /[ᄀ-ᇿ⺀-鿿가-힯豈-﫿＀-￯]/;
 
-  <div class="status" id="status">
-    <div class="status-dot" id="statusDot"></div>
-    <span id="statusText">Off</span>
-  </div>
+    function rmsOf(samples) {
+      if (!samples.length) return 0;
+      const int = samples instanceof Int16Array;
+      let sum = 0;
+      for (let i = 0; i < samples.length; i++) { const v = int ? samples[i] / 32768 : samples[i]; sum += v * v; }
+      return Math.sqrt(sum / samples.length);
+    }
 
-  <div class="lang-tag" id="langTag">zh-TW</div>
-  <div class="lang-picker" id="langPicker"></div>
+    /** Streaming box-filter resampler: Float32 in at inRate, Int16 out at outRate. */
+    class Resampler {
+      constructor(inRate, outRate = RATE) { this.ratio = inRate / outRate; this.n = 0; this.k = 0; this.sum = 0; this.count = 0; this.edge = Math.round(this.ratio); }
+      process(input) {
+        const out = [];
+        for (let i = 0; i < input.length; i++) {
+          this.sum += input[i]; this.count++; this.n++;
+          if (this.n >= this.edge) {
+            const v = Math.max(-1, Math.min(1, this.sum / this.count));
+            out.push(v < 0 ? v * 32768 : v * 32767);
+            this.sum = 0; this.count = 0; this.k++; this.edge = Math.round((this.k + 1) * this.ratio);
+          }
+        }
+        return Int16Array.from(out);
+      }
+    }
+
+    function encodeWav(int16, sampleRate = RATE) {
+      const bytes = new Uint8Array(44 + int16.length * 2);
+      const v = new DataView(bytes.buffer);
+      const tag = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+      tag(0, 'RIFF'); v.setUint32(4, 36 + int16.length * 2, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+      v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+      tag(36, 'data'); v.setUint32(40, int16.length * 2, true);
+      for (let i = 0; i < int16.length; i++) v.setInt16(44 + i * 2, int16[i], true);
+      return bytes;
+    }
+
+    function bytesToBase64(bytes) {
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      return btoa(bin);
+    }
+    function base64ToBytes(b64) {
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    /** Loudness per `stepMs` of a 16-bit mono PCM WAV (to draw the output meter while it plays). null if not such a WAV. */
+    function envelopeFromWav(bytes, stepMs = 50) {
+      if (bytes.length < 44 || String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'RIFF') return null;
+      const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let pos = 12, rate = 0, channels = 1, bits = 16;
+      while (pos + 8 <= bytes.length) {
+        const id = String.fromCharCode(bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]);
+        const size = v.getUint32(pos + 4, true);
+        if (id === 'fmt ') { channels = v.getUint16(pos + 10, true); rate = v.getUint32(pos + 12, true); bits = v.getUint16(pos + 22, true); }
+        if (id === 'data') {
+          if (bits !== 16 || !rate) return null;
+          const start = pos + 8;
+          const end = (size === 0 || size > bytes.length - start) ? bytes.length : start + size;
+          const frame = Math.max(1, Math.round(rate * stepMs / 1000)) * channels;
+          const values = [];
+          for (let s = start; s + 2 <= end; s += frame * 2) {
+            let sum = 0, n = 0;
+            for (let i = s; i < Math.min(end - 1, s + frame * 2); i += 2 * channels) { const x = v.getInt16(i, true) / 32768; sum += x * x; n++; }
+            values.push(n ? Math.sqrt(sum / n) : 0);
+          }
+          return { stepMs, values };
+        }
+        pos += 8 + size + (size % 2);
+        if (size === 0xFFFFFFFF) break;
+      }
+      return null;
+    }
+
+    /**
+     * Energy-based utterance detector with a pre-roll and a hangover. Feed it 16 kHz Int16 frames.
+     * Modes: 'listen' (hands-free), 'manual' (push-to-talk: begin()/finish()), 'monitor' (the assistant is playing:
+     * only watch for the user talking over it), 'mute' (ignore everything).
+     * push() returns events: {type:'start'} {type:'end', samples, voicedMs, totalMs, reason} {type:'discard', reason, voicedMs, totalMs} {type:'bargeIn'}.
+     */
+    class VadSegmenter {
+      constructor(o = {}) {
+        this.rate = o.sampleRate || RATE;
+        this.hangoverMs = o.hangoverMs ?? 700;
+        this.preRollMs = o.preRollMs ?? 400;
+        this.startMs = o.startMs ?? 120;
+        this.minVoicedMs = o.minVoicedMs ?? 300;
+        this.maxMs = o.maxMs ?? 30000;
+        this.trailMs = o.trailMs ?? 250;
+        this.minThreshold = o.minThreshold ?? 0.012;
+        this.ratio = o.ratio ?? 3;
+        this.sensitivity = o.sensitivity ?? 1;
+        this.bargeMs = o.bargeMs ?? 350;
+        this.bargeMin = o.bargeMin ?? 0.045;
+        this.floor = o.initialFloor ?? 0.004;
+        this.mode = o.mode ?? 'mute';
+        this.level = 0;
+        this._reset();
+      }
+      _reset() { this.state = 'idle'; this.pre = []; this.preMs = 0; this.buf = []; this.totalMs = 0; this.voicedMs = 0; this.silentMs = 0; this.aboveMs = 0; }
+      get threshold() { return Math.min(0.2, Math.max(this.minThreshold, this.floor * this.ratio)) / this.sensitivity; }
+      get bargeThreshold() { return Math.max(this.bargeMin, this.threshold * 2); }
+      get hearing() { return this.state === 'speech'; }
+      setMode(mode) { if (mode === this.mode) return; this.mode = mode; this._reset(); }
+      _pushPre(samples, ms, keepMs) {
+        this.pre.push({ samples, ms }); this.preMs += ms;
+        while (this.pre.length > 1 && this.preMs - this.pre[0].ms >= keepMs) this.preMs -= this.pre.shift().ms;
+      }
+      _beginUtterance() {
+        this.buf = this.pre.map((f) => f.samples); this.totalMs = this.preMs; this.pre = []; this.preMs = 0;
+        this.state = 'speech'; this.silentMs = 0;
+      }
+      /** Push-to-talk: start recording now (with a short pre-roll). */
+      begin() {
+        if (this.mode !== 'manual' || this.state === 'speech') return;
+        this.voicedMs = 0; this._beginUtterance();
+      }
+      /** Push-to-talk: the button was released. */
+      finish() { return this.state === 'speech' ? this._finish('release') : []; }
+      _finish(reason) {
+        const manual = this.mode === 'manual';
+        const frames = this.buf; const totalMs = this.totalMs; const voicedMs = this.voicedMs;
+        const trimMs = manual ? 0 : Math.max(0, this.silentMs - this.trailMs);
+        this._reset();
+        let n = 0; for (const f of frames) n += f.length;
+        const all = new Int16Array(n); let o = 0; for (const f of frames) { all.set(f, o); o += f.length; }
+        const samples = all.subarray(0, Math.max(0, all.length - Math.round(trimMs * this.rate / 1000)));
+        const minVoiced = manual ? 150 : this.minVoicedMs;
+        if (totalMs < 250) return [{ type: 'discard', reason: 'tooShort', voicedMs, totalMs }];
+        if (voicedMs < minVoiced) return [{ type: 'discard', reason: manual ? 'noSpeech' : 'tooShort', voicedMs, totalMs }];
+        return [{ type: 'end', samples: samples.slice(), voicedMs, totalMs: Math.round(samples.length * 1000 / this.rate), reason }];
+      }
+      push(samples) {
+        const ms = samples.length * 1000 / this.rate;
+        const rms = rmsOf(samples);
+        this.level = rms > this.level ? rms : this.level * 0.85 + rms * 0.15;
+        const ev = [];
+        if (this.mode === 'mute') { this.pre = []; this.preMs = 0; return ev; }
+        if (this.mode === 'monitor') {
+          this._pushPre(samples, ms, this.preRollMs + this.bargeMs);
+          this.aboveMs = rms >= this.bargeThreshold ? this.aboveMs + ms : Math.max(0, this.aboveMs - ms);
+          if (this.aboveMs >= this.bargeMs) { this.voicedMs = this.aboveMs; this.mode = 'listen'; this._beginUtterance(); ev.push({ type: 'bargeIn' }); }
+          return ev;
+        }
+        if (this.state === 'idle') {
+          const manual = this.mode === 'manual';
+          if (rms < this.threshold) {
+            this.floor = rms < this.floor ? this.floor * 0.7 + rms * 0.3 : this.floor + (rms - this.floor) * 0.03;
+            this.floor = Math.max(0.001, Math.min(0.05, this.floor));
+            this.aboveMs = Math.max(0, this.aboveMs - ms);
+          } else this.aboveMs += ms;
+          this._pushPre(samples, ms, manual ? 250 : this.preRollMs + this.startMs);
+          if (!manual && this.aboveMs >= this.startMs) { this.voicedMs = this.aboveMs; this._beginUtterance(); ev.push({ type: 'start' }); }
+          return ev;
+        }
+        // state === 'speech'
+        this.buf.push(samples); this.totalMs += ms;
+        if (rms >= this.threshold * 0.7) { this.voicedMs += ms; this.silentMs = 0; } else this.silentMs += ms;
+        if (this.mode !== 'manual' && this.silentMs >= this.hangoverMs) return this._finish('silence');
+        if (this.totalMs >= this.maxMs) return this._finish('maxLength');
+        return ev;
+      }
+    }
+
+    // ---- language, booleans, text ----
+    const LANG_NAMES = {
+      'zh': 'zh-TW', 'zh-tw': 'zh-TW', 'zh-hant': 'zh-TW', 'zh-hant-tw': 'zh-TW', 'chinese': 'zh-TW', '中文': 'zh-TW', '繁體中文': 'zh-TW', '繁体中文': 'zh-TW', '國語': 'zh-TW', '台灣': 'zh-TW', 'mandarin': 'zh-TW', 'traditional chinese': 'zh-TW',
+      'zh-cn': 'zh-CN', 'zh-hans': 'zh-CN', 'zh-hans-cn': 'zh-CN', '简体中文': 'zh-CN', '簡體中文': 'zh-CN', 'simplified chinese': 'zh-CN',
+      'en': 'en-US', 'english': 'en-US', '英文': 'en-US', '英語': 'en-US', 'en-us': 'en-US', 'en-gb': 'en-GB', 'british english': 'en-GB',
+      'ja': 'ja-JP', 'japanese': 'ja-JP', '日本語': 'ja-JP', '日文': 'ja-JP', '日語': 'ja-JP',
+      'ko': 'ko-KR', 'korean': 'ko-KR', '한국어': 'ko-KR', '韓文': 'ko-KR', '韓語': 'ko-KR',
+      'es': 'es-ES', 'spanish': 'es-ES', 'fr': 'fr-FR', 'french': 'fr-FR', 'de': 'de-DE', 'german': 'de-DE', 'pt': 'pt-BR', 'portuguese': 'pt-BR',
+    };
+    /** -> { lang } or { error }. Accepts tags in any case, short forms and common names. */
+    function normalizeLang(input) {
+      const example = 'Example: {"lang":"en-US"} (zh-TW, zh-CN, en-US, en-GB, ja-JP, ko-KR, es-ES, fr-FR, de-DE, pt-BR).';
+      if (typeof input !== 'string' || !input.trim()) return { error: `"lang" is required: a BCP-47 language tag. ${example}` };
+      const raw = input.trim().replace(/_/g, '-');
+      const known = LANG_NAMES[raw.toLowerCase()] || LANG_NAMES[raw];
+      if (known) return { lang: known };
+      if (/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}$/.test(raw)) {
+        const parts = raw.split('-');
+        return { lang: parts.map((p, i) => i === 0 ? p.toLowerCase() : p.length === 2 ? p.toUpperCase() : p.length === 4 ? p[0].toUpperCase() + p.slice(1).toLowerCase() : p).join('-') };
+      }
+      return { error: `Unknown language "${raw.slice(0, 40)}". Use a BCP-47 tag. ${example}` };
+    }
+
+    /** true / false / undefined (not understood). Accepts booleans, 0/1, and words like on, off, yes, no, start, stop. */
+    function parseBool(v) {
+      if (typeof v === 'boolean') return v;
+      if (typeof v === 'number') return v === 1 ? true : v === 0 ? false : undefined;
+      if (typeof v !== 'string') return undefined;
+      const s = v.trim().toLowerCase();
+      if (['true', 'on', 'yes', 'y', '1', 'start', 'enable', 'enabled', 'listen', 'listening', 'open', '開', '開啟', '是'].includes(s)) return true;
+      if (['false', 'off', 'no', 'n', '0', 'stop', 'disable', 'disabled', 'mute', 'close', 'closed', '關', '關閉', '否'].includes(s)) return false;
+      return undefined;
+    }
+
+    function pick(params, names) {
+      if (!params || typeof params !== 'object') return undefined;
+      for (const n of names) if (params[n] !== undefined && params[n] !== null) return params[n];
+      return undefined;
+    }
+
+    function speechWeight(text) { let w = 0; for (const ch of text) w += WIDE.test(ch) ? 3 : 1; return w; }
+
+    /** Split text into pieces of at most `maxWeight` (a Chinese character weighs 3), at sentence ends first. */
+    function splitSpeechText(text, maxWeight = 240) {
+      const sentences = String(text).replace(/[*_`#>]+/g, '').split(/(?<=[.!?。！？;；])\s*|\n+/).map((s) => s.trim()).filter(Boolean);
+      const out = []; let cur = '', w = 0;
+      const flush = () => { if (cur) { out.push(cur); cur = ''; w = 0; } };
+      for (const s of sentences) {
+        const sw = speechWeight(s);
+        if (sw > maxWeight) {
+          flush();
+          let part = '', pw = 0;
+          for (const ch of s) { const cw = WIDE.test(ch) ? 3 : 1; if (part && pw + cw > maxWeight) { out.push(part); part = ''; pw = 0; } part += ch; pw += cw; }
+          if (part) out.push(part);
+        } else if (cur && w + 1 + sw > maxWeight) { flush(); cur = s; w = sw; }
+        else { cur = cur ? cur + ' ' + s : s; w = cur === s ? sw : w + 1 + sw; }
+      }
+      flush();
+      return out;
+    }
+
+    function describeMicError(err) {
+      const name = err && err.name || '';
+      if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') return 'Microphone permission denied. Allow it for this page in the browser (lock icon in the address bar), then turn listening on again.';
+      if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return 'No microphone found. Connect one and turn listening on again.';
+      if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return 'The microphone is busy or unavailable (another app may be using it).';
+      return 'Could not open the microphone' + (err && err.message ? `: ${String(err.message).slice(0, 120)}` : '.');
+    }
+
+    function levelToPct(rms) {
+      const db = 20 * Math.log10(Math.max(rms, 1e-5));
+      return Math.max(0, Math.min(100, ((db + 60) / 50) * 100));
+    }
+
+    function isUnsupportedError(err) { return /unknown system action|method not found|-32601/i.test(String(err && err.message || err || '')); }
+
+    const STATE_LABELS = { off: 'Off', listening: 'Listening', ready: 'Hold to talk', hearing: 'Hearing you', transcribing: 'Transcribing...', thinking: 'Thinking...', speaking: 'Speaking...', error: 'Error' };
+
+    /** Which state the panel shows, by priority. */
+    function deriveState(s) {
+      if (s.speaking) return 'speaking';
+      if (s.hearing) return 'hearing';
+      if (s.transcribing > 0) return 'transcribing';
+      if (s.thinking) return 'thinking';
+      if (s.active) return s.mode === 'push' ? 'ready' : 'listening';
+      return s.error ? 'error' : 'off';
+    }
+
+    return { RATE, rmsOf, Resampler, encodeWav, bytesToBase64, base64ToBytes, envelopeFromWav, VadSegmenter, normalizeLang, parseBool, pick, speechWeight, splitSpeechText, describeMicError, levelToPct, isUnsupportedError, deriveState, STATE_LABELS };
+  })();
+  </script>
 
   <script>
-    // ---- State ----
-    let active = false;
-    let speaking = false;
-    let lang = 'zh-TW';
-    let lastTranscript = '';
-    let recognition = null;
-    let restartTimer = null;
+  (() => {
+    const L = VoiceLogic;
+    const $ = (id) => document.getElementById(id);
+    const appEl = $('app'), stateText = $('stateText'), micBtn = $('micBtn'), meterFill = $('meterFill'), meterThr = $('meterThr'), meterEl = $('meter');
+    const hintEl = $('hint'), historyEl = $('history'), langTag = $('langTag'), langPicker = $('langPicker'), engineChip = $('engineChip'), engineText = $('engineText');
+    const lastLine = $('lastLine'), metaLine = $('metaLine'), powerBtn = $('powerBtn'), powerText = $('powerText'), modeAuto = $('modeAuto'), modePush = $('modePush');
 
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
     const synth = window.speechSynthesis;
 
-    // ---- DOM ----
-    const micBtn = document.getElementById('micBtn');
-    const volumeFill = document.getElementById('volumeFill');
-    const transcriptEl = document.getElementById('transcript');
-    const statusDot = document.getElementById('statusDot');
-    const statusText = document.getElementById('statusText');
-    const langTag = document.getElementById('langTag');
-    const langPicker = document.getElementById('langPicker');
-
-    // ---- Language picker ----
+    // ---- Settings (persisted) ----
+    const store = {
+      get(k, d) { try { const v = localStorage.getItem('mup-voice-' + k); return v === null ? d : v; } catch { return d; } },
+      set(k, v) { try { localStorage.setItem('mup-voice-' + k, v); } catch {} },
+    };
+    const S = {
+      active: false, mode: store.get('mode', 'auto') === 'push' ? 'push' : 'auto',
+      enginePref: ['auto', 'openai', 'browser'].includes(store.get('engine', 'auto')) ? store.get('engine', 'auto') : 'auto',
+      lang: store.get('lang', 'zh-TW'), voice: store.get('voice', ''), tone: store.get('tone', ''), speed: Number(store.get('speed', '')) || 0,
+      host: null, hostState: 'unknown', // unknown | available | absent | unreachable
+      speaking: false, hearing: false, transcribing: 0, thinkingUntil: 0,
+      sttFailures: 0, ttsFailures: 0, sttBrowserUntil: 0, ttsBrowserUntil: 0, browserSttBroken: false,
+      error: '', notice: '', lastTranscript: '', history: [], interim: '', micLevel: 0, outLevel: 0,
+      bargeIn: true, lastPlayback: null, pttHeld: false,
+    };
     const LANGUAGES = [
-      { code: 'zh-TW', label: '繁體中文' },
-      { code: 'zh-CN', label: '简体中文' },
-      { code: 'en-US', label: 'English (US)' },
-      { code: 'en-GB', label: 'English (UK)' },
-      { code: 'ja-JP', label: '日本語' },
-      { code: 'ko-KR', label: '한국어' },
-      { code: 'es-ES', label: 'Español' },
-      { code: 'fr-FR', label: 'Français' },
-      { code: 'de-DE', label: 'Deutsch' },
-      { code: 'pt-BR', label: 'Português' },
+      ['zh-TW', '繁體中文'], ['zh-CN', '简体中文'], ['en-US', 'English (US)'], ['en-GB', 'English (UK)'], ['ja-JP', '日本語'],
+      ['ko-KR', '한국어'], ['es-ES', 'Español'], ['fr-FR', 'Français'], ['de-DE', 'Deutsch'], ['pt-BR', 'Português'],
     ];
+    const recentSpoken = [], DUPLICATE_MS = 15000;
+    const FALLBACK_AFTER = 2, FALLBACK_MS = 120000, SPEAK_DEADLINE_MS = 25000, THINK_MS = 25000;
 
-    function renderLangPicker() {
-      langPicker.innerHTML = LANGUAGES.map(l =>
-        `<div class="lang-option${l.code === lang ? ' active' : ''}" data-lang="${l.code}">${l.label} <span style="opacity:0.4">${l.code}</span></div>`
-      ).join('');
+    // ---- Small helpers ----
+    const now = () => Date.now();
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    function withTimeout(promise, ms, label) {
+      let timer;
+      const timeout = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out (${Math.round(ms / 1000)} s)`)), ms); });
+      return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+    }
+    /** Every host request goes through here: never hangs, never throws synchronously. */
+    function hostCall(action, params, ms) {
+      try { return withTimeout(Promise.resolve(mup.system(action, params)), ms, action); } catch (e) { return Promise.reject(e); }
+    }
+    const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
+    const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
+    const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+    // ---- Engines ----
+    function sttEngine() {
+      const hostOk = S.host && S.host.stt && now() >= S.sttBrowserUntil;
+      if (S.enginePref !== 'browser' && hostOk) return 'openai';
+      if (SpeechRecognitionCtor && !S.browserSttBroken) return 'browser';
+      return 'none';
+    }
+    function ttsEngine() {
+      const hostOk = S.host && S.host.tts && now() >= S.ttsBrowserUntil;
+      if (S.enginePref !== 'browser' && hostOk) return 'openai';
+      if (synth) return 'browser';
+      return 'none';
+    }
+    function engineSummary() {
+      const stt = sttEngine(), tts = ttsEngine();
+      const name = (e) => (e === 'openai' ? 'OpenAI' : e === 'browser' ? 'Browser' : 'none');
+      return stt === tts ? name(stt) : `${name(stt)} / ${name(tts)}`;
+    }
+    function engineDetail() {
+      const parts = [];
+      if (S.host && S.host.stt) parts.push(`OpenAI recognition: ${S.host.stt.model}`);
+      if (S.host && S.host.tts) parts.push(`OpenAI speech: ${S.host.tts.model}, voice ${S.voice || S.host.tts.voice}`);
+      if (!S.host) parts.push(S.hostState === 'absent' ? 'This host has no OpenAI voice service; using the browser.' : 'Host voice service not reachable; using the browser.');
+      return parts.join('. ');
     }
 
-    langTag.addEventListener('click', (e) => {
-      e.stopPropagation();
-      renderLangPicker();
-      langPicker.classList.toggle('open');
-    });
-
-    langPicker.addEventListener('click', (e) => {
-      const opt = e.target.closest('.lang-option');
-      if (!opt) return;
-      const newLang = opt.dataset.lang;
-      if (newLang !== lang) {
-        lang = newLang;
-        try { localStorage.setItem('mup-voice-lang', lang); } catch {}
-        updateUI();
-        if (active) { stopRecognition(); startRecognition(); }
+    async function probeHost(attempt = 0) {
+      try {
+        const r = await hostCall('speechCapabilities', {}, 4000);
+        const caps = JSON.parse(r.content);
+        S.host = { stt: caps.stt || null, tts: caps.tts || null, language: caps.language || null };
+        S.hostState = 'available';
+      } catch (e) {
+        S.host = null;
+        S.hostState = L.isUnsupportedError(e) ? 'absent' : 'unreachable';
+        if (S.hostState === 'unreachable' && attempt < 3) setTimeout(() => probeHost(attempt + 1), 3000);
       }
-      langPicker.classList.remove('open');
-    });
-
-    document.addEventListener('click', () => langPicker.classList.remove('open'));
-
-    // Restore saved language
-    const savedLang = localStorage.getItem('mup-voice-lang');
-    if (savedLang) lang = savedLang;
-
-    // ---- UI Update ----
-    function updateUI() {
-      micBtn.className = 'mic-btn' + (speaking ? ' speaking active' : active ? ' active' : '');
-      statusDot.className = 'status-dot' + (active ? ' on' : '');
-      statusText.textContent = speaking ? 'Speaking...' : active ? 'Listening' : 'Off';
-      langTag.textContent = lang;
-      if (!active && !speaking) volumeFill.style.width = '0%';
+      render(); pushState();
+      if (S.active) applyListening();
     }
 
-    // ---- Speech Recognition ----
-    function startRecognition() {
-      if (!SpeechRecognition || speaking) return;
-      stopRecognition(); // clean up previous
+    // ---- Rendering ----
+    let renderQueued = false;
+    function currentState() {
+      return L.deriveState({ active: S.active, mode: S.mode, speaking: S.speaking, hearing: S.hearing, transcribing: S.transcribing, thinking: S.thinkingUntil > now(), error: S.error });
+    }
+    function hintText(state) {
+      if (S.error) return { text: S.error, cls: 'error' };
+      if (S.notice) return { text: S.notice, cls: 'notice' };
+      if (state === 'off') return { text: S.mode === 'push' ? 'Turn listening on, then hold the microphone to talk' : 'Click the microphone to start listening', cls: '' };
+      if (state === 'ready') return { text: 'Hold the microphone (or Space) while you talk', cls: '' };
+      if (state === 'listening') return { text: 'Speak any time, I will notice when you pause', cls: '' };
+      if (state === 'speaking') return { text: 'Talk to interrupt, or click to stop', cls: '' };
+      return { text: '', cls: '' };
+    }
+    function render() {
+      if (renderQueued) return;
+      renderQueued = true;
+      requestAnimationFrame(renderNow);
+      setTimeout(() => { if (renderQueued) renderNow(); }, 120); // rAF can pause when the panel is hidden
+    }
+    function renderNow() {
+      renderQueued = false;
+      const state = currentState();
+      appEl.dataset.state = state;
+      stateText.textContent = L.STATE_LABELS[state];
+      micBtn.setAttribute('aria-pressed', S.active ? 'true' : 'false');
+      micBtn.title = state === 'speaking' ? 'Stop speaking' : S.mode === 'push' ? 'Hold to talk' : S.active ? 'Stop listening' : 'Start listening';
+      langTag.textContent = S.lang;
+      const eng = sttEngine() === 'none' && ttsEngine() === 'none' ? 'none' : (sttEngine() === 'openai' || ttsEngine() === 'openai') ? 'openai' : 'browser';
+      engineChip.dataset.engine = eng;
+      engineText.textContent = engineSummary();
+      engineChip.title = engineDetail();
+      powerBtn.setAttribute('aria-checked', S.active ? 'true' : 'false');
+      powerText.textContent = S.active ? 'On' : 'Off';
+      modeAuto.setAttribute('aria-pressed', S.mode === 'auto' ? 'true' : 'false');
+      modePush.setAttribute('aria-pressed', S.mode === 'push' ? 'true' : 'false');
+      const h = hintText(state);
+      hintEl.textContent = h.text; hintEl.className = 'hint ' + h.cls;
+      metaLine.textContent = `${engineSummary()} · ${S.lang}`;
+      const last = S.history[S.history.length - 1];
+      lastLine.textContent = '';
+      if (last) { const who = document.createElement('span'); who.className = 'who'; who.textContent = last.role === 'user' ? 'You' : 'AI'; lastLine.append(who, document.createTextNode(clip(last.text, 80))); }
+      renderHistory();
+      renderMeter();
+    }
+    function renderHistory() {
+      historyEl.textContent = '';
+      const items = S.history.slice(-8);
+      if (!items.length && !S.interim) {
+        const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'What you say and what the AI says will show up here.'; historyEl.append(e); return;
+      }
+      for (const m of items) {
+        const d = document.createElement('div'); d.className = 'msg ' + m.role;
+        const who = document.createElement('span'); who.className = 'who'; who.textContent = m.role === 'user' ? 'You' : 'Assistant';
+        d.append(who, document.createTextNode(m.text));
+        historyEl.append(d);
+      }
+      if (S.interim) { const d = document.createElement('div'); d.className = 'live'; d.textContent = S.interim; historyEl.append(d); }
+      historyEl.scrollTop = historyEl.scrollHeight;
+    }
+    let meterRaf = 0;
+    function renderMeter() {
+      const speaking = S.speaking;
+      const rms = speaking ? S.outLevel : S.micLevel;
+      const pct = L.levelToPct(rms);
+      meterFill.style.width = pct + '%';
+      meterEl.setAttribute('aria-valuenow', String(Math.round(pct)));
+      appEl.style.setProperty('--lvl', (pct / 100).toFixed(3));
+      meterThr.style.left = L.levelToPct(seg.threshold) + '%';
+    }
+    function scheduleMeter() { if (!meterRaf) meterRaf = requestAnimationFrame(() => { meterRaf = 0; renderMeter(); }); }
 
-      recognition = new SpeechRecognition();
-      recognition.continuous = true;
-      recognition.interimResults = true;
-      recognition.lang = lang;
+    function addHistory(role, text, engine) {
+      const last = S.history[S.history.length - 1];
+      if (role === 'assistant' && last && last.role === 'assistant' && now() - last.ts < 12000) { last.text = clip(last.text + ' ' + text, 600); last.ts = now(); }
+      else S.history.push({ role, text: clip(text, 600), engine, ts: now() });
+      if (S.history.length > 24) S.history.splice(0, S.history.length - 24);
+      render();
+    }
+    let noticeTimer = 0;
+    function setNotice(text, ms = 4000) {
+      S.notice = text; clearTimeout(noticeTimer);
+      if (text) noticeTimer = setTimeout(() => { S.notice = ''; render(); }, ms);
+      render();
+    }
+    function setError(text) { S.error = text; render(); }
 
-      recognition.onresult = (event) => {
+    // ---- State for the AI ----
+    let pushTimer = 0;
+    function summaryLine() {
+      const state = currentState();
+      const label = state === 'ready' ? 'Ready, hold to talk' : L.STATE_LABELS[state].replace('...', '');
+      const mic = ['off', 'listening', 'ready', 'error'].includes(state) ? '' : ` · listening ${S.active ? 'on' : 'off'}`;
+      const heard = S.lastTranscript ? ` · heard: "${clip(S.lastTranscript, 40)}"` : '';
+      return `${label}${mic} · ${engineSummary()} · ${S.lang}${heard}`;
+    }
+    function statusData() {
+      return {
+        active: S.active, listening: S.active && !S.speaking, speaking: S.speaking, state: currentState(), mode: S.mode, lang: S.lang,
+        engine: { recognition: sttEngine(), speech: ttsEngine(), preference: S.enginePref, host: S.hostState },
+        voice: S.voice || (S.host && S.host.tts ? S.host.tts.voice : null), tone: S.tone || null, speed: S.speed || 1,
+        voices: S.host && S.host.tts ? S.host.tts.voices : [],
+        lastTranscript: S.lastTranscript, queued: speakQueue.length, error: S.error || null,
+        recent: S.history.slice(-6).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: m.text })),
+        lastPlayback: S.lastPlayback,
+      };
+    }
+    function pushState() {
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => { try { mup.updateState(summaryLine(), statusData()); } catch {} }, 60);
+    }
+
+    // ---- Microphone capture (PCM -> 16 kHz) ----
+    const seg = new L.VadSegmenter({ mode: 'mute' });
+    const cap = { stream: null, ctx: null, source: null, proc: null, sink: null, resampler: null, opening: null };
+
+    async function openMic() {
+      if (cap.stream) return;
+      if (cap.opening) return cap.opening;
+      cap.opening = (async () => {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error('This browser has no microphone API.'), { name: 'NotFoundError' });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+        let ctx;
+        try { ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: L.RATE }); } catch { ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+        ctx.resume().catch(() => {}); // may stay pending until the user clicks (autoplay policy)
+        const source = ctx.createMediaStreamSource(stream);
+        const proc = ctx.createScriptProcessor(2048, 1, 1);
+        const sink = ctx.createGain(); sink.gain.value = 0;
+        const resampler = ctx.sampleRate === L.RATE ? null : new L.Resampler(ctx.sampleRate, L.RATE);
+        proc.onaudioprocess = (e) => {
+          const input = e.inputBuffer.getChannelData(0);
+          let frame;
+          if (resampler) frame = resampler.process(input);
+          else { frame = new Int16Array(input.length); for (let i = 0; i < input.length; i++) { const v = Math.max(-1, Math.min(1, input[i])); frame[i] = v < 0 ? v * 32768 : v * 32767; } }
+          if (frame.length) onFrame(frame);
+        };
+        source.connect(proc); proc.connect(sink); sink.connect(ctx.destination);
+        stream.getAudioTracks().forEach((t) => { t.onended = () => { if (cap.stream === stream) { closeMic(); if (S.active) { setActiveState(false); setError('The microphone was disconnected.'); } } }; });
+        Object.assign(cap, { stream, ctx, source, proc, sink, resampler });
+        setTimeout(() => { if (cap.ctx === ctx && ctx.state !== 'running') setNotice('Click the panel once to enable audio.', 8000); }, 600);
+      })();
+      try { await cap.opening; } finally { cap.opening = null; }
+    }
+    function closeMic() {
+      seg.setMode('mute');
+      const { stream, ctx, source, proc, sink } = cap;
+      Object.assign(cap, { stream: null, ctx: null, source: null, proc: null, sink: null, resampler: null });
+      try { if (proc) proc.onaudioprocess = null; if (source) source.disconnect(); if (proc) proc.disconnect(); if (sink) sink.disconnect(); } catch {}
+      try { if (stream) stream.getTracks().forEach((t) => { t.onended = null; t.stop(); }); } catch {}
+      try { if (ctx) ctx.close(); } catch {}
+      S.micLevel = 0; S.hearing = false; scheduleMeter();
+    }
+    document.addEventListener('pointerdown', () => { if (cap.ctx && cap.ctx.state === 'suspended') cap.ctx.resume().catch(() => {}); if (S.notice && /enable audio/.test(S.notice)) setNotice(''); }, true);
+
+    let frames = 0;
+    function onFrame(frame) {
+      S.micLevel = seg.level;
+      const events = seg.push(frame);
+      S.micLevel = seg.level;
+      if ((++frames & 1) === 0 || events.length) scheduleMeter();
+      for (const ev of events) handleSegEvent(ev);
+    }
+    function handleSegEvent(ev) {
+      if (ev.type === 'start') { S.hearing = true; S.thinkingUntil = 0; render(); }
+      else if (ev.type === 'bargeIn') {
+        S.thinkingUntil = 0;
+        interruptSpeech('The user started talking.', true);
+        S.hearing = sttEngine() === 'openai'; // with the browser engine, recognition restarts and reports its own state
+        setNotice('Interrupted, go ahead', 2500);
+      } else if (ev.type === 'discard') {
+        S.hearing = false;
+        setNotice(ev.reason === 'noSpeech' ? 'No speech detected' : 'Too short, ignored', 2500);
+      } else if (ev.type === 'end') {
+        S.hearing = false;
+        sendClip(ev);
+      }
+      render();
+    }
+
+    // ---- Recognition through the host ----
+    const transcribeQueue = [];
+    let draining = false;
+    function sendClip(ev) {
+      let audio;
+      try { audio = L.bytesToBase64(L.encodeWav(ev.samples, L.RATE)); } catch (e) { setNotice('Could not prepare the recording.'); return; }
+      S.transcribing++;
+      const job = hostCall('transcribeAudio', { audio, mimeType: 'audio/wav', language: S.lang }, 25000)
+        .then((r) => ({ ok: true, ...JSON.parse(r.content) })).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+      transcribeQueue.push({ job, ms: ev.totalMs });
+      render();
+      if (!draining) drainTranscripts();
+    }
+    async function drainTranscripts() {
+      draining = true;
+      while (transcribeQueue.length) {
+        const item = transcribeQueue.shift();
+        const r = await item.job;
+        S.transcribing = Math.max(0, S.transcribing - 1);
+        if (r.ok) {
+          S.sttFailures = 0;
+          const text = (r.text || '').trim();
+          if (!text || !/[\p{L}\p{N}]/u.test(text)) setNotice('No speech detected', 2500);
+          else deliverTranscript(text, 'openai');
+        } else {
+          S.sttFailures++;
+          setError(clip(r.error, 140) + ' Please say it again.');
+          setTimeout(() => { if (S.error && /^Transcription failed/.test(S.error)) { S.error = ''; render(); } }, 8000);
+          if (S.sttFailures >= FALLBACK_AFTER && SpeechRecognitionCtor && !S.browserSttBroken && S.enginePref === 'auto') {
+            S.sttBrowserUntil = now() + FALLBACK_MS;
+            setTimeout(() => { if (S.active) applyListening(); render(); }, FALLBACK_MS + 50);
+            setNotice('Switched to the browser engine after repeated errors.', 6000);
+            if (S.active) applyListening();
+          }
+        }
+        render(); pushState();
+      }
+      draining = false;
+    }
+    function deliverTranscript(text, engine) {
+      S.lastTranscript = text;
+      S.thinkingUntil = now() + THINK_MS;
+      setTimeout(() => { render(); pushState(); }, THINK_MS + 50);
+      addHistory('user', text, engine);
+      mup.notifyInteraction('speech', `User said: "${text}"`, { transcript: text, lang: S.lang, engine });
+      pushState();
+    }
+
+    // ---- Recognition in the browser (fallback) ----
+    let recognition = null, restartTimer = 0, browserErrors = 0;
+    function startBrowserStt(push) {
+      if (!SpeechRecognitionCtor || S.speaking || S.browserSttBroken) return;
+      stopBrowserStt();
+      const rec = new SpeechRecognitionCtor();
+      recognition = rec;
+      rec.continuous = !push; rec.interimResults = true; rec.lang = S.lang;
+      rec.onresult = (event) => {
+        browserErrors = 0;
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
           const text = event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            const final = text.trim();
-            if (final) {
-              lastTranscript = final;
-              transcriptEl.textContent = final;
-              transcriptEl.className = 'transcript has-text';
-              mup.notifyInteraction('speech', `User said: "${final}"`, { transcript: final, lang });
-              mup.updateState(`Listening — heard: "${final.slice(0, 50)}"`, { active: true, speaking: false, lastTranscript: final, lang });
-            }
-          } else {
-            interim += text;
-          }
+          if (event.results[i].isFinal) { const final = text.trim(); S.interim = ''; if (final) deliverTranscript(final, 'browser'); }
+          else interim += text;
         }
-        if (interim) {
-          transcriptEl.textContent = interim;
-          transcriptEl.className = 'transcript has-text';
-          // Fake volume from interim text length changes
-          volumeFill.style.width = Math.min(100, 30 + Math.random() * 50) + '%';
+        S.interim = interim; S.hearing = !!interim; render();
+      };
+      rec.onerror = (event) => {
+        const err = event.error;
+        if (err === 'no-speech' || err === 'aborted') return;
+        browserErrors++;
+        if (err === 'not-allowed' || err === 'service-not-allowed') {
+          S.browserSttBroken = err === 'service-not-allowed';
+          setActiveState(false);
+          setError(err === 'not-allowed' ? L.describeMicError({ name: 'NotAllowedError' }) : 'Browser speech recognition is not allowed here.');
+        } else if (browserErrors >= 3) {
+          S.browserSttBroken = true;
+          setActiveState(false);
+          setError(`Browser speech recognition is not working (${err}).`);
         }
       };
-
-      recognition.onerror = (event) => {
-        // Transient errors — just let onend handle restart
-        if (event.error === 'no-speech' || event.error === 'aborted') return;
-        console.warn('Speech error:', event.error);
-      };
-
-      recognition.onend = () => {
-        // Auto-restart if still active and not speaking
-        if (active && !speaking) {
+      rec.onend = () => {
+        if (recognition === rec) recognition = null;
+        S.hearing = false; S.interim = ''; render();
+        if (!push && S.active && !S.speaking && sttEngine() === 'browser') {
           clearTimeout(restartTimer);
-          restartTimer = setTimeout(() => {
-            if (active && !speaking) startRecognition();
-          }, 300);
+          restartTimer = setTimeout(() => { if (S.active && !S.speaking && sttEngine() === 'browser') startBrowserStt(false); }, Math.min(5000, 300 * (1 + browserErrors * 2)));
         }
       };
-
-      try {
-        recognition.start();
-      } catch (e) {
-        // Already started — ignore
-      }
+      try { rec.start(); } catch {}
     }
-
-    function stopRecognition() {
+    function stopBrowserStt() {
       clearTimeout(restartTimer);
-      if (recognition) {
-        try { recognition.abort(); } catch (e) {}
-        recognition = null;
-      }
-      volumeFill.style.width = '0%';
+      const rec = recognition; recognition = null;
+      if (rec) { rec.onend = null; rec.onresult = null; rec.onerror = null; try { rec.abort(); } catch {} }
+      S.interim = '';
     }
 
-    // ---- Activate / Deactivate ----
-    function setActiveState(on) {
-      active = on;
-      if (on) {
-        startRecognition();
+    // ---- Activation: make the running capture match what is wanted ----
+    function listenMode() {
+      if (S.speaking) return S.bargeIn ? 'monitor' : 'mute';
+      return S.mode === 'push' ? 'manual' : 'listen';
+    }
+    async function applyListening() {
+      if (!S.active) { stopBrowserStt(); closeMic(); S.hearing = false; render(); return { ok: true }; }
+      const eng = sttEngine();
+      if (eng === 'none') return { ok: false, error: 'No speech recognition is available: the host has no voice service and this browser has no built-in recognition.' };
+      try { await openMic(); }
+      catch (e) {
+        if (eng === 'openai') return { ok: false, error: L.describeMicError(e) };
+        // browser engine: the microphone is only needed for the meter; recognition reports its own permission errors
+      }
+      if (!S.active) return { ok: true };
+      if (eng === 'openai') {
+        stopBrowserStt();
+        seg.setMode(listenMode());
+        if (S.pttHeld && seg.mode === 'manual') seg.begin();
       } else {
-        stopRecognition();
+        seg.setMode(S.speaking && S.bargeIn && cap.stream ? 'monitor' : 'mute');
+        if (!S.speaking && !(S.mode === 'push' && !S.pttHeld)) startBrowserStt(S.mode === 'push');
       }
-      updateUI();
-      syncState();
-      // Persist preference
-      try { localStorage.setItem('mup-voice-active', on ? '1' : '0'); } catch {}
+      render();
+      return { ok: true };
+    }
+    async function setActiveState(on) {
+      if (on === S.active && (!on || cap.stream || recognition)) { render(); return { ok: true }; }
+      S.active = on;
+      store.set('active', on ? '1' : '0');
+      if (on) S.error = '';
+      render();
+      const r = await applyListening();
+      if (on && !r.ok) { S.active = false; store.set('active', '0'); setError(r.error); closeMic(); stopBrowserStt(); }
+      render(); pushState();
+      return r;
     }
 
-    function syncState() {
-      const summary = active
-        ? (speaking ? 'Speaking' : `Listening (${lang})`)
-        : 'Off';
-      mup.updateState(summary, { active, speaking, lang, lastTranscript });
-    }
+    // ---- Playback ----
+    const speakQueue = [];
+    let speakRunning = false, current = null;
+    const cleanAudio = (c) => { try { c.audio.pause(); } catch {} try { URL.revokeObjectURL(c.url); } catch {} cancelAnimationFrame(c.raf); };
 
-    // ---- TTS ----
-    let cachedVoice = null;
-    let cachedVoiceLang = '';
-
-    function pickVoice(ttsLang) {
-      if (cachedVoice && cachedVoiceLang === ttsLang) return cachedVoice;
-      const voices = synth.getVoices();
-      const prefix = ttsLang.split('-')[0]; // 'zh', 'en', etc.
-      // Prefer Online voices, then any matching voice
-      cachedVoice =
-        voices.find(v => v.lang.replace('_', '-') === ttsLang && v.name.includes('Online')) ||
-        voices.find(v => v.lang.replace('_', '-') === ttsLang) ||
-        voices.find(v => v.lang.startsWith(prefix) && v.name.includes('Online')) ||
-        voices.find(v => v.lang.startsWith(prefix)) ||
-        null;
-      cachedVoiceLang = ttsLang;
-      return cachedVoice;
-    }
-    synth.onvoiceschanged = () => { cachedVoice = null; };
-
-    function speakText(text, ttsLang, id) {
-      return new Promise((resolve) => {
-        const wasListening = active && !speaking;
-        if (recognition) { try { recognition.abort(); } catch {} recognition = null; }
-
-        speaking = true;
-        updateUI();
-        syncState();
-        const eventData = { text: text.slice(0, 80) };
-        if (id) eventData.id = id;
-        mup.emitEvent('speech-start', eventData);
-
-        synth.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = ttsLang || lang;
-        utterance.rate = 1.05;
-        const voice = pickVoice(utterance.lang);
-        if (voice) utterance.voice = voice;
-
-        transcriptEl.textContent = text.length > 60 ? text.slice(0, 60) + '...' : text;
-        transcriptEl.className = 'transcript has-text';
-
-        // Fake speaking volume animation
-        const volInterval = setInterval(() => {
-          if (speaking) volumeFill.style.width = (20 + Math.random() * 60) + '%';
-        }, 150);
-
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          clearInterval(volInterval);
-          speaking = false;
-          volumeFill.style.width = '0%';
-          updateUI();
-          syncState();
-          const endData = { text: text.slice(0, 80) };
-          if (id) endData.id = id;
-          mup.emitEvent('speech-end', endData);
-          // Delay restart to avoid picking up TTS echo/tail
-          if (wasListening) setTimeout(() => { if (active && !speaking) startRecognition(); }, 800);
-          resolve();
+    function playAudio(b64, mime, durationMs) {
+      return new Promise((resolve, reject) => {
+        let bytes;
+        try { bytes = L.base64ToBytes(b64); } catch (e) { reject(new Error('The host sent audio that could not be decoded.')); return; }
+        const url = URL.createObjectURL(new Blob([bytes], { type: mime || 'audio/wav' }));
+        const audio = new Audio(); audio.preload = 'auto'; audio.src = url;
+        const env = mime === 'audio/wav' ? L.envelopeFromWav(bytes) : null;
+        const c = { audio, url, raf: 0, done: false, stopped: false, finish: null };
+        let safety = 0;
+        const finish = (how, err) => {
+          if (c.done) return; c.done = true;
+          clearTimeout(safety);
+          const info = { durationMs: Math.round((isFinite(audio.duration) ? audio.duration : (durationMs || 0) / 1000) * 1000), played: Math.round(audio.currentTime * 1000), ended: how === 'ended' };
+          cleanAudio(c);
+          if (current === c) current = null;
+          S.outLevel = 0; scheduleMeter();
+          S.lastPlayback = info;
+          if (err) reject(err); else resolve({ ...info, stopped: how === 'stopped' });
         };
-
-        // Timeout fallback
-        const timeout = setTimeout(finish, Math.min(60000, Math.max(5000, text.length * 300)));
-        utterance.onend = () => { clearTimeout(timeout); finish(); };
-        utterance.onerror = () => { clearTimeout(timeout); finish(); };
-
-        synth.speak(utterance);
-        // Chrome bug workaround
-        if (synth.speaking) {
-          setTimeout(() => { try { synth.pause(); synth.resume(); } catch {} }, 100);
-        }
+        c.finish = finish;
+        audio.onended = () => finish('ended');
+        audio.onerror = () => finish('error', new Error('The audio could not be played.'));
+        const tick = () => {
+          if (c.done) return;
+          if (env) S.outLevel = env.values[Math.min(env.values.length - 1, Math.floor(audio.currentTime * 1000 / env.stepMs))] || 0;
+          else S.outLevel = 0.04 + 0.05 * Math.abs(Math.sin(audio.currentTime * 9));
+          scheduleMeter(); c.raf = requestAnimationFrame(tick);
+        };
+        current = c;
+        safety = setTimeout(() => finish('timeout'), Math.max(8000, (durationMs || 0) + 5000));
+        const p = audio.play();
+        if (p && p.then) p.then(() => { c.raf = requestAnimationFrame(tick); }, (e) => { finish('blocked', Object.assign(new Error(e && e.name === 'NotAllowedError' ? 'The browser blocked audio playback: click the panel once to allow sound.' : 'Playback failed: ' + (e && e.message || e)), { blocked: true })); });
       });
     }
 
-    // ---- Button ----
-    micBtn.addEventListener('click', () => {
-      if (speaking) return;
-      setActiveState(!active);
-    });
+    let cachedVoice = null, cachedVoiceLang = '';
+    if (synth) synth.onvoiceschanged = () => { cachedVoice = null; };
+    function pickBrowserVoice(tag) {
+      if (cachedVoice && cachedVoiceLang === tag) return cachedVoice;
+      const voices = synth ? synth.getVoices() : [];
+      const prefix = tag.split('-')[0];
+      cachedVoice = voices.find((v) => v.lang.replace('_', '-') === tag && v.name.includes('Online')) || voices.find((v) => v.lang.replace('_', '-') === tag)
+        || voices.find((v) => v.lang.startsWith(prefix) && v.name.includes('Online')) || voices.find((v) => v.lang.startsWith(prefix)) || null;
+      cachedVoiceLang = tag;
+      return cachedVoice;
+    }
+    function speakBrowser(text, tag, speed) {
+      return new Promise((resolve, reject) => {
+        if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { reject(new Error('This browser has no speech synthesis.')); return; }
+        try { synth.cancel(); } catch {}
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = tag; u.rate = Math.max(0.5, Math.min(2, (speed || 1) * 1.05));
+        const v = pickBrowserVoice(tag); if (v) u.voice = v;
+        let done = false, timeout = 0, wobble = 0;
+        const c = { audio: { pause() {}, currentTime: 0 }, url: '', raf: 0, done: false, finish: null };
+        const finish = (how, err) => {
+          if (done) return; done = true; c.done = true; clearTimeout(timeout); clearInterval(wobble);
+          if (current === c) current = null;
+          S.outLevel = 0; scheduleMeter();
+          if (err) reject(err); else resolve({ ended: how === 'ended', stopped: how === 'stopped', engine: 'browser' });
+        };
+        c.finish = finish; current = c;
+        wobble = setInterval(() => { S.outLevel = 0.03 + Math.random() * 0.07; scheduleMeter(); }, 120);
+        timeout = setTimeout(() => finish('timeout'), Math.min(28000, 3000 + L.speechWeight(text) * 110));
+        u.onend = () => finish('ended');
+        u.onerror = (e) => { if (e && (e.error === 'canceled' || e.error === 'interrupted')) finish('stopped'); else finish('error', new Error('Browser speech failed' + (e && e.error ? ` (${e.error})` : '') + '.')); };
+        synth.speak(u);
+        setTimeout(() => { try { if (synth.speaking) { synth.pause(); synth.resume(); } } catch {} }, 100); // Chrome keeps long utterances alive this way
+      });
+    }
 
-    // ---- MUP Functions ----
-    mup.registerFunction('speak', async (params) => {
-      if (!params.text || typeof params.text !== 'string' || !params.text.trim()) {
-        return { content: [{ type: 'text', text: 'Error: "text" parameter is required and must be a non-empty string.' }], isError: true };
+    function synthChunk(text, item) {
+      const params = { text, language: item.lang, format: 'wav' };
+      const voice = item.voice || S.voice; if (voice) params.voice = voice;
+      const tone = item.tone !== undefined ? item.tone : S.tone; if (tone) params.instructions = tone;
+      const speed = item.speed || S.speed; if (speed && speed !== 1) params.speed = speed;
+      return hostCall('synthesizeSpeech', params, 20000).then((r) => ({ ok: true, ...JSON.parse(r.content) })).catch((e) => ({ ok: false, error: String(e && e.message || e) }));
+    }
+
+    function interruptedResult(note, spoken) {
+      return { content: [{ type: 'text', text: note }, { type: 'data', data: { interrupted: true, spoken: spoken || '' } }], isError: false };
+    }
+
+    /** Stop playback and drop the queue; every pending speak call returns marked interrupted. immediate: the user is already talking, so listen again at once. */
+    function interruptSpeech(reason, immediate) {
+      const items = speakQueue.splice(0);
+      for (const it of items) { it.interrupted = true; it.abort(); it.resolve(interruptedResult(`Interrupted: ${reason} The rest was not spoken.`, it.spoken)); }
+      if (current) { const c = current; try { c.finish('stopped'); } catch {} }
+      try { if (synth) synth.cancel(); } catch {}
+      endSpeaking(!immediate);
+      return items.length;
+    }
+
+    function beginSpeaking() {
+      if (S.speaking) return;
+      S.speaking = true; S.thinkingUntil = 0; S.hearing = false;
+      stopBrowserStt();
+      if (cap.stream) seg.setMode(S.bargeIn ? 'monitor' : 'mute');
+      render(); pushState();
+    }
+    function endSpeaking(cooldown = true) {
+      if (!S.speaking) return;
+      S.speaking = false; S.outLevel = 0;
+      render(); pushState();
+      if (!S.active) return;
+      const myEpoch = ++cooldownEpoch;
+      if (!cooldown || seg.hearing) { applyListening(); return; } // the user is talking: keep what is being recorded
+      // Do not hear the tail of our own voice: stay muted briefly, then listen again.
+      if (cap.stream) seg.setMode('mute');
+      setTimeout(() => { if (myEpoch === cooldownEpoch && S.active && !S.speaking) applyListening(); }, 500);
+    }
+    let cooldownEpoch = 0;
+
+    function logChunk(item, i) { if (!item.logged[i]) { item.logged[i] = true; addHistory('assistant', item.chunks[i]); } }
+    async function playItem(item) {
+      beginSpeaking();
+      mup.emitEvent('speech-start', item.id ? { text: item.text.slice(0, 80), id: item.id } : { text: item.text.slice(0, 80) });
+      let engine = item.engine;
+      let totalMs = 0;
+      try {
+        for (let i = 0; i < item.chunks.length; i++) {
+          if (item.interrupted) break;
+          const chunk = item.chunks[i];
+          if (engine === 'openai') {
+            const r = await Promise.race([item.synth[i] || (item.synth[i] = synthChunk(chunk, item)), item.aborted]);
+            if (item.interrupted) break;
+            if (item.chunks[i + 1] && !item.synth[i + 1]) item.synth[i + 1] = synthChunk(item.chunks[i + 1], item); // prepare the next piece while this one plays
+            if (r.ok) {
+              S.ttsFailures = 0;
+              try {
+                logChunk(item, i);
+                const p = await playAudio(r.audio, r.mimeType, r.durationMs);
+                totalMs += p.played; item.spoken += chunk + ' ';
+                if (p.stopped) break;
+                continue;
+              } catch (e) {
+                if (item.interrupted) break;
+                S.ttsFailures++;
+                if (e && e.blocked) { setNotice(e.message, 8000); }
+                engine = 'browser'; item.engine = 'browser';
+              }
+            } else {
+              S.ttsFailures++;
+              setNotice(clip(r.error.replace(/^Speech synthesis failed: /, ''), 120) + ' Using the browser voice.', 6000);
+              engine = 'browser'; item.engine = 'browser';
+            }
+            if (S.ttsFailures >= FALLBACK_AFTER && S.enginePref === 'auto') { S.ttsBrowserUntil = now() + FALLBACK_MS; setTimeout(render, FALLBACK_MS + 50); }
+          }
+          // browser engine
+          logChunk(item, i);
+          const p = await speakBrowser(chunk, item.lang, item.speed || S.speed);
+          item.spoken += chunk + ' ';
+          if (p.stopped) break;
+        }
+      } catch (e) {
+        item.error = String(e && e.message || e);
       }
-      await speakText(params.text, params.lang, params.id);
-      return { content: [{ type: 'text', text: `Spoke: "${params.text.slice(0, 80)}"` }], isError: false };
+      mup.emitEvent('speech-end', item.id ? { text: item.text.slice(0, 80), id: item.id } : { text: item.text.slice(0, 80) });
+      if (!item.interrupted && !item.error) { recentSpoken.push({ text: item.text, at: now() }); if (recentSpoken.length > 8) recentSpoken.shift(); }
+      if (!item.interrupted) {
+        if (item.error) item.resolve(fail(`Could not speak: ${item.error}`));
+        else item.resolve(ok(`Spoke: "${clip(item.text, 80)}" (${item.engine === 'openai' ? `OpenAI${S.host && S.host.tts ? ', ' + (item.voice || S.voice || S.host.tts.voice) : ''}` : 'browser'}${totalMs ? `, ${(totalMs / 1000).toFixed(1)} s` : ''})`,
+          { spoken: true, engine: item.engine, durationMs: totalMs || undefined, interrupted: false }));
+      }
+    }
+    async function runSpeakQueue() {
+      speakRunning = true;
+      try {
+        while (speakQueue.length) {
+          const item = speakQueue[0];
+          await playItem(item);
+          const idx = speakQueue.indexOf(item); if (idx >= 0) speakQueue.splice(idx, 1);
+        }
+      } finally { speakRunning = false; if (!speakQueue.length) endSpeaking(); }
+    }
+
+    // ---- UI events ----
+    micBtn.addEventListener('click', () => {
+      if (S.speaking) { interruptSpeech('The user pressed stop.'); return; }
+      if (S.mode === 'push') return; // push-to-talk uses press and release
+      setActiveState(!S.active).catch(() => {});
+    });
+    function pttDown() {
+      if (S.mode !== 'push' || S.pttHeld) return;
+      if (S.speaking) interruptSpeech('The user started talking.');
+      S.pttHeld = true;
+      if (!S.active) { setActiveState(true).then(() => { if (!S.pttHeld) return; if (sttEngine() === 'openai') seg.begin(); S.hearing = true; render(); }).catch(() => {}); return; }
+      if (sttEngine() === 'openai') { seg.setMode('manual'); seg.begin(); S.hearing = true; S.thinkingUntil = 0; render(); }
+      else startBrowserStt(true);
+    }
+    function pttUp() {
+      if (!S.pttHeld) return;
+      S.pttHeld = false;
+      if (sttEngine() === 'openai') { const events = seg.finish(); S.hearing = false; for (const ev of events) handleSegEvent(ev); }
+      else if (recognition) { try { recognition.stop(); } catch {} }
+      render();
+    }
+    micBtn.addEventListener('pointerdown', (e) => { if (S.mode === 'push') { try { micBtn.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); pttDown(); } });
+    micBtn.addEventListener('pointerup', pttUp);
+    micBtn.addEventListener('pointercancel', pttUp);
+    micBtn.addEventListener('lostpointercapture', pttUp);
+    micBtn.addEventListener('keydown', (e) => { if (S.mode === 'push' && (e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); pttDown(); } });
+    micBtn.addEventListener('keyup', (e) => { if (S.mode === 'push' && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); pttUp(); } });
+    powerBtn.addEventListener('click', () => { setActiveState(!S.active).catch(() => {}); });
+    function setModeValue(m) {
+      if (m === S.mode) return;
+      S.mode = m; store.set('mode', m); S.pttHeld = false;
+      if (S.active) applyListening();
+      render(); pushState();
+    }
+    modeAuto.addEventListener('click', () => setModeValue('auto'));
+    modePush.addEventListener('click', () => setModeValue('push'));
+
+    function setLangValue(lang) {
+      if (lang === S.lang) return;
+      S.lang = lang; store.set('lang', lang); cachedVoice = null; cachedVoiceLang = '';
+      if (S.active && sttEngine() === 'browser') { stopBrowserStt(); if (!S.speaking) startBrowserStt(S.mode === 'push'); }
+      render(); pushState();
+    }
+    function renderLangPicker() {
+      langPicker.textContent = '';
+      for (const [code, label] of LANGUAGES) {
+        const o = document.createElement('div'); o.className = 'lang-option'; o.setAttribute('role', 'option'); o.dataset.lang = code;
+        o.setAttribute('aria-selected', code === S.lang ? 'true' : 'false');
+        o.append(document.createTextNode(label), Object.assign(document.createElement('span'), { textContent: code }));
+        langPicker.append(o);
+      }
+    }
+    langTag.addEventListener('click', (e) => { e.stopPropagation(); renderLangPicker(); langPicker.classList.toggle('open'); });
+    langPicker.addEventListener('click', (e) => { const o = e.target.closest('.lang-option'); if (o) setLangValue(o.dataset.lang); langPicker.classList.remove('open'); });
+    document.addEventListener('click', () => langPicker.classList.remove('open'));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') langPicker.classList.remove('open'); });
+
+    // ---- MUP functions ----
+    const SPEAK_EXAMPLE = 'Example: {"text":"好的，已經設定好了。"} or {"text":"Done.","lang":"en-US","tone":"cheerful"}.';
+    mup.registerFunction('speak', async (params) => {
+      const p = params && typeof params === 'object' ? params : { text: params };
+      let text = L.pick(p, ['text', 'message', 'content', 'utterance', 'say', 'speech', 'sentence']);
+      if (Array.isArray(text)) text = text.map(String).join(' ');
+      if (typeof text === 'number') text = String(text);
+      if (typeof text !== 'string' || !text.trim()) return fail(`Error: "text" parameter is required and must be a non-empty string (the words to speak aloud). ${SPEAK_EXAMPLE}`);
+      let tag = S.lang;
+      const langIn = L.pick(p, ['lang', 'language', 'locale']);
+      if (langIn !== undefined && langIn !== '') { const n = L.normalizeLang(String(langIn)); if (n.error) return fail(`Error: ${n.error}`); tag = n.lang; }
+      let voice = L.pick(p, ['voice']);
+      if (voice !== undefined) {
+        voice = String(voice).trim().toLowerCase();
+        const known = S.host && S.host.tts ? S.host.tts.voices : null;
+        if (voice && known && !known.includes(voice) && !/^voice_/.test(voice)) return fail(`Error: unknown voice "${voice.slice(0, 30)}". Choose one of: ${known.join(', ')}. Example: {"text":"hi","voice":"cedar"}.`);
+      }
+      let tone = L.pick(p, ['tone', 'instructions', 'style', 'emotion']);
+      if (tone !== undefined) tone = String(tone).trim().slice(0, 300);
+      let speed = L.pick(p, ['speed', 'rate']);
+      if (speed !== undefined && speed !== '') { speed = Number(speed); if (!Number.isFinite(speed) || speed < 0.5 || speed > 2) return fail('Error: "speed" must be a number from 0.5 to 2 (1 = normal). Example: {"text":"hi","speed":1.2}.'); } else speed = 0;
+      const id = L.pick(p, ['id']);
+      const interrupt = L.parseBool(L.pick(p, ['interrupt', 'now'])) === true;
+
+      if (S.hearing && !interrupt) return interruptedResult('Not spoken: the user is talking right now. Wait for them to finish.', '');
+      if (interrupt) interruptSpeech('A newer speak call replaced it.');
+      const engine = ttsEngine();
+      if (engine === 'none') return fail('Error: this browser has no speech synthesis and the host has no voice service, so nothing can be spoken.');
+      const t = text.trim();
+      // The same text again within moments (typically the model speaking its reply itself and then the host speaking it too) is not said twice.
+      const dup = speakQueue.some((q) => q.text === t && !q.interrupted) || recentSpoken.some((r) => r.text === t && now() - r.at < DUPLICATE_MS);
+      if (dup && !interrupt) return ok(`Skipped: the same text is already playing, queued or was just spoken ("${clip(t, 40)}"). Do not repeat it.`, { spoken: false, duplicate: true, interrupted: false });
+      const item = {
+        text: t, lang: tag, voice: voice || '', tone, speed, id: id === undefined ? '' : String(id), engine,
+        chunks: L.splitSpeechText(t, 240), synth: [], logged: [], spoken: '', interrupted: false, error: '', resolve: null, abort: null,
+      };
+      const done = new Promise((resolve) => { item.resolve = resolve; });
+      item.aborted = new Promise((resolve) => { item.abort = () => resolve({ aborted: true }); });
+      speakQueue.push(item);
+      if (engine === 'openai') item.synth[0] = synthChunk(item.chunks[0], item); // start preparing now, even while earlier speech is still playing
+      if (!speakRunning) runSpeakQueue();
+      const deadline = new Promise((resolve) => setTimeout(() => resolve(ok(`Speaking: "${clip(t, 80)}" is still playing or queued; not waiting longer. It will finish in the background.`, { spoken: false, pending: true, interrupted: false })), SPEAK_DEADLINE_MS));
+      return Promise.race([done, deadline]);
     });
 
     mup.registerFunction('setActive', async (params) => {
-      setActiveState(params.active);
-      return { content: [{ type: 'text', text: params.active ? 'Voice activated' : 'Voice deactivated' }], isError: false };
+      const raw = L.pick(params && typeof params === 'object' ? params : { active: params }, ['active', 'on', 'enabled', 'enable', 'listening', 'listen', 'value', 'state']);
+      const on = L.parseBool(raw);
+      if (on === undefined) return fail('Error: "active" is required: true to start listening, false to stop. Example: {"active":true}.');
+      const r = await setActiveState(on);
+      if (!r.ok) return fail(`Error: ${r.error}`);
+      return ok(on ? `Voice activated: listening with ${sttEngine() === 'openai' ? 'OpenAI recognition' : 'the browser'} (${S.lang}, ${S.mode === 'push' ? 'push-to-talk' : 'hands-free'}).` : 'Voice deactivated.', statusData());
     });
 
     mup.registerFunction('setLanguage', async (params) => {
-      lang = params.lang;
-      langTag.textContent = lang;
-      cachedVoice = null;
-      cachedVoiceLang = '';
-      try { localStorage.setItem('mup-voice-lang', lang); } catch {}
-      // Restart recognition with new language
-      if (active && !speaking) {
-        stopRecognition();
-        startRecognition();
-      }
-      syncState();
-      return { content: [{ type: 'text', text: `Language set to ${lang}` }], isError: false };
+      const raw = L.pick(params && typeof params === 'object' ? params : { lang: params }, ['lang', 'language', 'locale', 'code']);
+      const n = L.normalizeLang(typeof raw === 'string' ? raw : raw === undefined ? '' : String(raw));
+      if (n.error) return fail(`Error: ${n.error}`);
+      setLangValue(n.lang);
+      return ok(`Language set to ${S.lang}`, { lang: S.lang });
     });
 
     mup.registerFunction('getStatus', async () => {
-      return {
-        content: [
-          { type: 'text', text: active ? `Listening (${lang})` : 'Off' },
-          { type: 'data', data: { active, speaking, lang, lastTranscript } }
-        ],
-        isError: false
-      };
+      const d = statusData();
+      const text = `${summaryLine()}${S.error ? ` · error: ${S.error}` : ''}`;
+      return { content: [{ type: 'text', text }, { type: 'data', data: d }], isError: false };
+    });
+
+    mup.registerFunction('stopSpeaking', async () => {
+      const n = (S.speaking || speakQueue.length) ? interruptSpeech('Speech was stopped.') : 0;
+      return ok(S.speaking || n ? 'Stopped speaking.' : 'Nothing was playing.', { stopped: n > 0 });
+    });
+
+    mup.registerFunction('setMode', async (params) => {
+      const raw = L.pick(params && typeof params === 'object' ? params : { mode: params }, ['mode', 'value', 'type']);
+      const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+      const m = ['auto', 'automatic', 'continuous', 'hands-free', 'handsfree', 'vad', 'always-on'].includes(s) ? 'auto' : ['push', 'push-to-talk', 'ptt', 'hold', 'manual', 'walkie-talkie'].includes(s) ? 'push' : '';
+      if (!m) return fail('Error: "mode" must be "auto" (hands-free) or "push" (hold the button to talk). Example: {"mode":"push"}.');
+      setModeValue(m);
+      return ok(m === 'auto' ? 'Mode: auto (hands-free voice detection).' : 'Mode: push-to-talk (hold the microphone button or Space).', { mode: m });
+    });
+
+    mup.registerFunction('setEngine', async (params) => {
+      const raw = L.pick(params && typeof params === 'object' ? params : { engine: params }, ['engine', 'value', 'provider']);
+      const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+      const e = ['auto', 'automatic', 'default'].includes(s) ? 'auto' : ['openai', 'gpt', 'host', 'server', 'cloud'].includes(s) ? 'openai' : ['browser', 'web', 'builtin', 'built-in', 'system', 'local', 'webspeech'].includes(s) ? 'browser' : '';
+      if (!e) return fail('Error: "engine" must be "auto", "openai" or "browser". Example: {"engine":"browser"}.');
+      if (e === 'openai' && !(S.host && (S.host.stt || S.host.tts))) return fail(`Error: the host offers no OpenAI voice service (${S.hostState === 'absent' ? 'it has no OPENAI_API_KEY or is not the agent host' : 'it is not reachable'}). Staying on the ${engineSummary().toLowerCase()} engine. Use {"engine":"auto"} to keep the default.`);
+      S.enginePref = e; store.set('engine', e);
+      S.sttBrowserUntil = 0; S.ttsBrowserUntil = 0; S.sttFailures = 0; S.ttsFailures = 0; S.browserSttBroken = false;
+      if (S.active) await applyListening();
+      render(); pushState();
+      return ok(`Engine: ${engineSummary()} (preference ${e}).`, statusData().engine);
+    });
+
+    mup.registerFunction('setVoice', async (params) => {
+      const p = params && typeof params === 'object' ? params : {};
+      const reset = L.parseBool(p.reset) === true;
+      if (reset) { S.voice = ''; S.tone = ''; S.speed = 0; }
+      if (p.voice !== undefined) {
+        const v = String(p.voice).trim().toLowerCase();
+        const known = S.host && S.host.tts ? S.host.tts.voices : null;
+        if (v && known && !known.includes(v) && !/^voice_/.test(v)) return fail(`Error: unknown voice "${v.slice(0, 30)}". Choose one of: ${known.join(', ')}. Example: {"voice":"cedar"}.`);
+        S.voice = v;
+      }
+      if (p.tone !== undefined) S.tone = String(p.tone).trim().slice(0, 300);
+      if (p.speed !== undefined && p.speed !== '') {
+        const sp = Number(p.speed);
+        if (!Number.isFinite(sp) || sp < 0.5 || sp > 2) return fail('Error: "speed" must be a number from 0.5 to 2 (1 = normal). Example: {"speed":1.1}.');
+        S.speed = sp === 1 ? 0 : sp;
+      }
+      if (!reset && p.voice === undefined && p.tone === undefined && p.speed === undefined) return fail('Error: nothing to change. Pass at least one of voice, tone, speed, reset. Example: {"voice":"cedar","tone":"calm and warm"}.');
+      store.set('voice', S.voice); store.set('tone', S.tone); store.set('speed', S.speed ? String(S.speed) : '');
+      const note = ttsEngine() === 'openai' ? '' : ' (applies when the OpenAI engine is in use; the browser voice follows the language)';
+      pushState();
+      return ok(`Voice: ${S.voice || (S.host && S.host.tts ? S.host.tts.voice : 'default')}, tone: ${S.tone || 'none'}, speed: ${S.speed || 1}${note}.`, { voice: S.voice || null, tone: S.tone || null, speed: S.speed || 1 });
     });
 
     // ---- Init ----
-    mup.onReady(({ theme }) => {
-      if (theme === 'light') document.body.classList.add('light');
-
-      // Restore preferences
-      try {
-        const savedLang = localStorage.getItem('mup-voice-lang');
-        if (savedLang) { lang = savedLang; langTag.textContent = lang; }
-      } catch {}
-
-      // Restore active state — auto-resume listening if it was on before
-      try {
-        const savedActive = localStorage.getItem('mup-voice-active');
-        if (savedActive === '1' && SpeechRecognition) {
-          active = true;
-          updateUI();
-          startRecognition();
-        }
-      } catch {}
-
-      syncState();
+    function applyTheme(theme) { document.body.classList.toggle('dark', theme === 'dark'); }
+    mup.onThemeChange(applyTheme);
+    mup.onReady(async (params) => {
+      applyTheme(params && params.theme);
+      render(); pushState();
+      await probeHost();
+      if (store.get('active', '0') === '1') {
+        const r = await setActiveState(true);
+        if (!r.ok) setError(r.error);
+      }
+      render(); pushState();
     });
-
-    mup.onThemeChange((theme) => {
-      document.body.classList.toggle('light', theme === 'light');
-    });
+    render();
+  })();
   </script>
 </body>
 </html>
