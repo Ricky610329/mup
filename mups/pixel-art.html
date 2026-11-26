@@ -200,15 +200,12 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE; --surface: #FFFFFF; --surface-2: #F6F7F6;
+      --paper: #EDEEF0; --surface: #FFFFFF; --surface-2: #F3F4F6; --surface-3: #E7E9EC;
       --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
       --line: #DADEE2; --line-strong: #AEB6C0;
       --mark: #FFD84A; --mark-ink: #6B5200;
-      --ok: #2F7D5C; --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30; --bad-tint: #F7E4E2;
       --radius: 6px; --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
       --fam-doc: #2C6E9B; --fam-doc-tint: #E2EDF4;
       --fam-plan: #1F7A74; --fam-plan-tint: #DFEFED;
@@ -218,14 +215,11 @@
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
     }
     body.dark {
-      --paper: #0F1318; --surface: #1A2028; --surface-2: #212833;
+      --paper: #0F1318; --surface: #1A2028; --surface-2: #232A35; --surface-3: #2D3542;
       --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
       --line: #2C3440; --line-strong: #46505E;
       --mark: #FFD84A; --mark-ink: #FFE9A0;
-      --ok: #58B58D; --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
       --bad: #EB6B5E; --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
       --float: 0 10px 28px rgba(0, 0, 0, .5);
       --fam-doc: #7FB4DA; --fam-doc-tint: #1D2F3D;
       --fam-plan: #6CC2BA; --fam-plan-tint: #1A3432;
@@ -249,60 +243,54 @@
     :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* ---- icons and controls (docs/DESIGN.md) ---- */
+    /* ---- icons and controls (docs/DESIGN.md version 3) ---- */
     .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .ic.sm { width: 14px; height: 14px; }
     .ib { flex: none; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); border-radius: var(--radius); cursor: pointer; }
-    .ib:hover:not(:disabled) { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-    .ib.on, .ib:active:not(:disabled) { background: var(--line); color: var(--ink); box-shadow: none; }
-    .ib:disabled { color: var(--ink-3); opacity: .55; cursor: default; }
-    .btn { flex: none; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); cursor: pointer; white-space: nowrap; font: inherit; }
-    .btn .ic { color: var(--ink-2); }
-    .btn:hover:not(:disabled) { border-color: var(--line-strong); }
-    .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-    .btn.primary .ic { color: var(--surface); }
-    .seg { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-    .seg .sb { width: 30px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
-    .seg .sb + .sb { border-left: 1px solid var(--line); }
-    .seg .sb:hover:not(.on) { background: var(--surface-2); color: var(--ink); }
-    .seg .sb.on { background: var(--ink); color: var(--surface); }
-    .hair { flex: none; width: 1px; height: 20px; background: var(--line); }
-    .badge { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-    .grow { flex: 1 1 0; min-width: 0; }
+    .ib:hover:not(:disabled), .ib[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+    .ib:active:not(:disabled) { background: var(--surface-3); }
+    .ib:disabled { visibility: hidden; }
+    /* segmented group: icon buttons on one --surface-2 strip, the active one --surface with an --ink icon */
+    .seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--radius); background: var(--surface-2); }
+    .seg .sb { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: transparent; color: var(--ink-2); cursor: pointer; }
+    .seg .sb:hover:not([aria-pressed="true"]) { color: var(--ink); }
+    .seg .sb[aria-pressed="true"] { background: var(--surface); color: var(--ink); }
 
-    /* ---- Tool row ---- */
-    .toolrow { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); min-width: 0; white-space: nowrap; }
+    /* ---- Top row: the tools on the left; the pointer's pixel, the transient note and the quiet controls on the right ---- */
+    .toolrow { position: relative; flex: none; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 12px; min-width: 0; white-space: nowrap; }
     .group { display: flex; align-items: center; gap: 2px; }
     .spacer { flex: 1; min-width: 0; }
-    .seg .sb[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-    .seg .sb:hover:not([aria-pressed="true"]) { background: var(--surface-2); color: var(--ink); }
-    .badge .ic { width: 14px; height: 14px; color: var(--ink-3); }
     .zoom-val { min-width: 36px; text-align: center; color: var(--ink); }
+    .coord { flex: none; font-size: 12px; color: var(--ink-3); }
+    /* the one quiet place for passing information: what the AI just did, for 4 s */
+    .note { flex: 0 1 auto; min-width: 0; display: none; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); }
+    .note.show { display: inline-flex; }
+    .note .sq-mark { flex: none; width: 8px; height: 8px; background: var(--mark); }
+    .note .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* zoom and the menu wait for the pointer; their space stays reserved */
+    .quiet { opacity: 0; }
+    body:hover .quiet, .quiet:focus-within, .quiet[aria-expanded="true"] { opacity: 1; }
+    @media (hover: none) { .quiet { opacity: 1; } }
     [hidden] { display: none !important; }
 
     /* ---- Menu (more) ---- */
-    .menu { position: fixed; z-index: 20; display: none; min-width: 224px; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); }
+    .menu { position: fixed; z-index: 20; display: none; min-width: 224px; padding: 4px; background: var(--surface); color: var(--ink); border-radius: var(--radius-case); box-shadow: var(--float); }
     .menu.open { display: block; }
-    .menu button { width: 100%; height: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+    .menu button { width: 100%; height: 32px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
     .menu button .ic { color: var(--ink-2); }
     .menu button:hover:not(:disabled) { background: var(--surface-2); }
-    .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-    .menu .row { display: flex; align-items: center; gap: 8px; padding: 0 8px; min-height: 32px; color: var(--ink); }
+    .menu .gap { height: 4px; }
+    .menu .row { display: flex; align-items: center; gap: 10px; padding: 0 10px; min-height: 32px; color: var(--ink); }
     .menu .row .ic { color: var(--ink-2); }
     .menu .row .val { margin-left: auto; color: var(--ink-3); font-size: 12px; }
     .menu .sizes { margin: 0 4px 4px; display: flex; }
     .menu .sizes .sb { flex: 1; width: auto; font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; }
-    .menu .only-xs { display: none; }
-    .toggle { flex: none; margin-left: auto; position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--line-strong); }
-    .toggle::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }
-    button[aria-checked="true"] .toggle { background: var(--ink); }
-    button[aria-checked="true"] .toggle::after { left: 14px; }
-    .tile { flex: none; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-case); background: var(--fam-play-tint); color: var(--fam-play); }
-    .tile .ic { width: 40px; height: 40px; stroke-width: 1.6; }
+    .menu .only-xs, .menu .only-narrow { display: none; }
+    .toggle { flex: none; margin-left: auto; display: inline-flex; color: var(--ink-3); }
+    .toggle .ic { color: var(--ink-3); visibility: hidden; }
+    button[aria-checked="true"] .toggle .ic { visibility: visible; }
 
     /* ---- Canvas area ---- */
-    .canvas-area { flex: 1; min-height: 0; container-type: size; position: relative; overflow: hidden; background: var(--paper); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+    .canvas-area { flex: 1; min-height: 0; container-type: size; position: relative; overflow: hidden; background: var(--surface-2); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
     .canvas-area.hand { cursor: grab; }
     .canvas-area.panning { cursor: grabbing; }
     .canvas-area.pick { cursor: copy; }
@@ -311,51 +299,35 @@
     #pixelCanvas, #gridOverlay { display: block; image-rendering: pixelated; }
     #gridOverlay { position: absolute; left: 0; top: 0; pointer-events: none; }
 
-    /* empty state: the panel's icon on its family tint, one line, two example requests; shown only while nothing is painted */
-    .hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; max-width: calc(100% - 24px); padding: 16px 20px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); pointer-events: none; }
-    .hint .tile { margin-bottom: 8px; }
-    .hint .lead { color: var(--ink); font-weight: 600; }
+    /* empty state: the icon in --ink-3, one line, two example requests; shown only while nothing is painted (the surface keeps it readable over the checkerboard) */
+    .hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; max-width: calc(100% - 24px); padding: 16px 24px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; background: var(--surface); border-radius: var(--radius-case); pointer-events: none; }
+    .hint .e-icon { color: var(--ink-3); margin-bottom: 8px; }
+    .hint .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    .hint .lead { color: var(--ink); font-size: 14px; font-weight: 600; }
     .hint .ex { color: var(--ink-2); font-size: 12px; }
-    @container (max-height: 250px) { .hint { padding: 10px 14px; } .hint .tile { width: 40px; height: 40px; margin-bottom: 4px; } .hint .tile .ic { width: 24px; height: 24px; } .hint .ex + .ex { display: none; } }
-    @container (max-height: 150px) { .hint .tile, .hint .ex { display: none; } }
+    @container (max-height: 250px) { .hint { padding: 10px 14px; } .hint .e-icon { margin-bottom: 2px; } .hint .e-icon .ic { width: 22px; height: 22px; } .hint .ex + .ex { display: none; } }
+    @container (max-height: 150px) { .hint .e-icon, .hint .ex { display: none; } }
 
-    /* ---- Palette ---- */
-    .palettebar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
-    .palette { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; flex: 1; }
-    .swatch { width: 20px; height: 20px; border-radius: 2px; border: 1px solid rgba(23, 32, 44, .3); cursor: pointer; padding: 0; }
-    body.dark .swatch { border-color: rgba(233, 237, 242, .3); }
-    .swatch:hover { border-color: var(--ink); }
-    .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; border-color: transparent; }
-    .cur { flex: none; width: 24px; height: 24px; border-radius: 2px; border: 1px solid var(--line-strong); }
-    .custom { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; background: var(--surface); color: var(--ink-2); }
-    .custom:hover { border-color: var(--line-strong); color: var(--ink); }
+    /* ---- Palette: the colours are content and keep their own look; the casing around them is only space ---- */
+    .palettebar { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 12px 12px 16px; }
+    .palette { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+    .swatch { width: 20px; height: 20px; border-radius: 4px; border: 0; box-shadow: inset 0 0 0 1px rgba(23, 32, 44, .16); cursor: pointer; padding: 0; }
+    body.dark .swatch { box-shadow: inset 0 0 0 1px rgba(233, 237, 242, .22); }
+    .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
+    /* the current colour, only when it is not one of the swatches (a custom colour) */
+    .cur { flex: none; width: 20px; height: 20px; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(23, 32, 44, .16); outline: 2px solid var(--ink); outline-offset: 2px; margin: 0 2px; }
+    body.dark .cur { box-shadow: inset 0 0 0 1px rgba(233, 237, 242, .22); }
+    .custom { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius); cursor: pointer; color: var(--ink-3); }
+    .custom:hover, .custom:focus-within { background: var(--surface-2); color: var(--ink); }
     .custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 
-    /* ---- Status line ---- */
-    .statusline { flex: none; height: 26px; display: flex; align-items: center; gap: 8px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; min-width: 0; }
-    .statusline .msg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; display: inline-flex; align-items: center; gap: 6px; }
-    .statusline .msg .ic { width: 14px; height: 14px; color: var(--ink-3); }
-    .statusline .msg .dot { color: var(--ink-3); }
-    .statusline .markdot { flex: none; width: 8px; height: 8px; background: var(--mark); box-shadow: 0 0 0 1px var(--ink); display: none; }
-    .statusline.note .markdot { display: block; }
-    .statusline.note .msg { color: var(--ink); }
-    .statusline .coord { flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
-    .statusline .coord .ic { width: 14px; height: 14px; }
-    .statusline .zoomslot { flex: none; margin-left: auto; display: flex; }
-    .statusline .zoomslot .ib { width: 24px; height: 24px; }
-    .statusline .zoomslot .ib .ic { width: 14px; height: 14px; }
-    .statusline .zoomslot .zoom-val { min-width: 32px; }
-
-    @media (max-width: 399px) { .badge.size { display: none; } }
-    @media (min-width: 400px) { .stsize { display: none; } }
-    @media (max-width: 359px) { .palettebar, .statusline { padding-left: 8px; padding-right: 8px; } .statusline .coord { display: none; } }
-    @media (max-width: 299px) { .seg .sb { width: 27px; } .toolrow { gap: 4px; } }
+    @media (max-width: 519px) { #zoomGroup { display: none; } .menu .only-narrow { display: flex; } .palette { gap: 4px; } }
+    @media (max-width: 399px) { .coord, .note { display: none !important; } }
+    @media (max-width: 359px) { .palettebar { padding-left: 12px; padding-right: 8px; } }
+    @media (max-width: 299px) { .seg .sb { width: 25px; } .toolrow { gap: 4px; padding-left: 8px; } }
     @media (max-width: 279px) {
       #btnRedo { display: none; }
       .menu .only-xs { display: flex; }
-      .statusline .msg { display: none; }
-      .statusline .zoomslot { margin-left: 0; }
-      .statusline .fit { display: none; }
       .swatch, .cur { width: 16px; height: 16px; }
       .palettebar { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
     }
@@ -370,16 +342,20 @@
       <button class="sb" id="toolPick" data-tool="pick" type="button" title="吸色（I）" aria-label="吸色" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z"/><path d="m2 22 .414-.414"/></svg></button>
       <button class="sb" id="toolHand" data-tool="hand" type="button" title="移動視圖（H；也可按住空白鍵，或用滑鼠中鍵、右鍵拖曳）" aria-label="移動視圖" aria-pressed="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/></svg></button>
     </div>
-    <span class="hair"></span>
     <div class="group">
       <button class="ib" id="btnUndo" type="button" title="復原（Ctrl+Z）" aria-label="復原"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
       <button class="ib" id="btnRedo" type="button" title="重做（Ctrl+Y）" aria-label="重做"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg></button>
     </div>
-    <span class="hair" id="zoomHair" hidden></span>
-    <div id="zoomSlotWide" style="display:flex"></div>
     <div class="spacer"></div>
-    <span class="badge size num" id="sizeBadge" title="畫布大小"><span id="sizeBadgeText">16×16</span></span>
-    <button class="ib" id="btnMore" type="button" title="更多" aria-label="更多" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <span class="coord num" id="coordText" aria-hidden="true"></span>
+    <span class="note" id="note" role="status" aria-live="polite"></span>
+    <div class="group quiet" id="zoomGroup">
+      <button class="ib" id="zoomOut" type="button" title="縮小" aria-label="縮小"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+      <span class="zoom-val num" id="zoomDisplay" title="放大倍率">×8</span>
+      <button class="ib" id="zoomIn" type="button" title="放大" aria-label="放大"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      <button class="ib fit" id="zoomFit" type="button" title="縮放至符合視窗" aria-label="縮放至符合視窗"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg></button>
+    </div>
+    <button class="ib quiet" id="btnMore" type="button" title="更多" aria-label="更多" aria-haspopup="true" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
   </div>
 
   <div class="menu" id="menu" role="menu">
@@ -391,11 +367,13 @@
       <button class="sb" type="button" data-size="48" title="48×48" aria-pressed="false">48</button>
       <button class="sb" type="button" data-size="64" title="64×64" aria-pressed="false">64</button>
     </div>
-    <hr>
-    <button id="gridToggle" type="button" role="menuitemcheckbox" aria-checked="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span>顯示格線</span><span class="toggle"></span></button>
+    <div class="gap"></div>
+    <button id="gridToggle" type="button" role="menuitemcheckbox" aria-checked="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg><span>顯示格線</span><span class="toggle"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span></button>
     <button id="zoomFitItem" type="button" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg><span>縮放至符合</span></button>
+    <button class="only-narrow" id="zoomInItem" type="button" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>放大</span></button>
+    <button class="only-narrow" id="zoomOutItem" type="button" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg><span>縮小</span></button>
     <button class="only-xs" id="redoItem" type="button" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg><span>重做</span></button>
-    <hr>
+    <div class="gap"></div>
     <button id="btnClear" type="button" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>清除畫布</span></button>
   </div>
 
@@ -404,26 +382,12 @@
       <canvas id="pixelCanvas"></canvas>
       <canvas id="gridOverlay"></canvas>
     </div>
-    <div class="hint" id="hint"><span class="tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></span><p class="lead">一起畫像素畫</p><p class="ex">「幫我畫一隻 16×16 的小貓」</p><p class="ex">「把天空改成夕陽的顏色」</p></div>
+    <div class="hint" id="hint"><span class="e-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/></svg></span><p class="lead">一起畫像素畫</p><p class="ex">「幫我畫一隻 16×16 的小貓」</p><p class="ex">「把天空改成夕陽的顏色」</p></div>
   </div>
 
   <div class="palettebar">
-    <span class="cur" id="curColor" title="目前的顏色"></span>
+    <span class="cur" id="curColor" title="目前的顏色" hidden></span>
     <div class="palette" id="palette" role="group" aria-label="調色盤"></div>
-  </div>
-
-  <div class="statusline" id="statusLine">
-    <i class="markdot"></i>
-    <span class="msg" id="statusText"></span>
-    <span class="coord num" id="coordWrap" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></svg><span id="coordText"></span></span>
-    <div class="zoomslot" id="zoomSlotNarrow">
-      <div class="group" id="zoomGroup">
-        <button class="ib" id="zoomOut" type="button" title="縮小" aria-label="縮小"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-        <span class="zoom-val num" id="zoomDisplay" title="放大倍率">×8</span>
-        <button class="ib" id="zoomIn" type="button" title="放大" aria-label="放大"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
-        <button class="ib fit" id="zoomFit" type="button" title="縮放至符合視窗" aria-label="縮放至符合視窗"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg></button>
-      </div>
-    </div>
   </div>
 
   <script>
@@ -696,12 +660,9 @@
     $('zoomIn').onclick = () => { zoomStep(1); centerCanvas(); };
     $('zoomOut').onclick = () => { zoomStep(-1); centerCanvas(); };
     $('zoomFit').onclick = autoFit;
-    // The zoom readout sits in the tool row when it has room, and in the status line when it has not.
-    const wideMQ = window.matchMedia('(min-width: 520px)');
-    function placeZoom() { (wideMQ.matches ? $('zoomSlotWide') : $('zoomSlotNarrow')).appendChild($('zoomGroup')); $('zoomHair').hidden = !wideMQ.matches; }
-    if (wideMQ.addEventListener) wideMQ.addEventListener('change', placeZoom); else wideMQ.addListener(placeZoom);
-    placeZoom();
     $('zoomFitItem').onclick = () => { closeMenu(); autoFit(); };
+    $('zoomInItem').onclick = () => { closeMenu(); zoomStep(1); centerCanvas(); };
+    $('zoomOutItem').onclick = () => { closeMenu(); zoomStep(-1); centerCanvas(); };
     $('gridToggle').onclick = function () { showGrid = !showGrid; this.setAttribute('aria-checked', String(showGrid)); drawOverlay(); };
     area.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -715,6 +676,8 @@
     // =====================================================================
     // Palette, tools, status
     // =====================================================================
+    // the current-colour chip shows only for a colour that is not one of the swatches
+    function syncCur() { const cc = $('curColor'); cc.style.background = color; cc.hidden = palette.indexOf(color) >= 0; }
     function renderPalette() {
       const p = $('palette'); p.innerHTML = '';
       palette.forEach((c, i) => {
@@ -729,10 +692,10 @@
       const inp = document.createElement('input'); inp.type = 'color'; inp.value = color; inp.setAttribute('aria-label', '自訂顏色');
       inp.addEventListener('input', () => { setColor(inp.value.toLowerCase()); if (tool === 'eraser' || tool === 'pick') setTool('pencil'); });
       cu.appendChild(inp); p.appendChild(cu);
-      $('curColor').style.background = color;
+      syncCur();
     }
     function setColor(c) {
-      color = c; $('curColor').style.background = c;
+      color = c; syncCur();
       document.querySelectorAll('.swatch').forEach((b, i) => b.setAttribute('aria-pressed', String(palette[i] === c)));
       const inp = document.querySelector('.custom input'); if (inp) inp.value = c;
       queueState();
@@ -745,25 +708,21 @@
     }
     document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
     function updateButtons() { $('btnUndo').disabled = !hist.length; $('btnRedo').disabled = !redoStack.length; }
-    // Status line: the last thing the person did (or the canvas summary); a model change shows as a short note with a highlighter square for 4 seconds.
-    let statusMsg = '', note = '', noteTimer = null;
-    // Base status: icons and numbers (the size shows here only while the tool row has no room for its badge).
-    function baseStatus() { const n = countFilled(); return n ? `${W}×${H}，已畫 ${n} 格` : `${W}×${H}，空白`; }
-    function baseStatusHtml() {
-      const n = countFilled();
-      return `<span class="stsize num">${W}×${H}</span><span class="stsize dot">·</span>` + (n ? `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg><span><span class="num">${n}</span> 格</span>` : '<span>空白</span>');
-    }
+    // The transient note: what the model just did (with the highlighter square), or a short word to the person; 4 seconds, then nothing.
+    let note = '', noteMark = true, noteTimer = null;
     function renderStatus() {
       $('hint').style.display = countFilled() ? 'none' : '';
-      $('statusLine').classList.toggle('note', !!note);
-      $('sizeBadgeText').textContent = W + '×' + H;
-      const t = note || statusMsg;
-      if (t) { $('statusText').textContent = t; $('statusText').title = t; }
-      else { $('statusText').innerHTML = baseStatusHtml(); $('statusText').title = baseStatus(); }
+      $('sizeNow').textContent = W + '×' + H;
+      const n = $('note');
+      n.classList.toggle('show', !!note);
+      if (!note) { n.innerHTML = ''; n.removeAttribute('title'); return; }
+      n.innerHTML = (noteMark ? '<i class="sq-mark"></i>' : '') + '<span class="t"></span>';
+      n.querySelector('.t').textContent = note; n.title = note;
     }
+    // ai = true: the model's change; 'plain': a word to the person; anything else the person did is visible on the canvas and says nothing.
     function setStatus(msg, ai) {
-      if (ai) { note = msg; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; renderStatus(); }, 4000); }
-      else { note = ''; clearTimeout(noteTimer); statusMsg = msg; }
+      if (!ai) return;
+      note = msg; noteMark = ai !== 'plain'; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; renderStatus(); }, 4000);
       renderStatus();
     }
     // the menu
@@ -851,7 +810,7 @@
       try { area.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       if (tool === 'pick') {
         const c = pixels[p.y][p.x];
-        if (c) { setColor(c); setTool('pencil'); setStatus(`已吸取 ${c}`); } else setStatus('該格是透明的');
+        if (c) { setColor(c); setTool('pencil'); } else setStatus('該格是透明的', 'plain');
         return;
       }
       const c = tool === 'eraser' ? null : color;
@@ -864,7 +823,7 @@
       if (panning && e.pointerId === panning.id) { panX = panning.px + e.clientX - panning.x; panY = panning.py + e.clientY - panning.y; fitMode = false; applyTransform(); return; }
       const p = pixelAt(e);
       hover = p.inside ? p : null;
-      $('coordText').textContent = p.inside ? `${p.x}, ${p.y}` : ''; $('coordWrap').hidden = !p.inside;
+      $('coordText').textContent = p.inside ? `${p.x}, ${p.y}` : '';
       if (stroke && e.pointerId === stroke.id && p.inside && (p.x !== stroke.last.x || p.y !== stroke.last.y)) { strokePut(() => line(stroke.last.x, stroke.last.y, p.x, p.y, stroke.c)); stroke.last = p; render(); }
       else drawOverlay();
     });
@@ -881,7 +840,7 @@
     }
     area.addEventListener('pointerup', endPointer);
     area.addEventListener('pointercancel', endPointer);
-    area.addEventListener('pointerleave', () => { hover = null; $('coordText').textContent = ''; $('coordWrap').hidden = true; drawOverlay(); });
+    area.addEventListener('pointerleave', () => { hover = null; $('coordText').textContent = ''; drawOverlay(); });
     window.addEventListener('keydown', (e) => {
       if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
       if (e.code === 'Space') { spaceDown = true; e.preventDefault(); return; }
@@ -920,7 +879,7 @@
       mup.notifyInteraction('clear', `User cleared the canvas. ${canvasLine()}`, { width: W, height: H, filled: 0 });
     };
     function syncSelect() {
-      $('sizeNow').textContent = W + '×' + H; $('sizeBadgeText').textContent = W + '×' + H;
+      $('sizeNow').textContent = W + '×' + H;
       document.querySelectorAll('#sizes [data-size]').forEach((b) => b.setAttribute('aria-pressed', String(W === H && b.dataset.size === String(W))));
     }
     function fitIfNeeded() { if (fitMode) autoFit(); else { centerCanvas(); } }

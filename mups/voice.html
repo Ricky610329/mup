@@ -106,15 +106,12 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE; --surface: #FFFFFF; --surface-2: #F6F7F6;
+      --paper: #EDEEF0; --surface: #FFFFFF; --surface-2: #F3F4F6; --surface-3: #E7E9EC;
       --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
       --line: #DADEE2; --line-strong: #AEB6C0;
       --mark: #FFD84A; --mark-ink: #6B5200;
-      --ok: #2F7D5C; --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30; --bad-tint: #F7E4E2;
       --radius: 6px; --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
       --fam-doc: #2C6E9B; --fam-doc-tint: #E2EDF4;
       --fam-plan: #1F7A74; --fam-plan-tint: #DFEFED;
@@ -124,14 +121,11 @@
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
     }
     body.dark {
-      --paper: #0F1318; --surface: #1A2028; --surface-2: #212833;
+      --paper: #0F1318; --surface: #1A2028; --surface-2: #232A35; --surface-3: #2D3542;
       --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
       --line: #2C3440; --line-strong: #46505E;
       --mark: #FFD84A; --mark-ink: #FFE9A0;
-      --ok: #58B58D; --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
       --bad: #EB6B5E; --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
       --float: 0 10px 28px rgba(0, 0, 0, .5);
       --fam-doc: #7FB4DA; --fam-doc-tint: #1D2F3D;
       --fam-plan: #6CC2BA; --fam-plan-tint: #1A3432;
@@ -158,66 +152,59 @@
     .app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
     /* ---- state colours: ink for the person, the highlighter for the AI speaking ---- */
-    .app[data-state="listening"], .app[data-state="ready"] { --state: var(--ok); }
+    .app[data-state="listening"], .app[data-state="ready"] { --state: var(--ink-2); }
     .app[data-state="hearing"] { --state: var(--ink); }
     .app[data-state="speaking"] { --state: var(--mark); }
-    .app[data-state="transcribing"], .app[data-state="thinking"] { --state: var(--warn); }
+    .app[data-state="transcribing"], .app[data-state="thinking"] { --state: var(--ink-3); }
     .app[data-state="error"] { --state: var(--bad); }
 
-    /* ---- icons and controls (docs/DESIGN.md) ---- */
+    /* ---- icons and controls (docs/DESIGN.md version 3) ---- */
     .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .ic.sm { width: 14px; height: 14px; }
-    .ib { flex: none; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); border-radius: var(--radius); cursor: pointer; }
-    .ib:hover:not(:disabled) { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-    .ib.on, .ib:active:not(:disabled) { background: var(--line); color: var(--ink); box-shadow: none; }
-    .ib:disabled { color: var(--ink-3); opacity: .55; cursor: default; }
-    .btn { flex: none; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); cursor: pointer; white-space: nowrap; font: inherit; }
-    .btn .ic { color: var(--ink-2); }
-    .btn:hover:not(:disabled) { border-color: var(--line-strong); }
-    .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-    .btn.primary .ic { color: var(--surface); }
-    .seg { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-    .seg .sb { width: 30px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
-    .seg .sb + .sb { border-left: 1px solid var(--line); }
-    .seg .sb:hover:not(.on) { background: var(--surface-2); color: var(--ink); }
-    .seg .sb.on { background: var(--ink); color: var(--surface); }
-    .hair { flex: none; width: 1px; height: 20px; background: var(--line); }
-    .badge { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-    .grow { flex: 1 1 0; min-width: 0; }
-    .tile { flex: none; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-case); background: var(--fam-sound-tint); color: var(--fam-sound); }
-    .tile .ic { width: 40px; height: 40px; stroke-width: 1.6; }
+    .btn { flex: none; height: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: transparent; color: var(--ink-2); border-radius: var(--radius); cursor: pointer; white-space: nowrap; font: inherit; font-size: 12px; }
+    .btn:hover:not(:disabled), .btn[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+    .btn .code { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+    /* segmented group: icon buttons on one --surface-2 strip, the active one --surface with an --ink icon */
+    .seg { flex: none; display: inline-flex; padding: 2px; border-radius: var(--radius); background: var(--surface-2); }
+    .seg .sb { width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: 4px; background: transparent; color: var(--ink-2); cursor: pointer; }
+    .seg .sb:hover:not([aria-pressed="true"]) { color: var(--ink); }
+    .seg .sb[aria-pressed="true"] { background: var(--surface); color: var(--ink); }
     [hidden] { display: none !important; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-    /* ---- tool row ---- */
-    .toolrow { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); flex-shrink: 0; min-width: 0; white-space: nowrap; }
+    /* ---- top row: the listening switch on the left; the transient note and the quiet settings on the right ---- */
+    .toolrow { position: relative; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px 0 12px; flex-shrink: 0; min-width: 0; white-space: nowrap; }
     .spacer { flex: 1; min-width: 0; }
-    .seg .sb[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-    .seg .sb:hover:not([aria-pressed="true"]) { background: var(--surface-2); color: var(--ink); }
-    .switch { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); white-space: nowrap; }
-    .switch:hover { border-color: var(--line-strong); }
+    .switch { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; margin-left: -8px; border-radius: var(--radius); border: 0; background: transparent; color: var(--ink-2); white-space: nowrap; }
+    .switch:hover { background: var(--surface-2); }
     .switch[aria-checked="true"] { color: var(--ink); }
-    .switch .knob { width: 28px; height: 16px; border-radius: 8px; background: var(--line-strong); position: relative; flex: none; }
-    .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }
+    .switch .knob { width: 28px; height: 16px; border-radius: 8px; background: var(--surface-3); position: relative; flex: none; }
+    .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--ink-3); }
     .switch[aria-checked="true"] .knob { background: var(--ink); }
-    .switch[aria-checked="true"] .knob::after { left: 14px; }
+    .switch[aria-checked="true"] .knob::after { left: 14px; background: var(--surface); }
+    /* the one quiet place for passing information: what the AI just did, for 4 s */
+    .note { flex: 0 1 auto; min-width: 0; display: none; align-items: center; gap: 6px; margin-right: 8px; font-size: 12px; color: var(--ink-2); }
+    .note.show { display: inline-flex; }
+    .note .sq-mark { flex: none; width: 8px; height: 8px; background: var(--mark); }
+    .note .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* the mode and the language wait for the pointer; their space stays reserved */
+    .quiet { display: flex; align-items: center; gap: 4px; opacity: 0; }
+    body:hover .quiet, .quiet:focus-within { opacity: 1; }
+    @media (hover: none) { .quiet { opacity: 1; } }
     .lang-wrap { position: relative; }
-    .btn.lang { padding: 0 8px; gap: 6px; font-size: 12px; }
-    .btn.lang .code { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-    .lang-picker { position: absolute; top: 34px; right: 0; z-index: 20; display: none; min-width: 188px; max-height: 240px; overflow-y: auto; padding: 4px; border-radius: var(--radius-case); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--float); }
+    .lang-picker { position: absolute; top: 34px; right: 0; z-index: 20; display: none; min-width: 188px; max-height: 240px; overflow-y: auto; padding: 4px; border-radius: var(--radius-case); background: var(--surface); box-shadow: var(--float); }
     .lang-picker.open { display: block; }
-    .lang-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 32px; padding: 0 8px; border-radius: var(--radius); color: var(--ink); cursor: pointer; white-space: nowrap; }
+    .lang-option { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 32px; padding: 0 10px; border-radius: var(--radius); color: var(--ink); cursor: pointer; white-space: nowrap; }
     .lang-option:hover { background: var(--surface-2); }
-    .lang-option[aria-selected="true"] { background: var(--surface-2); font-weight: 600; }
+    .lang-option[aria-selected="true"] { background: var(--surface-3); font-weight: 600; }
     .lang-option span { color: var(--ink-3); font-family: var(--font-num); font-size: 12px; font-weight: 400; }
 
     /* ---- stage: the microphone and its level ---- */
-    .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; flex: 0 0 auto; background: var(--paper); }
+    .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; flex: 0 0 auto; background: var(--surface-2); }
     .mic-wrap { position: relative; width: var(--mic); height: var(--mic); display: grid; place-items: center; margin-bottom: calc(var(--mic) * 0.08); }
     .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--state); opacity: 0; transform: scale(calc(1 + var(--lvl) * 0.2)); transition: transform 90ms linear, opacity 160ms; pointer-events: none; }
     .app[data-state="listening"] .ring, .app[data-state="hearing"] .ring, .app[data-state="ready"] .ring, .app[data-state="speaking"] .ring { opacity: 0.6; }
     .app[data-state="hearing"] .ring { opacity: 0.9; }
-    .mic { position: relative; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line-strong); color: var(--ink-2); }
+    .mic { position: relative; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid transparent; color: var(--ink-2); }
     .mic:hover { border-color: var(--ink); color: var(--ink); }
     .mic:active { transform: scale(0.97); }
     .app:not([data-state="off"]):not([data-state="error"]) .mic { border-color: var(--state); color: var(--ink); }
@@ -231,7 +218,7 @@
     .app[data-state="thinking"] .mic .i-dots { display: block; }
     .app[data-mode="auto"][data-state="off"] .mic .i-mic, .app[data-state="error"] .mic .i-mic { display: none; }
     .app[data-mode="auto"][data-state="off"] .mic .i-off, .app[data-state="error"] .mic .i-off { display: block; }
-    .mic-badge { position: absolute; right: -4%; bottom: -4%; width: 32%; height: 32%; display: none; place-items: center; border-radius: 50%; background: var(--surface); border: 1px solid var(--line-strong); color: var(--ink-2); }
+    .mic-badge { position: absolute; right: -4%; bottom: -4%; width: 32%; height: 32%; display: none; place-items: center; border-radius: 50%; background: var(--surface-3); color: var(--ink-2); }
     .mic-badge .ic { width: 60%; height: 60%; stroke-width: 1.75; }
     .app[data-mode="push"] .mic-badge { display: grid; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -239,32 +226,34 @@
     .i-dots circle:nth-child(2) { animation-delay: 0.15s; } .i-dots circle:nth-child(3) { animation-delay: 0.3s; }
     @keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-2px); } }
 
-    .meter { position: relative; width: min(100%, 260px); height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
-    .meter-fill { height: 100%; width: 0; border-radius: 3px; background: var(--state); transition: width 80ms linear; }
-    .meter-thr { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink-2); opacity: 0.55; left: 0; }
-    .app[data-state="off"] .meter-thr, .app[data-state="speaking"] .meter-thr { display: none; }
+    /* the level only while the microphone is on (4px, the track in --surface-3); the space stays reserved */
+    .meter { position: relative; width: min(100%, 260px); height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+    .app[data-state="off"] .meter { visibility: hidden; }
+    .meter-fill { height: 100%; width: 0; border-radius: 2px; background: var(--state); transition: width 80ms linear; }
+    .meter-thr { display: none; }
     /* only an error or a notice is a sentence; the state itself is the microphone and the meter */
     .hint { min-height: 0; text-align: center; color: var(--ink-2); font-size: 12px; max-width: 100%; }
     .hint:empty { display: none; }
     .hint.error { color: var(--bad); }
     .hint.notice { color: var(--ink-2); }
 
-    /* ---- transcript ---- */
-    .history { flex: 1 1 0; min-height: 0; container-type: size; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); background: var(--surface); }
+    /* ---- transcript: the person's lines on a --surface-2 block at the right, the AI's as plain text ---- */
+    .history { flex: 1 1 0; min-height: 0; container-type: size; overflow-y: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 12px; background: var(--surface); }
     .history .empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
-    .history .empty .tile { margin-bottom: 8px; }
-    .history .empty .lead { color: var(--ink); font-weight: 600; }
+    .history .empty .e-icon { color: var(--ink-3); margin-bottom: 8px; }
+    .history .empty .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    .history .empty .lead { color: var(--ink); font-size: 14px; font-weight: 600; }
     .history .empty .ex { color: var(--ink-2); font-size: 12px; }
-    @container (max-height: 190px) { .history .empty .tile { width: 40px; height: 40px; margin-bottom: 4px; } .history .empty .tile .ic { width: 24px; height: 24px; } .history .empty .ex + .ex { display: none; } }
-    @container (max-height: 100px) { .history .empty .tile, .history .empty .ex { display: none; } }
-    .msg { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 8px; word-break: break-word; }
-    .msg .who { color: var(--ink-3); padding-top: 3px; }
-    .msg .who .ic, .last-line .who .ic { width: 14px; height: 14px; }
-    .msg .say { position: relative; z-index: 0; align-self: start; justify-self: start; padding: 0 4px; margin-left: -4px; border-radius: 3px; }
-    .msg.user .say { font-weight: 600; }
-    .live { padding: 0 0 0 24px; color: var(--ink-3); font-size: 12px; }
+    @container (max-height: 190px) { .history .empty .e-icon { margin-bottom: 2px; } .history .empty .e-icon .ic { width: 22px; height: 22px; } .history .empty .ex + .ex { display: none; } }
+    @container (max-height: 100px) { .history .empty .e-icon, .history .empty .ex { display: none; } }
+    .msg { display: flex; word-break: break-word; }
+    .msg .who { display: none; }
+    .msg .say { position: relative; z-index: 0; align-self: flex-start; padding: 0 4px; margin-left: -4px; border-radius: 3px; }
+    .msg.user { justify-content: flex-end; }
+    .msg.user .say { align-self: auto; max-width: 85%; padding: 4px 12px; margin-left: 0; background: var(--surface-2); border-radius: var(--radius-case); }
+    .live { align-self: flex-end; max-width: 85%; color: var(--ink-3); font-size: 12px; }
     .last-line { display: none; max-width: 100%; padding: 0 12px; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-    .last-line .who { display: inline-block; vertical-align: -2px; color: var(--ink-3); margin-right: 4px; }
+    .last-line .who { display: none; }
     .meta-line { display: none; }
 
     /* the AI's highlighter on the line it just said: sweeps in, holds, fades (2.8s in all) */
@@ -272,21 +261,11 @@
     body.dark .msg.assistant.fresh .say::before { inset: auto 0 0 0; height: 2px; }
     @keyframes mark-sweep { 0% { transform: scaleX(0); opacity: 1; } 8.57% { transform: scaleX(1); opacity: 1; } 42.86% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
-    /* ---- status line ---- */
-    .statusline { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--line); flex-shrink: 0; color: var(--ink-2); font-size: 12px; white-space: nowrap; min-width: 0; }
-    .statusline .sq { flex: none; width: 8px; height: 8px; background: var(--state); }
-    .app[data-state="speaking"] .statusline .sq, .statusline.note .sq { background: var(--mark); box-shadow: 0 0 0 1px var(--ink); }
-    #stateText { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-    .statusline .right { margin-left: auto; flex: none; display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
-    .statusline .right .ic { width: 14px; height: 14px; }
-    #engineText { color: inherit; }
-
     /* ---- sizes ---- */
     @media (max-width: 300px) {
-      .toolrow { padding: 0 6px; gap: 4px; }
-      .switch { padding: 0 6px; gap: 6px; }
-      .lang-wrap, .statusline .right { display: none; }
-      .statusline { padding: 0 8px; }
+      .toolrow { padding: 0 6px 0 10px; gap: 4px; }
+      .switch { padding: 0 6px; gap: 6px; margin-left: -6px; }
+      .lang-wrap, .note { display: none !important; }
     }
     @media (max-height: 360px), (max-width: 300px) {
       .stage { padding: 4px 8px; gap: 6px; }
@@ -309,14 +288,17 @@
   <div class="app" id="app" data-state="off">
     <header class="toolrow">
       <button class="switch" id="powerBtn" type="button" role="switch" aria-checked="false" aria-label="聆聽" title="開啟或關閉聆聽"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg><span class="knob"></span></button>
+      <span class="spacer"></span>
+      <span class="note" id="note"></span>
+      <div class="quiet">
       <div class="seg modes" role="group" aria-label="聆聽模式">
         <button class="sb" type="button" id="modeAuto" aria-pressed="true" aria-label="自動" title="自動偵測你什麼時候說完"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg></button>
         <button class="sb" type="button" id="modePush" aria-pressed="false" aria-label="按住說話" title="按住麥克風或空白鍵時才聆聽"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></button>
       </div>
-      <span class="spacer"></span>
       <div class="lang-wrap">
         <button class="btn lang" id="langTag" type="button" aria-haspopup="listbox" aria-label="語言" title="語言"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="code">zh-TW</span></button>
         <div class="lang-picker" id="langPicker" role="listbox"></div>
+      </div>
       </div>
     </header>
 
@@ -340,10 +322,7 @@
 
     <section class="history" id="history" aria-label="對話紀錄"></section>
 
-    <footer class="statusline" id="statusLine" role="status" aria-live="polite">
-      <i class="sq"></i><span id="stateText">關閉</span>
-      <span class="right" id="engineChip" data-engine="none"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><span id="engineText">--</span></span>
-    </footer>
+    <span class="sr-only" id="stateText" role="status" aria-live="polite">關閉</span>
   </div>
 
   <!-- ============ Pure logic: no DOM, no mup. Extracted and unit-tested by src/__tests__/voice-panel.test.ts ============ -->
@@ -616,7 +595,7 @@
     const L = VoiceLogic;
     const $ = (id) => document.getElementById(id);
     const appEl = $('app'), stateText = $('stateText'), micBtn = $('micBtn'), meterFill = $('meterFill'), meterThr = $('meterThr'), meterEl = $('meter');
-    const hintEl = $('hint'), historyEl = $('history'), langTag = $('langTag'), langPicker = $('langPicker'), engineChip = $('engineChip'), engineText = $('engineText');
+    const hintEl = $('hint'), historyEl = $('history'), langTag = $('langTag'), langPicker = $('langPicker');
     const lastLine = $('lastLine'), metaLine = $('metaLine'), powerBtn = $('powerBtn'), modeAuto = $('modeAuto'), modePush = $('modePush');
 
     const SpeechRecognitionCtor = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -670,7 +649,7 @@
       [/busy or unavailable/i, '麥克風正忙或無法使用，可能被其他程式佔用。'],
       [/^Could not open the microphone/i, '無法開啟麥克風，請檢查裝置後重新開啟聆聽。'],
       [/microphone was disconnected/i, '麥克風已中斷連線，請重新連接後再開啟聆聽。'],
-      [/enable audio|allow sound/i, '請在面板上點一下，以啟用聲音。'],
+      [/enable audio|allow sound/i, '請在 MUP 上點一下，以啟用聲音。'],
       [/^Interrupted/i, '已打斷，請說。'],
       [/^No speech detected/i, '沒有偵測到說話。'],
       [/^Too short/i, '太短了，已略過。'],
@@ -681,7 +660,7 @@
       [/Browser speech recognition is not working/i, '瀏覽器的語音辨識無法運作，請改用其他瀏覽器或檢查麥克風。'],
       [/Using the browser voice/i, '語音合成失敗，已改用瀏覽器的聲音。'],
       [/No speech recognition is available/i, '這個環境沒有可用的語音辨識。請改用有內建語音辨識的瀏覽器，或在主機設定語音服務。'],
-      [/^Playback failed/i, '播放失敗，請在面板上點一下後再試。'],
+      [/^Playback failed/i, '播放失敗，請在 MUP 上點一下後再試。'],
     ];
     function zhMsg(t) { for (const [re, zh] of ZH_MSG) if (re.test(t)) return zh; return '語音發生問題：' + t; }
 
@@ -756,17 +735,15 @@
       const state = currentState();
       appEl.dataset.state = state;
       appEl.dataset.mode = S.mode;
-      stateText.textContent = S.note || STATE_ZH[state];
-      $('statusLine').classList.toggle('note', !!S.note);
+      stateText.textContent = STATE_ZH[state];
+      renderNote();
       micBtn.setAttribute('aria-pressed', S.active ? 'true' : 'false');
       micBtn.title = state === 'speaking' ? '停止播放（開口說話也可以打斷）' : S.mode === 'push' ? '按住說話（或按住空白鍵）' : S.active ? '停止聆聽' : '開始聆聽';
       micBtn.setAttribute('aria-label', micBtn.title);
       langTag.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 6 6"/><path d="m4 14 6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="m22 22-5-10-5 10"/><path d="M14 18h6"/></svg><span class="code"></span>'; langTag.lastChild.textContent = S.lang;
       langTag.title = '語言：' + langName(S.lang); langTag.setAttribute('aria-label', '語言：' + langName(S.lang));
       const eng = sttEngine() === 'none' && ttsEngine() === 'none' ? 'none' : (sttEngine() === 'openai' || ttsEngine() === 'openai') ? 'openai' : 'browser';
-      engineChip.dataset.engine = eng;
-      engineText.textContent = engineZh();
-      engineChip.title = engineDetailZh();
+      powerBtn.title = '開啟或關閉聆聽（' + engineDetailZh() + '）';
       powerBtn.setAttribute('aria-checked', S.active ? 'true' : 'false');
       modeAuto.setAttribute('aria-pressed', S.mode === 'auto' ? 'true' : 'false');
       modePush.setAttribute('aria-pressed', S.mode === 'push' ? 'true' : 'false');
@@ -787,7 +764,7 @@
       if (!items.length && !S.interim) {
         const e = document.createElement('div'); e.className = 'empty';
         const lead = S.mode === 'push' ? '按住麥克風說話' : S.active ? '我在聽，請開口' : '點麥克風，開口說話';
-        e.innerHTML = '<span class="tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></span><p class="lead"></p><p class="ex">「用英文跟我說早安」</p><p class="ex">「之後都用簡短的句子回答我」</p>';
+        e.innerHTML = '<span class="e-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></svg></span><p class="lead"></p><p class="ex">「用英文跟我說早安」</p><p class="ex">「之後都用簡短的句子回答我」</p>';
         e.querySelector('.lead').textContent = lead;
         historyEl.append(e); return;
       }
@@ -829,7 +806,14 @@
       render();
     }
     function setError(text) { S.error = text; render(); }
-    // A short note in the status line for what the model just did (highlighter square in front), for 4 seconds.
+    // The transient note in the top row: what the model just did (highlighter square in front), for 4 seconds.
+    function renderNote() {
+      const n = $('note');
+      n.classList.toggle('show', !!S.note);
+      if (!S.note) { n.textContent = ''; n.removeAttribute('title'); return; }
+      n.innerHTML = '<i class="sq-mark"></i><span class="t"></span>';
+      n.querySelector('.t').textContent = S.note; n.title = S.note;
+    }
     let aiNoteTimer = 0;
     function aiNote(text) { S.note = text; clearTimeout(aiNoteTimer); aiNoteTimer = setTimeout(() => { S.note = ''; render(); }, 4000); render(); }
 

@@ -328,7 +328,6 @@ function render(timestamp) {
 
   drawCompassRose(w, h);
   drawSkyDome(w, h);
-  drawFacing();
 
   requestAnimationFrame(render);
 }
@@ -359,15 +358,6 @@ function drawMarkers(timestamp) {
   gone.forEach((k) => markers.delete(k));
 }
 
-// view readout in the status line (throttled): where the view points, how high, how wide
-let lastFacing = 0;
-function drawFacing() {
-  const now = performance.now();
-  if (now - lastFacing < 150) return;
-  lastFacing = now;
-  const va = viewAltAz(), n = (v) => `<span class="num">${Math.round(v)}</span>`;
-  document.getElementById('statusView').innerHTML = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg><span>${compassZh(va.az)} ${n(va.az)}°</span><span class="dot">·</span><span>仰角 ${n(va.alt)}°</span><span class="dot">·</span><span>視野 ${n(view.fov)}°</span>`;
-}
 function roundRect(c, x, y, w, h, r) {
   c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
 }

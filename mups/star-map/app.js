@@ -103,25 +103,23 @@ const hemiZh = (v, pos, neg) => `${v >= 0 ? pos : neg} ${Math.abs(v).toFixed(1)}
 const placeZhName = () => { const q = PLACES.find((x) => x[0][0] === observer.name); const zh = q && q[0].find((n) => /[㐀-鿿]/.test(n)); return zh || observer.name || ''; };
 const placeZh = () => (placeZhName() ? placeZhName() + '，' : '') + hemiZh(observer.lat, '北緯', '南緯') + '，' + hemiZh(observer.lon, '東經', '西經');
 const timeZh = (ms, withZone = true) => { const q = localParts(ms); return `${q.y} 年 ${q.mo} 月 ${q.d} 日 ${pad2(q.h)}:${pad2(q.mi)}` + (withZone ? `（${offsetLabel(observerOffsetMin(ms))}）` : ''); };
-// Status line: place, time and sky phase; a model action shows as a short note with a highlighter square for 4 seconds.
-let capHtml = '', statusNote = '', statusNoteTimer = null;
+// The transient note, in the slack of the top row: what the model just did, behind the highlighter square, for 4 seconds.
+let statusNote = '', statusNoteTimer = null;
 function renderStatus() {
-  document.getElementById('statusLine').classList.toggle('note', !!statusNote);
-  const t = document.getElementById('statusText');
-  if (statusNote) t.textContent = statusNote; else t.innerHTML = capHtml;
+  const n = document.getElementById('note');
+  n.classList.toggle('show', !!statusNote);
+  if (!statusNote) { n.innerHTML = ''; n.removeAttribute('title'); return; }
+  n.innerHTML = '<i class="sq-mark"></i><span class="t"></span>';
+  n.querySelector('.t').textContent = statusNote; n.title = statusNote;
 }
 function aiNote(text) { statusNote = text; renderStatus(); clearTimeout(statusNoteTimer); statusNoteTimer = setTimeout(() => { statusNote = ''; renderStatus(); }, 4000); }
-// What the person reads in the status line: icons with a place, the sky's phase and live or fixed time. The tool row carries the clock itself.
+// The tool row carries the clock itself; the place, the sky's phase and whether the clock is live are the clock's tooltip.
 const placeShortZh = () => placeZhName() || `${Math.abs(observer.lat).toFixed(1)}°${observer.lat >= 0 ? 'N' : 'S'} ${Math.abs(observer.lon).toFixed(1)}°${observer.lon >= 0 ? 'E' : 'W'}`;
 function updateCaption() {
   const ms = nowMs(), sun = sunState(ms), q = localParts(ms), live = simTime === null;
-  capHtml = `<span class="st"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg><span>${placeShortZh()}</span></span>` +
-    `<span class="st phase">${sun.phase === 'day' ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401"/></svg>'}<span>${PHASE_ZH[sun.phase] || sun.phase}</span></span>` +
-    `<span class="st">${live ? '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/></svg>' : '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>'}<span>${live ? '即時' : '固定'}</span></span>`;
-  renderStatus();
   document.getElementById('trTime').textContent = `${pad2(q.h)}:${pad2(q.mi)}`;
   document.getElementById('trDate').textContent = `${q.mo}/${q.d}`;
-  document.getElementById('timeReadout').title = `${timeZh(ms)}（${live ? '即時' : '固定時間'}）`;
+  document.getElementById('timeReadout').title = `${placeShortZh()} · ${timeZh(ms)}（${live ? '即時' : '固定時間'}）· ${PHASE_ZH[sun.phase] || sun.phase}`;
   document.getElementById('timeNow').classList.toggle('active', live);
 }
 setInterval(updateCaption, 1000);

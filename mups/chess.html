@@ -136,15 +136,12 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE; --surface: #FFFFFF; --surface-2: #F6F7F6;
+      --paper: #EDEEF0; --surface: #FFFFFF; --surface-2: #F3F4F6; --surface-3: #E7E9EC;
       --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
       --line: #DADEE2; --line-strong: #AEB6C0;
       --mark: #FFD84A; --mark-ink: #6B5200;
-      --ok: #2F7D5C; --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30; --bad-tint: #F7E4E2;
       --radius: 6px; --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
       --fam-doc: #2C6E9B; --fam-doc-tint: #E2EDF4;
       --fam-plan: #1F7A74; --fam-plan-tint: #DFEFED;
@@ -154,14 +151,11 @@
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
     }
     body.dark {
-      --paper: #0F1318; --surface: #1A2028; --surface-2: #212833;
+      --paper: #0F1318; --surface: #1A2028; --surface-2: #232A35; --surface-3: #2D3542;
       --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
       --line: #2C3440; --line-strong: #46505E;
       --mark: #FFD84A; --mark-ink: #FFE9A0;
-      --ok: #58B58D; --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
       --bad: #EB6B5E; --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
       --float: 0 10px 28px rgba(0, 0, 0, .5);
       --fam-doc: #7FB4DA; --fam-doc-tint: #1D2F3D;
       --fam-plan: #6CC2BA; --fam-plan-tint: #1A3432;
@@ -185,59 +179,49 @@
     :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* ---- icons and controls (docs/DESIGN.md) ---- */
+    /* ---- icons and controls (docs/DESIGN.md version 3) ---- */
     .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .ic.sm { width: 14px; height: 14px; }
     .ib { flex: none; width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); border-radius: var(--radius); cursor: pointer; }
-    .ib:hover:not(:disabled) { background: var(--surface); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
-    .ib.on, .ib:active:not(:disabled) { background: var(--line); color: var(--ink); box-shadow: none; }
-    .ib:disabled { color: var(--ink-3); opacity: .55; cursor: default; }
-    .btn { flex: none; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); cursor: pointer; white-space: nowrap; font: inherit; }
-    .btn .ic { color: var(--ink-2); }
-    .btn:hover:not(:disabled) { border-color: var(--line-strong); }
-    .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-    .btn.primary .ic { color: var(--surface); }
-    .seg { flex: none; display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
-    .seg .sb { width: 30px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: var(--ink-2); cursor: pointer; }
-    .seg .sb + .sb { border-left: 1px solid var(--line); }
-    .seg .sb:hover:not(.on) { background: var(--surface-2); color: var(--ink); }
-    .seg .sb.on { background: var(--ink); color: var(--surface); }
-    .hair { flex: none; width: 1px; height: 20px; background: var(--line); }
-    .badge { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-    .grow { flex: 1 1 0; min-width: 0; }
-    .menu { position: absolute; z-index: 20; min-width: 160px; padding: 4px; background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); }
-    .menu button { width: 100%; height: 32px; padding: 0 8px; display: flex; align-items: center; gap: 8px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
+    .ib:hover:not(:disabled), .ib[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+    .ib:active:not(:disabled) { background: var(--surface-3); }
+    .btn { flex: none; height: 30px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--ink); color: var(--surface); border-radius: var(--radius); cursor: pointer; white-space: nowrap; font: inherit; line-height: 1; }
+    .btn:hover:not(:disabled) { opacity: .88; }
+    .menu { position: absolute; z-index: 20; min-width: 164px; padding: 4px; background: var(--surface); color: var(--ink); border-radius: var(--radius-case); box-shadow: var(--float); }
+    .menu[hidden] { display: none; }
+    .menu button { width: 100%; height: 32px; padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: var(--radius); background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; }
     .menu button .ic { color: var(--ink-2); }
     .menu button:hover:not(:disabled) { background: var(--surface-2); }
-    .menu button:disabled { color: var(--ink-3); cursor: default; }
-    .menu button .val { margin-left: auto; padding-left: 12px; color: var(--ink-3); font-size: 12px; }
-    .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-    .tile { flex: none; width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; border-radius: var(--radius-case); background: var(--fam-play-tint); color: var(--fam-play); }
-    .tile .ic { width: 40px; height: 40px; stroke-width: 1.6; }
 
-    /* ---- Tool row ---- */
-    .toolrow { flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; }
-    .turn { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; white-space: nowrap; overflow: hidden; }
-    .turn .sw { flex: none; width: 12px; height: 12px; border-radius: 2px; background: #fafafa; border: 1px solid var(--ink); }
-    .turn.b .sw { background: #1a1a1a; border-color: var(--line-strong); }
+    /* ---- Top row: whose turn it is on the left; the transient note and the quiet buttons on the right ---- */
+    .toolrow { position: relative; flex: none; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 16px; background: var(--surface); min-width: 0; }
+    .turn { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; font-weight: 600; }
+    .turn .sw { flex: none; width: 10px; height: 10px; border-radius: 2px; background: #fafafa; box-shadow: inset 0 0 0 1px var(--ink-3); }
+    .turn.b .sw { background: #1a1a1a; }
     .turn .tt { overflow: hidden; text-overflow: ellipsis; }
-    .turn.done .sw { background: var(--line); border-color: var(--line-strong); }
-    .chip { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: var(--radius); font-size: 12px; background: var(--surface); color: var(--ink-2); white-space: nowrap; }
-    .chip.bad { background: var(--bad-tint); color: var(--bad); font-weight: 600; }
-    .chip .ic { width: 14px; height: 14px; }
-    .toolrow .grow { flex: 1 1 0; min-width: 0; }
+    .turn.done .sw { background: var(--surface-3); box-shadow: none; }
+    .turn .chk { flex: none; color: var(--bad); }
+    .grow { flex: 1 1 0; min-width: 0; }
+    /* the one quiet place for passing information: what the AI just did, for 4 s */
+    .note { flex: 0 1 auto; min-width: 0; display: none; align-items: center; gap: 6px; margin-right: 8px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+    .note.show { display: inline-flex; }
+    .note .sq-mark { flex: none; width: 8px; height: 8px; background: var(--mark); }
+    .note .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* the buttons wait for the pointer; their space stays reserved */
+    .quiet { opacity: 0; }
+    body:hover .quiet, .quiet:focus-visible, .quiet[aria-expanded="true"] { opacity: 1; }
+    .quiet:disabled { visibility: hidden; }
+    @media (hover: none) { .quiet { opacity: 1; } }
     [hidden] { display: none !important; }
 
     /* ---- Stage ---- */
-    #stage { flex: 1; min-height: 0; display: flex; padding: 8px; gap: 12px; background: var(--paper); }
+    #stage { flex: 1; min-height: 0; display: flex; padding: 8px; gap: 16px; background: var(--surface); }
     #stage.mode-wide { flex-direction: row; align-items: center; justify-content: center; }
     #stage.mode-tall { flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; }
     #stage.mode-mini { flex-direction: column; align-items: center; justify-content: center; }
     #boardCol { flex: none; width: var(--bs); }
 
     /* ---- Board ---- */
-    #board { position: relative; width: var(--bs); height: var(--bs); border-radius: var(--radius); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--sq-dark); box-shadow: 0 0 0 1px var(--line-strong); }
+    #board { position: relative; width: var(--bs); height: var(--bs); border-radius: var(--radius); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--sq-dark); }
     .sq { position: absolute; width: 12.5%; height: 12.5%; }
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
@@ -247,12 +231,19 @@
     .sq.light i { color: var(--sq-dark); }
     .sq.dark i { color: var(--sq-light); }
     .sq::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
-    .sq.last::before { background: rgba(23, 32, 44, .16); }
+    /* the person's last move: a quiet tone on both squares (when the AI answers, it keeps its tone and the AI's squares get the highlighter) */
+    .sq.last::before { background: rgba(23, 32, 44, .13); }
     .sq.check::before { background: rgba(190, 59, 48, .62); }
     .sq.sel { box-shadow: inset 0 0 0 2px var(--board-ink); }
     /* where the AI moved: 2px highlighter outline with a 1px ink edge so it stays visible on the tan squares */
     .sq.ai { box-shadow: inset 0 0 0 1px var(--board-ink), inset 0 0 0 3px var(--mark); }
     .sq.sel.ai { box-shadow: inset 0 0 0 2px var(--board-ink); }
+    /* the highlighter on the squares the AI just moved between: a wash that holds, then fades (2.8s); dark mode keeps the outline only */
+    .sq.ai { animation: ai-wash 2800ms linear forwards; }
+    body.dark .sq.ai { animation: none; }
+    @keyframes ai-wash { 0%, 43% { background-color: var(--mark); } 100% { background-color: var(--wash-to); } }
+    .sq.light { --wash-to: var(--sq-light); }
+    .sq.dark { --wash-to: var(--sq-dark); }
     .sq.tgt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 28%; height: 28%; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, .18); pointer-events: none; }
     .sq.tgtcap::after { content: ''; position: absolute; left: 50%; top: 50%; width: 86%; height: 86%; border-radius: 50%; transform: translate(-50%, -50%); border: max(3px, calc(var(--bs) / 100)) solid rgba(0, 0, 0, .18); pointer-events: none; z-index: 1; }
 
@@ -279,7 +270,7 @@
     /* game over, an inline dialog on the board */
     .over { position: absolute; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(23, 32, 44, .4); }
     .over.show { display: flex; }
-    .over-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); padding: 12px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 88%; }
+    .over-card { background: var(--surface); color: var(--ink); border-radius: var(--radius-case); box-shadow: var(--float); padding: 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 88%; }
     .over-title { font-weight: 600; font-size: 15px; }
     .over-sub { color: var(--ink-2); font-size: 12px; }
     .over-card .btn { margin-top: 8px; }
@@ -288,63 +279,51 @@
     #panel { display: none; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
     #stage.mode-wide #panel { display: flex; flex: 0 0 auto; width: var(--pw, 200px); height: var(--bs); }
     #stage.mode-tall #panel { display: flex; flex: 1 1 0; width: var(--bs); }
-    #capSec { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+    #capSec { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 0 0 4px; }
     #panel.short #capSec { display: none; }
     .cap-row { display: flex; align-items: center; gap: 8px; min-height: 20px; }
-    .cap-lbl { flex: none; width: 8px; height: 8px; border: 1px solid var(--ink-2); background: #fafafa; }
-    .cap-lbl.b { background: #1a1a1a; border-color: var(--ink-2); }
+    .cap-lbl { flex: none; width: 8px; height: 8px; border-radius: 2px; background: #fafafa; box-shadow: inset 0 0 0 1px var(--ink-3); }
+    .cap-lbl.b { background: #1a1a1a; }
     .cap-icons { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font-family: var(--font-piece); font-size: 16px; line-height: 18px; }
     .cap-icons .cg { display: inline-block; width: 12px; text-shadow: none; }
     .cg.white { text-shadow: -.5px -.5px 0 #1a1a1a, .5px -.5px 0 #1a1a1a, -.5px .5px 0 #1a1a1a, .5px .5px 0 #1a1a1a; }
     body.dark .cg.black { text-shadow: -.5px -.5px 0 #cfd5dd, .5px -.5px 0 #cfd5dd, -.5px .5px 0 #cfd5dd, .5px .5px 0 #cfd5dd; }
-    .cap-diff { margin-left: auto; padding-left: 4px; font-size: 12px; color: var(--ink-2); }
-    .cap-empty { color: var(--ink-3); font-size: 12px; }
-    #movesSec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+        #movesSec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
     #moves { flex: 1; min-height: 0; overflow-y: auto; line-height: 1.9; container-type: size; }
     #moves .n { color: var(--ink-3); margin: 0 3px 0 6px; font-size: 12px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
     #moves .n:first-child { margin-left: 0; }
     #moves .mv { position: relative; z-index: 0; display: inline-block; padding: 0 5px; border-radius: 2px; }
-    #moves .mv.cur { font-weight: 600; background: var(--surface); box-shadow: inset 0 0 0 1px var(--ink); }
-    /* empty state: the panel's icon on its family tint, one line, two example requests */
+    #moves .mv.cur { font-weight: 600; background: var(--surface-3); }
+    /* empty state: the icon in --ink-3, one line, two example requests */
     #moves .empty { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; line-height: 1.5; }
-    #moves .empty .tile { margin-bottom: 8px; }
-    #moves .empty .lead { color: var(--ink); font-weight: 600; font-size: 13px; }
+    #moves .empty .e-icon { color: var(--ink-3); margin-bottom: 8px; }
+    #moves .empty .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    #moves .empty .lead { color: var(--ink); font-weight: 600; font-size: 14px; }
     #moves .empty .ex { color: var(--ink-2); font-size: 12px; }
-    @container (max-height: 190px) { #moves .empty .tile { width: 40px; height: 40px; margin-bottom: 4px; } #moves .empty .tile .ic { width: 24px; height: 24px; } #moves .empty .ex + .ex { display: none; } }
-    @container (max-height: 110px) { #moves .empty .tile, #moves .empty .ex { display: none; } }
+    @container (max-height: 190px) { #moves .empty .e-icon { margin-bottom: 2px; } #moves .empty .ex + .ex { display: none; } }
+    @container (max-height: 110px) { #moves .empty .e-icon, #moves .empty .ex { display: none; } }
 
     /* the AI's highlighter on what it just changed: sweeps in, holds, fades (2.8s in all) */
     .mv.ai::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform-origin: left center; animation: mark-sweep 2800ms linear var(--mark-delay, 0ms) forwards; }
     body.dark .mv.ai::before { inset: auto 0 0 0; height: 2px; }
     @keyframes mark-sweep { 0% { transform: scaleX(0); opacity: 1; } 8.57% { transform: scaleX(1); opacity: 1; } 42.86% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
-    /* ---- Status line ---- */
-    .statusline { flex: none; height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; min-width: 0; }
-    .statusline > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; display: inline-flex; align-items: center; gap: 6px; }
-    .statusline .ic { width: 14px; height: 14px; color: var(--ink-3); }
-    .statusline .dot { color: var(--ink-3); }
-    .statusline .alert { color: var(--bad); font-weight: 600; }
-    .statusline .markdot { flex: none; width: 8px; height: 8px; background: var(--mark); box-shadow: 0 0 0 1px var(--ink); display: none; }
-    .statusline.note .markdot { display: block; }
-    .statusline.note { color: var(--ink); }
-
     /* ---- Mascot: the AI speaking, so it keeps its own yellow ---- */
-    .mascot-container { position: fixed; bottom: 36px; right: 12px; display: flex; align-items: flex-end; gap: 12px; opacity: 0; transform: translateY(24px) scale(.92); transition: opacity 420ms cubic-bezier(.34, 1.56, .64, 1), transform 420ms cubic-bezier(.34, 1.56, .64, 1); pointer-events: none; z-index: 100; }
+    .mascot-container { position: fixed; bottom: 12px; right: 12px; display: flex; align-items: flex-end; gap: 12px; opacity: 0; transform: translateY(24px) scale(.92); transition: opacity 420ms cubic-bezier(.34, 1.56, .64, 1), transform 420ms cubic-bezier(.34, 1.56, .64, 1); pointer-events: none; z-index: 100; }
     .mascot-container.visible { opacity: 1; transform: translateY(0) scale(1); }
-    .speech-bubble { background: var(--surface); color: var(--ink); border: 2px solid var(--ink); padding: 8px 12px; border-radius: var(--radius-case); font-size: 15px; max-width: 280px; position: relative; box-shadow: var(--float); line-height: 1.5; }
-    .speech-bubble::before { content: ''; position: absolute; bottom: 14px; right: -12px; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 11px solid var(--ink); }
-    .speech-bubble::after { content: ''; position: absolute; bottom: 16px; right: -8px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 8px solid var(--surface); }
+    .speech-bubble { background: var(--surface); color: var(--ink); padding: 8px 12px; border-radius: var(--radius-case); font-size: 14px; max-width: 280px; position: relative; box-shadow: var(--float); line-height: 1.5; }
+    .speech-bubble::after { content: ''; position: absolute; bottom: 14px; right: -7px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 8px solid var(--surface); }
     .mascot { display: block; width: 72px; height: 72px; flex: none; animation: bob 2.4s ease-in-out infinite; }
     @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
     @media (max-width: 420px), (max-height: 420px) {
       .mascot { width: 44px; height: 44px; }
       .speech-bubble { font-size: 12px; padding: 4px 8px; max-width: 120px; line-height: 1.4; }
-      .mascot-container { bottom: 30px; right: 6px; gap: 10px; }
+      .mascot-container { bottom: 8px; right: 6px; gap: 10px; }
     }
-    @media (max-width: 250px) { .toolrow { gap: 4px; } .btn .bw { display: none; } .btn { padding: 0 8px; } .statusline { padding: 0 8px; } }
-    @media (max-width: 190px) { .toolrow .hair { display: none; } }
+    @media (max-width: 250px) { .toolrow { padding-left: 12px; } .note { display: none !important; } }
     @media (prefers-reduced-motion: reduce) {
       .mv.ai::before { animation: none; }
+      .sq.ai { animation: none; }
       .mascot { animation: none; }
       .piece { transition: none; }
     }
@@ -352,12 +331,15 @@
 </head>
 <body>
   <header class="toolrow">
-    <button class="ib" id="btnUndo" type="button" title="復原上一步" aria-label="復原上一步"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
-    <button class="ib" id="btnFlip" type="button" title="翻轉棋盤" aria-label="翻轉棋盤"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 3-5 5-5-5h10"/><path d="m17 21-5-5-5 5h10"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/></svg></button>
-    <span class="hair"></span>
-    <span class="turn" id="turn" role="status"><i class="sw"></i><span class="tt" id="turnText">輪到白方</span><span class="chip bad" id="turnChip" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></svg><span>將軍</span></span></span>
+    <span class="turn" id="turn" role="status"><i class="sw"></i><span class="tt" id="turnText">輪到白方</span><span class="chk" id="turnChip" hidden>將軍</span></span>
     <span class="grow"></span>
-    <button class="btn" id="btnNew" type="button" title="開始新遊戲" aria-label="開始新遊戲"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span class="bw">新遊戲</span></button>
+    <span class="note" id="note" role="status" aria-live="polite"></span>
+    <button class="ib quiet" id="btnUndo" type="button" title="復原上一步" aria-label="復原上一步"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></button>
+    <button class="ib quiet" id="btnMore" type="button" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <div class="menu" id="menu" role="menu" hidden style="right: 8px; top: 36px;">
+      <button id="btnFlip" type="button" role="menuitem" title="翻轉棋盤"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 3-5 5-5-5h10"/><path d="m17 21-5-5-5 5h10"/><path d="M4 12H2"/><path d="M10 12H8"/><path d="M16 12h-2"/><path d="M22 12h-2"/></svg><span>翻轉棋盤</span></button>
+      <button id="btnNew" type="button" role="menuitem" title="開始新遊戲"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新遊戲</span></button>
+    </div>
   </header>
 
   <main id="stage" class="mode-mini">
@@ -376,16 +358,14 @@
     </section>
     <aside id="panel" aria-label="對局資訊">
       <section id="capSec">
-        <div class="cap-row"><span class="cap-lbl" title="白方"></span><span class="cap-icons" id="capW"></span><span class="cap-diff num" id="diffW"></span></div>
-        <div class="cap-row"><span class="cap-lbl b" title="黑方"></span><span class="cap-icons" id="capB"></span><span class="cap-diff num" id="diffB"></span></div>
+        <div class="cap-row"><span class="cap-lbl" title="白方"></span><span class="cap-icons" id="capW"></span></div>
+        <div class="cap-row"><span class="cap-lbl b" title="黑方"></span><span class="cap-icons" id="capB"></span></div>
       </section>
       <section id="movesSec" aria-label="棋譜">
         <div id="moves"></div>
       </section>
     </aside>
   </main>
-
-  <footer class="statusline" id="statusLine" aria-live="polite"><i class="markdot"></i><span id="statusText"></span></footer>
 
   <div class="mascot-container" id="mascot-container" aria-hidden="true">
     <div class="speech-bubble" id="speech-bubble">Hi!</div>
@@ -988,9 +968,12 @@
     function renderSquares() {
       const kingSq = G.pos.ks[G.pos.turn === WHITE ? 0 : 1];
       const chk = cur.status && cur.status.check;
+      // the squares to tone: the last move, or, when the AI just answered, the move it answered (the person's)
+      const prevE = ui.ai && ui.last && G.hist.length >= 2 ? G.hist[G.hist.length - 2] : null;
+      const tone = ui.ai ? (prevE ? { f: prevE.m.f, t: prevE.m.t } : null) : ui.last;
       for (let sq = 0; sq < 64; sq++) {
         const c = ui.sqEls[sq].classList;
-        c.toggle('last', !!ui.last && (sq === ui.last.f || sq === ui.last.t));
+        c.toggle('last', !!tone && (sq === tone.f || sq === tone.t));
         c.toggle('ai', !!ui.ai && (sq === ui.ai.f || sq === ui.ai.t));
         c.toggle('sel', sq === ui.sel);
         c.toggle('check', !!chk && sq === kingSq);
@@ -1007,19 +990,17 @@
     const PIECE_ZH = ['', '兵', '騎士', '主教', '城堡', '皇后', '國王'];
     const DRAW_ZH = { 'insufficient material': '子力不足', 'threefold repetition': '三次重複局面', 'fifty-move rule': '五十步規則' };
     let noteTimer = null;
+    // The top row shows whose turn it is (renderTurn) and, for 4 seconds, what the AI just did (the note).
     function renderStatus() {
-      const st = cur.status, last = G.hist[G.hist.length - 1];
-      const line = $('statusLine'), t = $('statusText');
       renderTurn();
-      if (ui.note) { line.classList.add('note'); t.textContent = ui.note; return; }
-      line.classList.remove('note');
-      let h;
-      if (st.over) h = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528"/></svg><span class="${st.reason === 'checkmate' ? 'alert' : ''}">${st.reason === 'checkmate' ? '將死，' + SIDE_ZH(st.winner) + '獲勝' : st.reason === 'stalemate' ? '逼和' : '和棋，' + (DRAW_ZH[st.reason] || st.reason)}</span>`;
-      else if (last) h = `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>第 <span class="num">${last.num}</span> 手</span><span class="dot">·</span><span>${last.san}</span>`;
-      else h = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>尚未走子</span>';
-      t.innerHTML = h;
+      const n = $('note');
+      n.classList.toggle('show', !!ui.note);
+      if (!ui.note) { n.innerHTML = ''; n.removeAttribute('title'); return; }
+      n.innerHTML = '<i class="sq-mark"></i><span class="t"></span>';
+      n.querySelector('.t').textContent = ui.note;
+      n.title = ui.note;
     }
-    // Tool row: a small square in the side's piece colour and a short phrase.
+    // Top row: a small square in the side's piece colour and a short phrase.
     function renderTurn() {
       const st = cur.status, el = $('turn');
       const side = st.over ? (st.reason === 'checkmate' ? st.winner : -1) : G.pos.turn;
@@ -1027,7 +1008,6 @@
       $('turnText').textContent = st.over ? (st.reason === 'checkmate' ? SIDE_ZH(st.winner) + '勝' : '和棋') : '輪到' + SIDE_ZH(G.pos.turn);
       $('turnChip').hidden = !(st.check && !st.over);
     }
-    // The AI's note in the status line: a small highlighter square and a short sentence, for 4 seconds.
     function aiNote(text) { ui.note = text; renderStatus(); clearTimeout(noteTimer); noteTimer = setTimeout(clearNote, 4000); }
     function clearNote() { clearTimeout(noteTimer); if (!ui.note) return; ui.note = ''; renderStatus(); }
     function renderPanel() {
@@ -1039,14 +1019,15 @@
       const sortCap = (a) => a.slice().sort((x, y) => CAP_ORDER.indexOf(x & 7) - CAP_ORDER.indexOf(y & 7));
       const diff = materialDiff();
       $('capSec').style.display = (byW.length || byB.length) ? '' : 'none';
-      $('capW').innerHTML = byW.length ? sortCap(byW).map(smallPiece).join('') : '<span class="cap-empty">尚未吃子</span>';
-      $('capB').innerHTML = byB.length ? sortCap(byB).map(smallPiece).join('') : '<span class="cap-empty">尚未吃子</span>';
-      $('diffW').textContent = diff > 0 ? '+' + diff : '';
-      $('diffB').textContent = diff < 0 ? '+' + (-diff) : '';
+      $('capW').innerHTML = byW.length ? sortCap(byW).map(smallPiece).join('') : '';
+      $('capB').innerHTML = byB.length ? sortCap(byB).map(smallPiece).join('') : '';
+      // the material count is not shown at rest: it is the tooltip of the side that is ahead
+      $('capW').parentNode.title = diff > 0 ? '白方子力領先 ' + diff : '';
+      $('capB').parentNode.title = diff < 0 ? '黑方子力領先 ' + (-diff) : '';
       // move list
       const mv = $('moves');
       clearTimeout(ui.aiTimer);
-      if (!G.hist.length) mv.innerHTML = '<div class="empty"><span class="tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M16.5 18c1-2 2.5-5 2.5-9a7 7 0 0 0-7-7H6.635a1 1 0 0 0-.768 1.64L7 5l-2.32 5.802a2 2 0 0 0 .95 2.526l2.87 1.456"/><path d="m15 5 1.425-1.425"/><path d="m17 8 1.53-1.53"/><path d="M9.713 12.185 7 18"/></svg></span><p class="lead">和 AI 輪流下棋</p><p class="ex">「我先走 e4，換你」</p><p class="ex">「現在誰比較有利？」</p></div>';
+      if (!G.hist.length) mv.innerHTML = '<div class="empty"><span class="e-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z"/><path d="M16.5 18c1-2 2.5-5 2.5-9a7 7 0 0 0-7-7H6.635a1 1 0 0 0-.768 1.64L7 5l-2.32 5.802a2 2 0 0 0 .95 2.526l2.87 1.456"/><path d="m15 5 1.425-1.425"/><path d="m17 8 1.53-1.53"/><path d="M9.713 12.185 7 18"/></svg></span><p class="lead">和 AI 輪流下棋</p><p class="ex">「我先走 e4，換你」</p><p class="ex">「現在誰比較有利？」</p></div>';
       else {
         const age = performance.now() - ui.aiAt, aiLive = ui.aiPly >= 0 && age < 2800;
         let h = '';
@@ -1236,14 +1217,20 @@
       ui.note = ''; refresh(); syncPieces(); renderAll(); queueState();
       return undone;
     }
-    $('btnNew').addEventListener('click', () => { startGame(); notifyUser('new-game', `User started a new game. ${statusLine()}`); });
+    $('btnNew').addEventListener('click', () => { setMenu(false); startGame(); notifyUser('new-game', `User started a new game. ${statusLine()}`); });
     $('overNew').addEventListener('click', () => { startGame(); notifyUser('new-game', `User started a new game. ${statusLine()}`); });
     $('btnUndo').addEventListener('click', () => {
       if (!G.hist.length) return;
       const undone = takeBack(1);
       notifyUser('undo', `User took back ${undone[0]}. ${statusLine()} FEN ${toFen(G.pos)}`);
     });
-    $('btnFlip').addEventListener('click', () => { setFlipped(!ui.flipped); });
+    $('btnFlip').addEventListener('click', () => { setMenu(false); setFlipped(!ui.flipped); });
+    // the quiet menu: rare commands (flip, new game)
+    const menuEl = $('menu'), btnMore = $('btnMore');
+    function setMenu(open) { menuEl.hidden = !open; btnMore.setAttribute('aria-expanded', String(open)); }
+    btnMore.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menuEl.hidden); });
+    document.addEventListener('click', (e) => { if (!menuEl.hidden && !menuEl.contains(e.target)) setMenu(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menuEl.hidden) { setMenu(false); btnMore.focus(); } });
     function setFlipped(f) { ui.flipped = f; layoutSquares(); repositionPieces(); closePromo(); queueState(); }
 
     // ---- mascot ----
