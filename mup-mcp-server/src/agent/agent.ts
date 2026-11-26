@@ -46,6 +46,12 @@ export interface AgentHooks {
   onText?(text: string, info: TextInfo): void | Promise<void>;
   onTurnEnd?(input: TurnInput, outcome: TurnOutcome): void | Promise<void>;
   onToolActivity?(activity: ToolActivity): void;
+  /** Streaming: reply text as the model writes it. The complete text still arrives through onText afterwards. */
+  onTextDelta?(delta: string): void;
+  /** Streaming: text was streamed for a model call but will not be delivered through onText (failed call, or nothing to say). */
+  onTextDiscard?(): void;
+  /** The model is writing the arguments of a tool call (throttled; chars is the size so far, 0 when the call starts). */
+  onToolInput?(info: { name: string; chars: number }): void;
 }
 
 export interface AgentDeps {
@@ -102,6 +108,9 @@ export function formatPanelNote(notes: PanelNote[], maxLines = 12): string {
   return "[Panel activity since your last step]\n" + shown.join("\n");
 }
 
+/** How often onToolInput fires while the model writes tool arguments (the call start always passes). */
+export const TOOL_INPUT_THROTTLE_MS = 250;
+
 const errText = (e: unknown): string => {
   const msg = e instanceof Error ? e.message : String(e);
   return msg.length > 400 ? msg.slice(0, 397) + "..." : msg;
@@ -150,6 +159,11 @@ export class Agent {
   private activity(a: ToolActivity): void {
     try { this.hooks.onToolActivity?.(a); }
     catch (err) { this.log(`onToolActivity hook failed: ${errText(err)}`); }
+  }
+
+  /** Hooks must never break a turn. */
+  private safely(fn: () => void): void {
+    try { fn(); } catch (err) { this.log(`hook failed: ${errText(err)}`); }
   }
 
   private async emit(text: string, input: TurnInput, final: boolean, outcome: TurnOutcome): Promise<void> {
@@ -214,13 +228,31 @@ export class Agent {
     for (let i = 1; i <= this.maxIterations; i++) {
       outcome.iterations = i;
       let response;
+      let streamed = false;
+      let lastInputAt = 0;
       try {
-        response = await provider.complete({ system: this.deps.systemPrompt(), tools: tools.buildTools(), messages: this.history.slice() });
+        response = await provider.complete({
+          system: this.deps.systemPrompt(),
+          tools: tools.buildTools(),
+          messages: this.history.slice(),
+          onTextDelta: (delta) => { streamed = true; this.safely(() => this.hooks.onTextDelta?.(delta)); },
+          onToolInput: (info) => {
+            const now = Date.now();
+            if (info.chars > 0 && now - lastInputAt < TOOL_INPUT_THROTTLE_MS) return;
+            lastInputAt = now;
+            this.safely(() => this.hooks.onToolInput?.(info));
+          },
+        });
       } catch (err) {
+        if (streamed) this.safely(() => this.hooks.onTextDiscard?.());
         outcome.error = errText(err);
         this.log(`Provider error: ${outcome.error}`);
         await this.emit(`The model request failed: ${outcome.error}`, input, true, outcome);
         return;
+      }
+      // Streamed text that is not going to be delivered (nothing to say alongside the tool calls) must not stay on screen.
+      if (streamed && !response.text.trim() && (response.toolCalls.length > 0 || (input.source === "voice" && response.stopReason !== "refusal"))) {
+        this.safely(() => this.hooks.onTextDiscard?.());
       }
 
       if (response.stopReason === "refusal") {

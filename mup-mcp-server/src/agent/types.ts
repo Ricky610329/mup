@@ -57,6 +57,16 @@ export interface ProviderRequest {
   system: string;
   tools: ToolDef[];
   messages: Message[];
+  /**
+   * Optional streaming hook: called with the reply text as the model writes it (never thinking content).
+   * The final ProviderResponse still carries the complete text; adapters that cannot stream simply never call this.
+   */
+  onTextDelta?: (delta: string) => void;
+  /**
+   * Optional progress hook for the long silent part of a turn: the model is writing the arguments of a tool call
+   * (for create_panel that is the whole HTML file). Called when the call starts (chars 0) and as the arguments grow.
+   */
+  onToolInput?: (info: { name: string; chars: number }) => void;
 }
 
 export interface ProviderResponse {

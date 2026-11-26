@@ -1,217 +1,148 @@
-// ---- Manager Card ----
-let managerWidget = null;
-const browserMupCache = new Map();
+// ---- Panel library (drawer) ----
+// Lists every panel the host knows (catalog), shows which are open, and opens/focuses/closes them.
+// The source-folder control lives at the bottom, collapsed.
 
-const FILE_ICON = '<svg width="12" height="12" viewBox="0 0 16 16" fill="currentColor" opacity="0.3"><path d="M3 1a1 1 0 00-1 1v12a1 1 0 001 1h8l4-4V2a1 1 0 00-1-1H3zm6 0v4h4"/></svg>';
-const FOLDER_ICON = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4v8a1 1 0 001 1h10a1 1 0 001-1V6a1 1 0 00-1-1H8L6.5 3H3a1 1 0 00-1 1z"/></svg>';
-const BACK_ICON = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M10 2L4 8l6 6"/></svg>';
+let folderTree = [];       // kept for the folder-tree message; the drawer itself is driven by the catalog
+let libOpen = false;
+let libFilter = '';
+let libReadOnlyPath = false; // agent host: the folder is fixed at startup
+let libPathValue = '';
 
-let folderTree = [];
-let navStack = [];
+const LIB_ICON_CLOSE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+const LIB_ICON_PLUS = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 
-const SKIP_FILES = new Set(['.DS_Store', 'Thumbs.db', 'desktop.ini']);
+function libIsOpen(id) { return mups.has(id); }
 
-async function scanDirectoryHandle(dirHandle) {
-  const folders = [];
-  const files = [];
-  for await (const [name, handle] of dirHandle) {
-    if (SKIP_FILES.has(name)) continue;
-    if (handle.kind === 'directory' && !name.startsWith('.')) {
-      const children = await scanDirectoryHandle(handle);
-      folders.push({ type: 'folder', name, children });
-    } else if (handle.kind === 'file') {
-      const ext = name.includes('.') ? '.' + name.split('.').pop().toLowerCase() : '';
-      if (ext === '.html') {
-        try {
-          const file = await handle.getFile();
-          const html = await file.text();
-          const match = html.match(/<script\s+type=["']application\/mup-manifest["']\s*>([\s\S]*?)<\/script>/);
-          if (match) {
-            const raw = JSON.parse(match[1].trim());
-            const id = raw.id || 'mup-' + name.replace('.html', '');
-            browserMupCache.set(id, { html, name, manifest: raw });
-            const isActive = catalog.some(c => c.id === id && c.active);
-            files.push({ type: 'file', id, name: raw.name || name, description: raw.description || '', active: isActive, isMup: true, ext });
-            continue;
-          }
-        } catch {}
-      }
-      files.push({ type: 'file', name, isMup: false, ext });
-    }
-  }
-  folders.sort((a, b) => a.name.localeCompare(b.name));
-  files.sort((a, b) => a.name.localeCompare(b.name));
-  return [...folders, ...files];
+function libInitial(name) {
+  const ch = (name || '?').trim().charAt(0);
+  return ch ? ch.toUpperCase() : '?';
 }
 
-function getCurrentViewItems() {
-  if (folderTree.length > 0) {
-    if (navStack.length === 0) return folderTree;
-    return navStack[navStack.length - 1].children;
-  }
-  return catalog.map(c => ({ type: 'file', id: c.id, name: c.name, description: c.description || '', active: c.active }));
+function libItemHtml(c) {
+  const open = libIsOpen(c.id);
+  const cls = ['lib-item', open ? 'open' : '', c.generated ? 'generated' : ''].filter(Boolean).join(' ');
+  const desc = (c.description || '').replace(/\s+/g, ' ').trim();
+  const tag = c.generated ? '<span class="lib-tag" title="Written by the AI">AI-built</span>' : '';
+  const state = open ? '<span class="lib-state">Open</span>' : '';
+  const plus = open && c.multiInstance
+    ? `<button class="icon-btn lib-act" data-act="instance" data-id="${escapeHtml(c.id)}" title="Open another copy" aria-label="Open another copy of ${escapeHtml(c.name)}">${LIB_ICON_PLUS}</button>` : '';
+  const close = open
+    ? `<button class="icon-btn lib-act" data-act="close" data-id="${escapeHtml(c.id)}" title="Close panel" aria-label="Close ${escapeHtml(c.name)}">${LIB_ICON_CLOSE}</button>` : '';
+  return `<div class="${cls}">
+    <button class="lib-main" data-act="open" data-id="${escapeHtml(c.id)}" title="${escapeHtml(open ? 'Show this panel' : 'Open this panel')}">
+      <span class="lib-avatar">${escapeHtml(libInitial(c.name))}</span>
+      <span class="lib-text"><span class="lib-name"><span class="nm">${escapeHtml(c.name)}</span>${tag}</span><span class="lib-desc">${escapeHtml(desc || c.id)}</span></span>
+      ${state}
+    </button>${plus}${close}
+  </div>`;
 }
 
-function renderCurrentView() {
-  const items = getCurrentViewItems();
-  let html = '';
-
-  if (items.length === 0 && navStack.length === 0) {
-    return `<div class="manager-empty">
-      <svg class="manager-empty-icon" width="36" height="36" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1"><path d="M2 4v8a1 1 0 001 1h10a1 1 0 001-1V6a1 1 0 00-1-1H8L6.5 3H3a1 1 0 00-1 1z"/></svg>
-      <span>Enter a MUPs folder path above<br>and click <b>Load</b> to get started</span>
-      <button class="manager-empty-btn" id="emptyOpenFolderBtn">${FOLDER_ICON} Select Folder</button>
-    </div>`;
-  }
-
-  if (navStack.length > 0) {
-    html += `<div class="manager-file is-folder" data-action="back">${BACK_ICON}<span class="manager-file-name">..</span></div>`;
-  }
-
-  for (const item of items) {
-    if (item.type === 'folder') {
-      html += `<div class="manager-file is-folder" data-folder="${escapeHtml(item.name)}">${FOLDER_ICON}<span class="manager-file-name">${escapeHtml(item.name)}</span></div>`;
-    } else if (item.isMup === false) {
-      html += `<div class="manager-file non-mup" title="${escapeHtml(item.name)}">${FILE_ICON}<span class="manager-file-name">${escapeHtml(item.name)}</span></div>`;
-    } else {
-      const catEntry = catalog.find(c => c.id === item.id);
-      const isActive = item.active || (catEntry && catEntry.active);
-      const multi = catEntry?.multiInstance || item.multiInstance || false;
-      const cls = isActive ? 'manager-file active' : 'manager-file';
-      const multiAttr = multi ? ' data-multi="true"' : '';
-      const multiLabel = isActive && multi ? ' <span style="font-size:9px;color:var(--text-tertiary);">+</span>' : '';
-      html += `<div class="${cls}" data-id="${escapeHtml(item.id)}"${multiAttr} title="${escapeHtml(item.description || item.name)}">${FILE_ICON}<span class="manager-file-name">${escapeHtml(item.name)}${multiLabel}</span></div>`;
-    }
-  }
-  return html;
+function libVisibleEntries() {
+  const q = libFilter.trim().toLowerCase();
+  const list = catalog.filter((c) => !q || (c.name + ' ' + (c.description || '') + ' ' + c.id).toLowerCase().includes(q));
+  list.sort((a, b) => a.name.localeCompare(b.name));
+  return list;
 }
 
-function renderBreadcrumb() {
-  if (navStack.length === 0) return '';
-  let html = '<div class="manager-breadcrumb"><span data-nav-to="-1">MUPs</span>';
-  for (let i = 0; i < navStack.length; i++) {
-    html += `<span class="bc-sep">/</span>`;
-    if (i < navStack.length - 1) {
-      html += `<span data-nav-to="${i}">${escapeHtml(navStack[i].name)}</span>`;
-    } else {
-      html += `<span class="bc-current">${escapeHtml(navStack[i].name)}</span>`;
-    }
-  }
-  html += '</div>';
-  return html;
+function libBuild() {
+  const drawer = document.getElementById('libDrawer');
+  if (!drawer || drawer.dataset.built) return;
+  drawer.dataset.built = '1';
+  drawer.innerHTML = `
+    <div class="lib-head">
+      <span class="lib-title">Panels</span>
+      <button class="icon-btn" id="libCloseBtn" title="Close" aria-label="Close panel library">${LIB_ICON_CLOSE}</button>
+    </div>
+    <div class="lib-search"><input type="search" id="libSearch" placeholder="Search panels..." autocomplete="off" spellcheck="false" aria-label="Search panels"></div>
+    <div class="lib-list" id="libList"></div>
+    <details class="lib-folder" id="libFolder">
+      <summary>Source folder</summary>
+      <div class="lib-folder-row">
+        <input type="text" id="mupsPathInput" placeholder="Enter MUPs folder path..." spellcheck="false" aria-label="MUPs folder path">
+        <button id="mupsPathLoadBtn">Load</button>
+      </div>
+      <div class="lib-folder-note" id="libFolderNote" hidden>Fixed when the agent host starts (--mups-dir).</div>
+    </details>`;
+  document.getElementById('libCloseBtn').addEventListener('click', () => setLibraryOpen(false));
+  document.getElementById('libSearch').addEventListener('input', (e) => { libFilter = e.target.value; renderLibrary(); });
+
+  const pathInput = document.getElementById('mupsPathInput');
+  const submitPath = () => {
+    const p = pathInput.value.trim();
+    if (p && !libReadOnlyPath && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'set-mups-path', path: p }));
+  };
+  document.getElementById('mupsPathLoadBtn').addEventListener('click', submitPath);
+  pathInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') submitPath(); });
+
+  document.getElementById('libList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    libAction(btn.dataset.act, btn.dataset.id);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && libOpen) setLibraryOpen(false); });
+  document.addEventListener('pointerdown', (e) => {
+    if (!libOpen) return;
+    if (e.target.closest('#libDrawer') || e.target.closest('#libToggleBtn')) return;
+    setLibraryOpen(false);
+  });
 }
 
-function renderManagerCard() {
-  if (!grid) return;
+function libAction(act, id) {
+  if (!id || !ws || ws.readyState !== WebSocket.OPEN) return;
+  if (act === 'open') {
+    if (libIsOpen(id)) { ensurePanelVisible(id, true); return; }
+    ws.send(JSON.stringify({ type: 'activate-mup', mupId: id }));
+  } else if (act === 'instance') {
+    ws.send(JSON.stringify({ type: 'new-instance', mupId: id }));
+  } else if (act === 'close') {
+    removeMup(id);
+  }
+}
 
-  const listHtml = renderCurrentView();
-  const breadcrumb = renderBreadcrumb();
+function setLibraryOpen(open) {
+  libBuild();
+  libOpen = !!open;
+  const drawer = document.getElementById('libDrawer');
+  drawer.classList.toggle('open', libOpen);
+  const btn = document.getElementById('libToggleBtn');
+  if (btn) { btn.classList.toggle('on', libOpen); btn.setAttribute('aria-expanded', String(libOpen)); }
+  if (libOpen) { renderLibrary(); setTimeout(() => document.getElementById('libSearch')?.focus(), 60); }
+}
 
-  if (!managerWidget) {
-    const mgrEl = document.createElement('div');
-    mgrEl.classList.add('grid-stack-item');
-    mgrEl.setAttribute('gs-w', '1');
-    mgrEl.setAttribute('gs-h', '1');
-    mgrEl.setAttribute('gs-x', '0');
-    mgrEl.setAttribute('gs-y', '0');
-    mgrEl.setAttribute('gs-id', '__manager__');
-    mgrEl.innerHTML = `
-      <div class="grid-stack-item-content">
-        <div class="mup-card-header" style="cursor:grab;">
-          <span class="mup-name">MUPs</span>
-        </div>
-        <div class="mups-path-bar" id="mupsPathBar">
-          <input type="text" id="mupsPathInput" placeholder="Enter MUPs folder path..." spellcheck="false">
-          <button id="mupsPathLoadBtn">Load</button>
-        </div>
-        <div id="managerBreadcrumb">${breadcrumb}</div>
-        <div class="manager-list" id="managerList">${listHtml}</div>
-      </div>`;
-    managerWidget = grid.makeWidget(mgrEl);
-    applyPendingLayout('__manager__', managerWidget);
+function setLibraryPath(p) {
+  libPathValue = p || '';
+  const input = document.getElementById('mupsPathInput');
+  if (input) input.value = libPathValue;
+}
+
+function renderLibrary() {
+  libBuild();
+  const count = document.getElementById('libCount');
+  if (count) count.textContent = String(mups.size);
+  const list = document.getElementById('libList');
+  if (!list) return;
+  const entries = libVisibleEntries();
+  if (entries.length === 0) {
+    list.innerHTML = `<div class="lib-empty">${catalog.length === 0 ? 'No panels found.<br>Start the server with --mups-dir &lt;folder&gt;.' : 'No panel matches your search.'}</div>`;
   } else {
-    const listEl = managerWidget.querySelector('#managerList');
-    if (listEl) listEl.innerHTML = listHtml;
-    const bcEl = managerWidget.querySelector('#managerBreadcrumb');
-    if (bcEl) bcEl.innerHTML = breadcrumb;
+    const gen = entries.filter((c) => c.generated);
+    const built = entries.filter((c) => !c.generated);
+    let html = '';
+    if (gen.length > 0) html += '<div class="lib-section">Built by the AI</div>' + gen.map(libItemHtml).join('');
+    if (built.length > 0) html += (gen.length > 0 ? '<div class="lib-section">Built-in</div>' : '') + built.map(libItemHtml).join('');
+    list.innerHTML = html;
   }
-
-  bindManagerEvents();
+  const input = document.getElementById('mupsPathInput');
+  if (input && libPathValue && input.value !== libPathValue && document.activeElement !== input) input.value = libPathValue;
 }
 
-function bindManagerEvents() {
-  if (!managerWidget) return;
-
-  const pathInput = managerWidget.querySelector('#mupsPathInput');
-  const pathLoadBtn = managerWidget.querySelector('#mupsPathLoadBtn');
-  if (pathInput && pathLoadBtn) {
-    const submitPath = () => {
-      const p = pathInput.value.trim();
-      if (p && ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'set-mups-path', path: p }));
-    };
-    pathLoadBtn.onclick = submitPath;
-    pathInput.onkeydown = (e) => { if (e.key === 'Enter') submitPath(); };
-  }
-
-  const emptyBtn = managerWidget.querySelector('#emptyOpenFolderBtn');
-  if (emptyBtn) {
-    emptyBtn.onclick = () => {
-      const input = managerWidget.querySelector('#mupsPathInput');
-      if (input) input.focus();
-    };
-  }
-
-  managerWidget.querySelectorAll('[data-nav-to]').forEach(el => {
-    el.onclick = () => {
-      const target = parseInt(el.dataset.navTo);
-      if (target === -1) {
-        navStack = [];
-      } else {
-        navStack = navStack.slice(0, target + 1);
-      }
-      renderManagerCard();
-    };
-  });
-
-  managerWidget.querySelectorAll('.manager-file.is-folder').forEach(el => {
-    el.onclick = () => {
-      if (el.dataset.action === 'back') {
-        navStack.pop();
-        renderManagerCard();
-        return;
-      }
-      const folderName = el.dataset.folder;
-      const items = getCurrentViewItems();
-      const folder = items.find(i => i.type === 'folder' && i.name === folderName);
-      if (folder && folder.children) {
-        navStack.push(folder);
-        renderManagerCard();
-      }
-    };
-  });
-
-  managerWidget.querySelectorAll('.manager-file:not(.is-folder)').forEach(el => {
-    el.ondblclick = () => {
-      const id = el.dataset.id;
-      if (!id) return;
-      const isActive = el.classList.contains('active');
-      const multi = el.dataset.multi === 'true';
-
-      if (isActive && !multi) return;
-
-      if (isActive && multi && ws && ws.readyState === WebSocket.OPEN) {
-        const name = prompt('Name this panel:', '');
-        if (name === null) return;
-        ws.send(JSON.stringify({ type: "new-instance", mupId: id, customName: name || undefined }));
-        return;
-      }
-
-      const cached = browserMupCache.get(id);
-      if (cached && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "register-and-activate", mupId: id, html: cached.html, fileName: cached.name }));
-      } else if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: "activate-mup", mupId: id }));
-      }
-    };
-  });
+function libSetReadOnlyPath(readOnly) {
+  libReadOnlyPath = !!readOnly;
+  libBuild();
+  const input = document.getElementById('mupsPathInput');
+  const btn = document.getElementById('mupsPathLoadBtn');
+  if (input) { input.readOnly = libReadOnlyPath; input.disabled = libReadOnlyPath; }
+  if (btn) btn.disabled = libReadOnlyPath;
+  const note = document.getElementById('libFolderNote');
+  if (note) note.hidden = !libReadOnlyPath;
 }

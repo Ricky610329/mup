@@ -60,14 +60,13 @@ function flushBatch() {
   msgBatch = [];
 }
 
-function escapeHtml(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
+function escapeHtml(text) { return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
-// ---- Event Badges ----
+// ---- Event Badges (toasts) ----
 function addEventBadge(mupName, summary) {
   const badge = document.createElement('div');
   const isError = mupName === 'Error';
-  badge.className = 'event-badge';
-  if (isError) badge.style.borderColor = 'var(--red)';
+  badge.className = isError ? 'event-badge error' : 'event-badge';
   badge.textContent = `${mupName}: ${summary}`;
   eventBadges.appendChild(badge);
   setTimeout(() => badge.remove(), isError ? 5000 : 3000);
@@ -83,35 +82,34 @@ function showSaveIndicator() {
 }
 
 // ---- GridStack ----
-const CELL_SIZE = 260;
-const CELL_GAP = 10;
-const GS_MARGIN = CELL_GAP / 2;
-const MIN_COLS = 1;
+// Column count and row height follow the canvas size (see layout.js); a panel's size comes from its manifest.grid.
+const GS_MARGIN = 6;
 let grid;
+let currentGeo = { cols: 4, rows: 3, cellW: 240, cellH: 240 };
 let currentCols = 4;
-let COL_SLOT = CELL_SIZE + 2 * GS_MARGIN;
+let _restoring = true; // true from connect until workspace-restored has been applied: no entrance animation for restored panels
+const _savedSlots = new Map(); // mupId -> { x, y, w, h }; consumed once, when the widget exists
 
-function calcColumns() {
-  const dashboard = document.getElementById('dashboard');
-  const cols = Math.floor(dashboard.clientWidth / COL_SLOT);
-  return Math.max(MIN_COLS, cols);
+function canvasSize() {
+  const d = document.getElementById('dashboard');
+  const cs = getComputedStyle(d);
+  return {
+    w: d.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight),
+    h: d.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom),
+  };
 }
 
-function setGridWidth(cols) {
-  const gridEl = document.getElementById('grid');
-  const totalW = cols * COL_SLOT;
-  gridEl.style.width = totalW + 'px';
-  gridEl.style.maxWidth = totalW + 'px';
-  gridEl.style.minWidth = totalW + 'px';
-  gridEl.style.margin = '0 auto';
+function measureGeometry() {
+  const s = canvasSize();
+  return layoutGeometry(s.w, s.h);
 }
 
 function initGrid() {
-  currentCols = calcColumns();
-  setGridWidth(currentCols);
+  currentGeo = measureGeometry();
+  currentCols = currentGeo.cols;
   grid = GridStack.init({
-    column: currentCols,
-    cellHeight: COL_SLOT,
+    column: currentGeo.cols,
+    cellHeight: currentGeo.cellH,
     margin: GS_MARGIN,
     float: false,
     animate: false,
@@ -121,10 +119,28 @@ function initGrid() {
     minRow: 1,
   }, '#grid');
   grid.on('dragstart resizestart', () => document.body.classList.add('grid-stack-dragging'));
-  grid.on('dragstop resizestop', () => {
+  grid.on('dragstop resizestop', (event, el) => {
     document.body.classList.remove('grid-stack-dragging');
+    if (event.type === 'resizestop' && el) clearFit(el.getAttribute('gs-id'));
     debouncedSaveGrid();
   });
+  const dashboard = document.getElementById('dashboard');
+  if (typeof ResizeObserver === 'function') {
+    let raf = 0;
+    new ResizeObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(relayoutGrid); }).observe(dashboard);
+  } else {
+    window.addEventListener('resize', relayoutGrid);
+  }
+}
+
+function relayoutGrid() {
+  if (!grid) return;
+  const geo = measureGeometry();
+  const colsChanged = geo.cols !== currentGeo.cols;
+  currentGeo = geo;
+  currentCols = geo.cols;
+  if (colsChanged) grid.column(geo.cols, 'compact');
+  grid.cellHeight(geo.cellH);
 }
 
 let _gridSaveTimer = null;
@@ -133,28 +149,56 @@ function debouncedSaveGrid() {
   _gridSaveTimer = setTimeout(saveGridLayout, 500);
 }
 
-function applyPendingLayout(gsId, widgetEl) {
-  if (!window._pendingGridLayout || !grid) return;
-  const saved = window._pendingGridLayout.find(l => l.id === gsId);
-  if (saved) grid.update(widgetEl, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
+// An explicit size (saved layout, setLayout, user resize) ends the one-time fit to content.
+function clearFit(mupId) {
+  const m = mups.get(mupId);
+  if (m) m.fit = false;
+}
+
+function gridItemBox(item) {
+  const n = item.gridstackNode || {};
+  return { x: n.x ?? 0, y: n.y ?? 0, w: n.w ?? 1, h: n.h ?? 1 };
+}
+
+function currentLayoutItems() {
+  const layout = [];
+  if (!grid) return layout;
+  for (const item of grid.getGridItems()) {
+    const id = item.getAttribute('gs-id');
+    if (id) layout.push({ id, ...gridItemBox(item) });
+  }
+  return layout;
+}
+
+function findWidget(mupId) {
+  if (!grid) return null;
+  for (const item of grid.getGridItems()) if (item.getAttribute('gs-id') === mupId) return item;
+  return null;
 }
 
 function saveGridLayout() {
   if (!grid || !ws || ws.readyState !== WebSocket.OPEN) return;
-  const layout = [];
-  for (const item of grid.getGridItems()) {
-    const id = item.getAttribute('gs-id');
-    if (id) {
-      layout.push({
-        id,
-        x: parseInt(item.getAttribute('gs-x') || '0'),
-        y: parseInt(item.getAttribute('gs-y') || '0'),
-        w: parseInt(item.getAttribute('gs-w') || '1'),
-        h: parseInt(item.getAttribute('gs-h') || '1'),
-      });
-    }
+  ws.send(JSON.stringify({ type: "save-grid-layout", layout: currentLayoutItems() }));
+}
+
+// Apply saved slots to the widgets that exist; each slot is used once (a panel that is closed and opened again is placed afresh).
+function applySavedSlots() {
+  if (!grid || _savedSlots.size === 0) return;
+  grid.batchUpdate();
+  for (const [id, slot] of [..._savedSlots]) {
+    const item = findWidget(id);
+    if (!item) continue;
+    grid.update(item, { x: slot.x, y: slot.y, w: slot.w, h: slot.h });
+    _savedSlots.delete(id);
+    clearFit(id);
   }
-  ws.send(JSON.stringify({ type: "save-grid-layout", layout }));
+  grid.batchUpdate(false);
+}
+
+function rememberSavedLayout(layout) {
+  const { layout: items } = normalizeSavedLayout(layout, currentGeo.cols);
+  _savedSlots.clear();
+  for (const l of items) _savedSlots.set(l.id, { x: l.x, y: l.y, w: l.w, h: l.h });
 }
 
 window.addEventListener('beforeunload', () => {
@@ -168,27 +212,23 @@ window.addEventListener('beforeunload', () => {
   }
 });
 
-window.addEventListener('resize', () => {
-  if (!grid) return;
-  const newCols = calcColumns();
-  if (newCols !== currentCols) {
-    currentCols = newCols;
-    setGridWidth(newCols);
-    grid.column(newCols, 'compact');
-  }
-});
-
 // ---- WebSocket (with exponential backoff) ----
 let _reconnectDelay = 1000;
 const _maxReconnectDelay = 30000;
+
+function setConnectionStatus(state) {
+  statusDot.className = "status-dot " + state;
+  statusDot.title = state === 'connected' ? 'Connected' : state === 'connecting' ? 'Connecting' : 'Disconnected';
+}
 
 function connect() {
   const wsUrl = `ws://${location.host}`;
   ws = new WebSocket(wsUrl);
   ws.onopen = () => {
-    statusDot.className = "status-dot connected";
+    setConnectionStatus("connected");
     _reconnectDelay = 1000;
     callMap.clear();
+    _restoring = true;
     if (grid) {
       ws.send(JSON.stringify({ type: "ready" }));
       for (const [mupId] of mups) {
@@ -197,11 +237,13 @@ function connect() {
     }
   };
   ws.onclose = (event) => {
-    statusDot.className = "status-dot disconnected";
+    setConnectionStatus("disconnected");
+    aiResetAll();
+    shellAiIdle();
     if (event.code !== 4001) setTimeout(connect, _reconnectDelay);
     _reconnectDelay = Math.min(_reconnectDelay * 2, _maxReconnectDelay);
   };
-  ws.onerror = () => { statusDot.className = "status-dot disconnected"; };
+  ws.onerror = () => { setConnectionStatus("disconnected"); };
   ws.onmessage = (e) => {
     try { handleServerMessage(JSON.parse(e.data)); }
     catch (err) { console.error("Invalid message:", err); }
@@ -216,25 +258,21 @@ function clearAllMupWidgets() {
   if (grid) {
     for (const item of grid.getGridItems()) {
       const gid = item.getAttribute('gs-id');
-        if (gid !== '__manager__' && gid !== 'mup-chat') grid.removeWidget(item);
+      if (gid !== '__manager__' && gid !== 'mup-chat') grid.removeWidget(item);
     }
   }
   for (const mup of mups.values()) mup.port?.close();
   mups.clear();
+  updateEmptyState();
 }
 
 function handleServerMessage(msg) {
   switch (msg.type) {
-    case "mup-catalog": catalog = msg.catalog; renderManagerCard(); break;
+    case "mup-catalog": catalog = msg.catalog; renderLibrary(); updateEmptyState(); break;
     case "error": addEventBadge("Error", msg.message || "Unknown error"); break;
     case "folder-tree":
       folderTree = msg.tree || [];
-      navStack = [];
-      if (msg.path) {
-        const pathInput = document.getElementById('mupsPathInput');
-        if (pathInput) pathInput.value = msg.path;
-      }
-      renderManagerCard();
+      if (msg.path) setLibraryPath(msg.path);
       break;
     case "load-mup": loadMup(msg.mupId, msg.html, msg.manifest); break;
     case "call":
@@ -245,25 +283,13 @@ function handleServerMessage(msg) {
     case "workspace-restored":
       if (msg.customNames) window._pendingCustomNames = msg.customNames;
       if (msg.gridLayout) {
-        window._pendingGridLayout = msg.gridLayout;
-        if (grid) {
-          for (const saved of msg.gridLayout) {
-            for (const item of grid.getGridItems()) {
-              if (item.getAttribute('gs-id') === saved.id) {
-                grid.update(item, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
-                break;
-              }
-            }
-          }
-        }
+        rememberSavedLayout(msg.gridLayout);
+        applySavedSlots();
       }
       if (msg.name) setWorkspaceName(msg.name);
+      _restoring = false;
       break;
-    case "mups-path-changed": {
-      const pathInput = document.getElementById('mupsPathInput');
-      if (pathInput) pathInput.value = msg.path;
-      break;
-    }
+    case "mups-path-changed": setLibraryPath(msg.path); break;
     case "mups-path-error":
       addEventBadge("Error", (msg.errors || []).join("; "));
       break;
@@ -273,38 +299,22 @@ function handleServerMessage(msg) {
     case "set-layout":
       if (grid && msg.layout) {
         for (const saved of msg.layout) {
-          for (const item of grid.getGridItems()) {
-            if (item.getAttribute('gs-id') === saved.id) {
-              grid.update(item, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
-              break;
-            }
-          }
+          const item = findWidget(saved.id);
+          clearFit(saved.id);
+          if (item) grid.update(item, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
+          else _savedSlots.set(saved.id, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
         }
-        window._pendingGridLayout = msg.layout;
       }
       break;
     case "get-layout":
       if (grid) {
-        const layoutItems = [];
-        for (const item of grid.getGridItems()) {
-          const id = item.getAttribute('gs-id');
-          if (id) {
-            layoutItems.push({
-              id,
-              x: parseInt(item.getAttribute('gs-x') || '0'),
-              y: parseInt(item.getAttribute('gs-y') || '0'),
-              w: parseInt(item.getAttribute('gs-w') || '1'),
-              h: parseInt(item.getAttribute('gs-h') || '1'),
-            });
-          }
-        }
         ws.send(JSON.stringify({
           type: "grid-layout-info",
-          cols: currentCols,
-          cellSize: CELL_SIZE,
-          cellGap: CELL_GAP,
+          cols: currentGeo.cols,
+          cellSize: currentGeo.cellH,
+          cellGap: 2 * GS_MARGIN,
           viewportWidth: window.innerWidth,
-          layout: layoutItems,
+          layout: currentLayoutItems(),
         }));
       }
       break;
@@ -316,7 +326,18 @@ function handleServerMessage(msg) {
       break;
     case "thinking":
       setThinkingIndicator(msg.active);
+      shellAiThinking(msg.active);
       break;
+    case "agent-activity":
+      handleAgentActivity(msg);
+      break;
+    case "agent-compose":
+      chatHandleCompose(msg);
+      break;
+    case "chat-delta": chatHandleDelta(msg.text); break;
+    case "chat-commit": chatHandleCommit(); break;
+    case "chat-discard": chatHandleDiscard(); break;
+    case "host-info": shellHostInfo(msg); break;
     case "system-response": {
       const req = systemRequestMap.get(msg.requestId);
       if (req) {
@@ -333,6 +354,84 @@ function handleServerMessage(msg) {
       break;
     }
   }
+}
+
+// ---- AI activity on panels ----
+// While the AI has a call in flight on a panel, its widget carries .ai-operating (outline + header badge).
+// A call can finish in milliseconds, so the mark stays visible for a minimum time.
+const AI_MARK_MIN_MS = 800;
+const aiOperating = new Map(); // mupId -> { count, since, timer }
+
+function panelDisplayName(mupId) {
+  const mup = mups.get(mupId);
+  if (mup) {
+    const el = findWidget(mupId)?.querySelector('.mup-name');
+    return (el && el.textContent) || mup.customName || mup.manifest.name || mupId;
+  }
+  const entry = catalog.find((c) => c.id === mupId);
+  return entry ? entry.name : mupId;
+}
+
+function applyOperatedClass(mupId, on) {
+  const item = findWidget(mupId);
+  if (item) item.classList.toggle('ai-operating', on);
+}
+
+function markPanelOperated(mupId, on) {
+  if (!mupId) return;
+  let s = aiOperating.get(mupId);
+  if (on) {
+    if (!s) { s = { count: 0, since: Date.now(), timer: null }; aiOperating.set(mupId, s); }
+    if (s.timer) { clearTimeout(s.timer); s.timer = null; }
+    if (s.count === 0) s.since = Date.now();
+    s.count++;
+    applyOperatedClass(mupId, true);
+    ensurePanelVisible(mupId);
+    return;
+  }
+  if (!s) return;
+  s.count = Math.max(0, s.count - 1);
+  if (s.count > 0) return;
+  const wait = Math.max(0, s.since + AI_MARK_MIN_MS - Date.now());
+  s.timer = setTimeout(() => { aiOperating.delete(mupId); applyOperatedClass(mupId, false); }, wait);
+}
+
+// Bring a panel into view when it is mostly off screen (the dashboard scrolls vertically).
+function ensurePanelVisible(mupId, flash) {
+  const item = findWidget(mupId);
+  if (!item) return;
+  const d = document.getElementById('dashboard').getBoundingClientRect();
+  const r = item.getBoundingClientRect();
+  const visible = Math.max(0, Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top));
+  if (visible < Math.min(r.height, d.height) * 0.7) item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  if (flash) {
+    const content = item.querySelector('.grid-stack-item-content');
+    content.classList.remove('mup-flash'); void content.offsetWidth; content.classList.add('mup-flash');
+    setTimeout(() => content.classList.remove('mup-flash'), 1500);
+  }
+}
+
+const aiCalls = new Map(); // callId -> mupId (so "end" marks the same panel "start" did)
+
+function aiResetAll() {
+  aiCalls.clear();
+  for (const [mupId, s] of aiOperating) { if (s.timer) clearTimeout(s.timer); applyOperatedClass(mupId, false); }
+  aiOperating.clear();
+}
+
+function handleAgentActivity(msg) {
+  if (msg.phase === 'start') {
+    aiCalls.set(msg.callId, msg.mupId || null);
+    if (msg.mupId) markPanelOperated(msg.mupId, true);
+  } else if (msg.phase === 'end') {
+    const started = aiCalls.get(msg.callId);
+    aiCalls.delete(msg.callId);
+    // Panels that were opened or created by this very call exist only now; make sure they are marked and then released.
+    if (started) markPanelOperated(started, false);
+    else if (msg.mupId && findWidget(msg.mupId)) { markPanelOperated(msg.mupId, true); markPanelOperated(msg.mupId, false); }
+  }
+  chatHandleActivity(msg);
+  shellAiActivity(msg);
 }
 
 // ---- MUP Loading ----
@@ -356,25 +455,39 @@ function loadMup(mupId, html, manifest) {
     }
   }
   if (!grid) { pendingMups.push({ mupId, html, manifest }); return; }
+  createPanelWidget(mupId, html, manifest);
+}
 
+function createPanelWidget(mupId, html, manifest) {
   const displayName = (window._pendingCustomNames && window._pendingCustomNames[mupId]) || manifest.name;
   // Security: filter manifest permissions through allowlist
   const ALLOWED_PERMS = ['microphone', 'camera', 'clipboard-read', 'clipboard-write'];
   const safePerms = (manifest.permissions || []).filter(p => ALLOWED_PERMS.includes(p));
   const allowAttr = safePerms.length ? ` allow="${safePerms.map(p => p + " 'src'").join('; ')}"` : '';
+
+  // Size and position: a saved slot (used once), else the manifest's hints placed in the first free spot on screen.
+  const size = panelGridSize(manifest.grid, currentGeo);
+  const saved = _savedSlots.get(mupId);
+  let box;
+  if (saved) { box = saved; _savedSlots.delete(mupId); }
+  else box = placePanel(currentLayoutItems(), size, currentGeo);
+
   const el = document.createElement('div');
   el.classList.add('grid-stack-item');
-  el.setAttribute('gs-w', '1');
-  el.setAttribute('gs-h', '1');
-  el.setAttribute('gs-min-w', '1');
-  el.setAttribute('gs-min-h', '1');
-  el.setAttribute('gs-auto-position', 'true');
+  el.setAttribute('gs-x', String(box.x));
+  el.setAttribute('gs-y', String(box.y));
+  el.setAttribute('gs-w', String(box.w));
+  el.setAttribute('gs-h', String(box.h));
+  el.setAttribute('gs-min-w', String(size.minW));
+  el.setAttribute('gs-min-h', String(size.minH));
   el.setAttribute('gs-id', mupId);
   el.innerHTML = `
     <div class="grid-stack-item-content">
       <div class="mup-card-header">
         <span class="mup-name" title="Click to rename">${escapeHtml(displayName)}</span>
-        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="Remove">&times;</button>
+        <span class="mup-ai-badge" title="The AI is operating this panel"><span class="spinner"></span>AI</span>
+        <span class="mup-header-spacer"></span>
+        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="Remove" aria-label="Remove panel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="mup-card-body"${manifest.darkMode ? ' data-dark-mode' : ''}>
         <iframe title="${escapeHtml(displayName)}" sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
@@ -389,6 +502,7 @@ function loadMup(mupId, html, manifest) {
   });
 
   const nameEl = el.querySelector('.mup-name');
+  nameEl.addEventListener('pointerdown', (e) => e.stopPropagation());
   nameEl.addEventListener('click', () => {
     const current = nameEl.textContent;
     const newName = prompt('Rename panel:', current);
@@ -402,13 +516,23 @@ function loadMup(mupId, html, manifest) {
     }
   });
 
+  const animate = !_restoring;
   const widget = grid.makeWidget(el);
   debouncedSaveGrid();
+  if (animate) {
+    const content = widget.querySelector('.grid-stack-item-content');
+    content.classList.add('mup-enter');
+    content.addEventListener('animationend', (e) => { if (e.animationName === 'mup-glow') content.classList.remove('mup-enter'); });
+    setTimeout(() => content.classList.remove('mup-enter'), 2600);
+  }
+  if (aiOperating.has(mupId)) applyOperatedClass(mupId, true);
 
   // Store blueprint for lazy iframe creation
   // iframe is NOT created until first function call or user interaction
   const iframe = widget.querySelector('iframe');
-  mups.set(mupId, { iframe, port: null, manifest, customName: null, html, loaded: false });
+  // A panel that was placed by the host (not restored, no preferred height in its manifest) may grow once to fit its content.
+  const fit = !saved && !_restoring && !layoutPositiveInt(manifest.grid && manifest.grid.preferredHeight);
+  mups.set(mupId, { iframe, port: null, manifest, customName: null, html, loaded: false, fit });
 
   // Lazy: use IntersectionObserver to load iframe when visible
   const observer = new IntersectionObserver((entries) => {
@@ -418,6 +542,10 @@ function loadMup(mupId, html, manifest) {
     }
   }, { threshold: 0.1 });
   observer.observe(el);
+
+  updateEmptyState();
+  renderLibrary();
+  if (animate) ensurePanelVisible(mupId);
 }
 
 // Load iframe on-demand (lazy)
@@ -452,10 +580,11 @@ function setupMupIframe(mupId, manifest, iframe, html) {
     iframe.contentWindow.postMessage({ type: "mup:init" }, "*", [channel.port2]);
     const initId = nextMsgId++;
     initResolvers.set(initId, mupId);
+    const box = gridItemBox(findWidget(mupId) || { gridstackNode: { w: 1, h: 1 } });
     const initParams = {
       protocolVersion: "mup/2026-03-17",
       hostInfo: { name: "MUP MCP Panel", version: "0.1.0" },
-      gridAllocation: { width: 1, height: 1 },
+      gridAllocation: { width: box.w, height: box.h },
       theme: document.documentElement.getAttribute('data-theme') || 'light',
     };
     port.postMessage({ jsonrpc: "2.0", id: initId, method: "initialize", params: initParams });
@@ -484,20 +613,9 @@ function handleMupMessage(mupId, mupName, data) {
       initResolvers.delete(data.id);
       const catEntry = catalog.find(c => c.id === mupId);
       if (catEntry) catEntry.active = true;
-      renderManagerCard();
-      if (window._pendingGridLayout && grid) {
-        const saved = window._pendingGridLayout.find(l => l.id === mupId);
-        if (saved) {
-          for (const item of grid.getGridItems()) {
-            if (item.getAttribute('gs-id') === mupId) {
-              grid.update(item, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
-              debouncedSaveGrid();
-              break;
-            }
-          }
-        }
-      }
+      renderLibrary();
       if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "mup-loaded", mupId }));
+      if (mups.get(mupId)?.fit) { setTimeout(() => fitPanelToContent(mupId), 700); setTimeout(() => fitPanelToContent(mupId), 2500); }
       return;
     }
     if (callMap.has(data.id)) {
@@ -536,6 +654,26 @@ function handleMupMessage(mupId, mupName, data) {
       queueMsg({ type: "mup-event", mupId, event: data.params?.event || "", data: data.params?.data });
     }
   }
+}
+
+// Grow a host-placed panel (never shrink, never beyond the visible rows) when its page is taller than the space it got,
+// e.g. a generated quiz whose answer buttons would otherwise be cut off. Pages that size themselves to the viewport report no overflow.
+function fitPanelToContent(mupId) {
+  const mup = mups.get(mupId);
+  const item = findWidget(mupId);
+  if (!mup || !mup.fit || !item || !mup.iframe) return;
+  let doc;
+  try { doc = mup.iframe.contentDocument; } catch { return; }
+  if (!doc || !doc.documentElement) return;
+  const view = mup.iframe.clientHeight;
+  const needed = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
+  if (!view || needed <= view + 8) return;
+  const extra = needed - view;
+  const box = gridItemBox(item);
+  const rowPx = currentGeo.cellH + 2 * GS_MARGIN;
+  const maxH = Math.max(box.h, currentGeo.rows);
+  const h = Math.min(maxH, box.h + Math.ceil(extra / rowPx));
+  if (h > box.h) { grid.update(item, { h }); debouncedSaveGrid(); }
 }
 
 function callMupFunction(callId, mupId, fn, args) {
@@ -577,22 +715,20 @@ function removeMup(mupId, widgetEl) {
   if (widgetEl) {
     try { grid.removeWidget(widgetEl); } catch {}
   } else {
-    for (const item of grid.getGridItems()) {
-      if (item.getAttribute('gs-id') === mupId) {
-        grid.removeWidget(item);
-        break;
-      }
-    }
+    const item = findWidget(mupId);
+    if (item) grid.removeWidget(item);
   }
   debouncedSaveGrid();
   mups.get(mupId)?.port?.close();
   mups.delete(mupId);
+  _savedSlots.delete(mupId);
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: "deactivate-mup", mupId }));
   }
   const entry = catalog.find(c => c.id === mupId);
   if (entry) entry.active = false;
-  renderManagerCard();
+  renderLibrary();
+  updateEmptyState();
 }
 
 // ---- Workspace Name ----

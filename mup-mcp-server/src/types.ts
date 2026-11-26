@@ -106,6 +106,8 @@ export interface CatalogSummary {
   active: boolean;
   grid?: MupManifest["grid"];
   multiInstance: boolean;
+  /** True for panels the AI wrote (agent host with --generated-dir). Absent for everything else. */
+  generated?: boolean;
 }
 
 // ---- Workspace Metadata (lightweight, written on structure changes) ----
@@ -159,6 +161,16 @@ export type ServerMessage =
   | { type: "permission-request"; requestId: string; toolName: string; description: string; inputPreview: string }
   | { type: "thinking"; active: boolean }
   | { type: "agent-activity"; phase: "start" | "end"; callId: string; tool: string; mupId?: string; fn?: string; ok?: boolean; ms?: number }
+  /** The model is writing the arguments of a tool call (create_panel: the panel's HTML); chars is how much it has written so far. */
+  | { type: "agent-compose"; tool: string; chars: number }
+  /** Streaming reply: text that arrived since the last chat-delta. The browser shows it in a live assistant bubble. */
+  | { type: "chat-delta"; text: string }
+  /** Sent right before the host delivers the final text with the chat sendMessage function: that call replaces the live bubble instead of adding a second message. */
+  | { type: "chat-commit" }
+  /** The streamed text will never be delivered (e.g. the request failed): remove the live bubble. */
+  | { type: "chat-discard" }
+  /** Sent by the standalone agent host when the browser is ready: what is driving the dashboard. */
+  | { type: "host-info"; mode: "agent"; provider: string; model: string; authoring: boolean }
   | { type: "set-layout"; layout: GridLayoutItem[] }
   | { type: "get-layout" }
   | { type: "system-response"; requestId: string; result: { content?: string; error?: string } };

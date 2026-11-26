@@ -143,6 +143,56 @@ export function fromAnthropicMessage(msg: Pick<BetaMessage, "content" | "stop_re
   return { text: texts.join("\n").trim(), toolCalls, stopReason: mapAnthropicStopReason(msg.stop_reason), raw: msg.content };
 }
 
+/** The parts of a raw stream event this adapter reads (the SDK's event union is much larger). */
+export interface StreamEventLike {
+  type: string;
+  index?: number;
+  content_block?: { type?: string; name?: string };
+  delta?: { type?: string; text?: string; partial_json?: string };
+}
+
+export interface StreamForwardCallbacks {
+  onTextDelta?: (delta: string) => void;
+  onToolInput?: (info: { name: string; chars: number }) => void;
+}
+
+/**
+ * Turns the SDK's raw stream events into the two optional ProviderRequest callbacks.
+ * Only reply text (text_delta) and the size of tool-call arguments (input_json_delta) are forwarded;
+ * thinking and signature deltas are dropped on purpose. A callback that throws cannot break the stream.
+ * Two text blocks in one reply are separated by a newline, the same way fromAnthropicMessage joins them.
+ */
+export function createStreamForwarder(callbacks: StreamForwardCallbacks): (event: StreamEventLike) => void {
+  const blocks = new Map<number, { type: string; name: string; chars: number }>();
+  let sawText = false;
+  let separate = false;
+  const safe = (fn: () => void) => { try { fn(); } catch { /* ignore */ } };
+  return (event) => {
+    if (event.type === "content_block_start" && event.index !== undefined && event.content_block) {
+      const type = event.content_block.type ?? "";
+      const name = event.content_block.name ?? "";
+      blocks.set(event.index, { type, name, chars: 0 });
+      if (type === "text" && sawText) separate = true;
+      if (type === "tool_use" && name) safe(() => callbacks.onToolInput?.({ name, chars: 0 }));
+    } else if (event.type === "content_block_delta" && event.index !== undefined && event.delta) {
+      const delta = event.delta;
+      if (delta.type === "text_delta" && typeof delta.text === "string" && delta.text) {
+        const text = delta.text;
+        const lead = separate ? "\n" : "";
+        separate = false;
+        sawText = true;
+        safe(() => callbacks.onTextDelta?.(lead + text));
+      } else if (delta.type === "input_json_delta") {
+        const block = blocks.get(event.index);
+        if (block && block.type === "tool_use" && block.name) {
+          block.chars += delta.partial_json?.length ?? 0;
+          safe(() => callbacks.onToolInput?.({ name: block.name, chars: block.chars }));
+        }
+      }
+    }
+  };
+}
+
 export class AnthropicProvider implements Provider {
   readonly name = "anthropic";
   private client: Anthropic;
@@ -161,6 +211,10 @@ export class AnthropicProvider implements Provider {
       cache_control: { type: "ephemeral" },
       ...anthropicRequestOptions(this.model, this.effort),
     });
+    if (request.onTextDelta || request.onToolInput) {
+      const forward = createStreamForwarder({ onTextDelta: request.onTextDelta, onToolInput: request.onToolInput });
+      stream.on("streamEvent", (event) => forward(event as unknown as StreamEventLike));
+    }
     return fromAnthropicMessage(await stream.finalMessage());
   }
 }

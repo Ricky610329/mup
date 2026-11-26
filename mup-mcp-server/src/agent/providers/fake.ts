@@ -15,6 +15,31 @@ function resultText(r: ToolResult): string {
   return r.content.map((p) => (p.type === "text" ? p.text : "[image]")).join(" ").trim();
 }
 
+/** Reply of the /md script: mixed Chinese and English markdown for checking how the chat renders it. */
+export const FAKE_MARKDOWN_REPLY = [
+  "## 本週計畫 Weekly plan",
+  "",
+  "這是一段**中英文混合**的說明：Here is **bold**, *italic*, `inline code` and a [link](https://example.com)。",
+  "",
+  "**重要：**請先完成 API 設計，再開始 UI。",
+  "",
+  "1. 第一步：Open the *Progress* panel",
+  "2. 第二步：新增三個任務",
+  "   - 設計 Design",
+  "   - 開發 Build",
+  "",
+  "| 任務 Task | 狀態 Status |",
+  "|---|---|",
+  "| 設計 Design | 完成 |",
+  "| 開發 Build | 進行中 |",
+  "",
+  "```ts",
+  "const sum = (a: number, b: number) => a + b;",
+  "```",
+  "",
+  "> 引用：Keep it simple，先讓它動起來。",
+].join("\n");
+
 export const FAKE_GEN_ID = "gen-counter";
 export const FAKE_GEN_SET_TOOL = `${FAKE_GEN_ID}__setCount`;
 
@@ -80,6 +105,8 @@ export const defaultFakeScript: FakeScript = (request) => {
   const results = turn.flatMap((m) => (m.role === "tool" ? m.results : []));
   const id = `fake_call_${countToolCalls(messages) + 1}`;
 
+  if (/^\/md(?![A-Za-z])/.test(userText)) return { text: FAKE_MARKDOWN_REPLY, toolCalls: [], stopReason: "end" };
+
   const gen = /^\/(gen|genbad|genbroken)(?![A-Za-z])/.exec(userText);
   if (gen) return genScript(gen[1] === "gen" ? "good" : gen[1] === "genbad" ? "bad" : "broken", request, calls, results, id);
 
@@ -109,16 +136,59 @@ export const defaultFakeScript: FakeScript = (request) => {
   };
 };
 
+export interface FakeStreamOptions {
+  /** Pause between streamed text chunks (ms). Default: env MUP_FAKE_STREAM_DELAY_MS, else 0. */
+  streamDelayMs?: number;
+  /** Total time spent "writing" the arguments of a create_panel call (ms), reported in steps. Default: env MUP_FAKE_COMPOSE_MS, else 0. */
+  composeMs?: number;
+  /** Characters per streamed text chunk. */
+  chunkChars?: number;
+}
+
+const envNumber = (name: string): number => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : 0; };
+
 export class FakeProvider implements Provider {
   readonly name = "fake";
   readonly model = "fake-1";
   /** Every request seen, for assertions in tests. */
   readonly requests: ProviderRequest[] = [];
+  private streamDelayMs: number;
+  private composeMs: number;
+  private chunkChars: number;
 
-  constructor(private script: FakeScript = defaultFakeScript) {}
+  constructor(private script: FakeScript = defaultFakeScript, options: FakeStreamOptions = {}) {
+    this.streamDelayMs = options.streamDelayMs ?? envNumber("MUP_FAKE_STREAM_DELAY_MS");
+    this.composeMs = options.composeMs ?? envNumber("MUP_FAKE_COMPOSE_MS");
+    this.chunkChars = Math.max(1, options.chunkChars ?? 6);
+  }
 
   async complete(request: ProviderRequest): Promise<ProviderResponse> {
     this.requests.push({ ...request, messages: request.messages.slice() });
-    return this.script(request);
+    const response = await this.script(request);
+    await this.simulateStreaming(request, response);
+    return response;
+  }
+
+  /** Like a real adapter: report the tool arguments as they are "written", then the reply text in small chunks. */
+  private async simulateStreaming(request: ProviderRequest, response: ProviderResponse): Promise<void> {
+    const pause = (ms: number) => (ms > 0 ? new Promise<void>((resolve) => setTimeout(resolve, ms)) : Promise.resolve());
+    if (request.onToolInput) {
+      for (const call of response.toolCalls) {
+        const size = JSON.stringify(call.args).length;
+        const steps = this.composeMs > 0 && call.name === CREATE_PANEL_TOOL ? 24 : 3;
+        request.onToolInput({ name: call.name, chars: 0 });
+        for (let i = 1; i <= steps; i++) {
+          await pause(call.name === CREATE_PANEL_TOOL ? this.composeMs / steps : 0);
+          request.onToolInput({ name: call.name, chars: Math.round((size * i) / steps) });
+        }
+      }
+    }
+    if (request.onTextDelta && response.text) {
+      const chars = Array.from(response.text);
+      for (let i = 0; i < chars.length; i += this.chunkChars) {
+        request.onTextDelta(chars.slice(i, i + this.chunkChars).join(""));
+        await pause(this.streamDelayMs);
+      }
+    }
   }
 }

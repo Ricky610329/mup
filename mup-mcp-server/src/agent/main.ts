@@ -13,7 +13,7 @@ import { UiBridge } from "../bridge.js";
 import { WorkspaceManager } from "../workspace.js";
 import { CONFIG } from "../config.js";
 import { scanHtmlFiles, buildFolderTree } from "../scanner.js";
-import type { FolderTreeNode, SendLoadMupFn } from "../types.js";
+import type { FolderTreeNode, SendLoadMupFn, ServerMessage } from "../types.js";
 import { Agent, type TurnInput } from "./agent.js";
 import { PanelAuthoring, adoptGeneratedPanels } from "./authoring.js";
 import { ToolHost, DEFAULT_MAX_RESULT_CHARS } from "./tools.js";
@@ -82,6 +82,11 @@ Environment (also read from .env): ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENAI_AP
 
 // ---- Utilities ----
 
+export function isInsideDir(dir: string, file: string): boolean {
+  const rel = path.relative(path.resolve(dir), path.resolve(file));
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
 function openBrowser(url: string): void {
   const cmd = process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
   exec(cmd, () => {});
@@ -102,8 +107,11 @@ async function findAvailablePort(startPort: number): Promise<number> {
 
 // ---- Browser events (the same wiring the MCP entry does, minus hot reload and folder switching) ----
 
-function setupBrowserEvents(bridge: UiBridge, manager: MupManager, ws: WorkspaceManager, sendLoadMup: SendLoadMupFn): void {
-  bridge.typedOn("browser-ready", () => { ws.sendRestoredState(bridge); });
+function setupBrowserEvents(bridge: UiBridge, manager: MupManager, ws: WorkspaceManager, sendLoadMup: SendLoadMupFn, hostInfo: Extract<ServerMessage, { type: "host-info" }>): void {
+  bridge.typedOn("browser-ready", () => {
+    bridge.sendRaw(hostInfo);
+    ws.sendRestoredState(bridge);
+  });
 
   bridge.typedOn("activate-mup", (mupId) => {
     const mup = manager.activate(mupId);
@@ -240,7 +248,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const sendLoadMup: SendLoadMupFn = (_mupId, mup) => {
     bridge.sendRaw({ type: "load-mup", mupId: mup.manifest.id, html: mup.html, manifest: mup.manifest });
   };
-  setupBrowserEvents(bridge, manager, ws, sendLoadMup);
+  // The library drawer tells AI-written panels apart from built-in ones: mark catalog entries that live in the generated folder.
+  if (cli.generatedDir) {
+    const generatedDir = cli.generatedDir;
+    const baseSummary = bridge.buildCatalogSummary.bind(bridge);
+    bridge.buildCatalogSummary = () => {
+      const files = new Map(manager.getCatalog().map((e) => [e.manifest.id, e.filePath]));
+      return baseSummary().map((c) => {
+        const file = files.get(c.id);
+        return file && isInsideDir(generatedDir, file) ? { ...c, generated: true } : c;
+      });
+    };
+  }
+  setupBrowserEvents(bridge, manager, ws, sendLoadMup, { type: "host-info", mode: "agent", provider: provider.name, model: provider.model, authoring: !!cli.generatedDir });
 
   function gracefulShutdown() { ws.flushSave(); log("Saved on shutdown"); process.exit(0); }
   process.on("SIGINT", gracefulShutdown);
@@ -279,13 +299,18 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   agent.hooks = {
     onTurnStart: () => { bridge.sendRaw({ type: "thinking", active: true }); },
     onText: async (text, { input, final }) => {
+      // The text may have been streamed into a live bubble: tell the browser that this message replaces it.
+      bridge.sendRaw({ type: "chat-commit" });
       await toChat(text);
       if (final && input.source === "voice") await speak(text);
       else if (!final) bridge.sendRaw({ type: "thinking", active: true }); // sendMessage renders below the indicator; put it back at the bottom
     },
     onTurnEnd: () => { if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false }); },
-    // For a later UI change: shows what the AI is doing. The browser ignores message types it does not know.
+    // What the AI is doing: tool calls, the long stretch where it writes a new panel, and the reply as it is typed.
     onToolActivity: (activity) => { bridge.sendRaw({ type: "agent-activity", ...activity }); },
+    onToolInput: ({ name, chars }) => { bridge.sendRaw({ type: "agent-compose", tool: name, chars }); },
+    onTextDelta: (delta) => { bridge.sendRaw({ type: "chat-delta", text: delta }); },
+    onTextDiscard: () => { bridge.sendRaw({ type: "chat-discard" }); },
   };
 
   // Runtime errors that generated panels report (the injected reporter uses mup.emitEvent) are consumed here,
