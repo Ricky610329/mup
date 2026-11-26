@@ -6,210 +6,228 @@
   <script type="application/mup-manifest">
   {
     "name": "Diagram",
-    "description": "Auto-layouted node-and-edge diagram. Build flowcharts, mind maps, and system architectures with one function call. Supports tree/horizontal/vertical/force layouts. Nodes: rect, circle, diamond, pill shapes with custom colors. Edges: solid/dashed/dotted with optional animation. Use setDiagram() for full diagrams, addNode/addEdge for incremental building, updateNode for highlighting walkthroughs. Pan/zoom with mouse.",
+    "description": "Auto-laid-out node-and-edge diagram shared by the user and the AI: architectures, flowcharts, mind maps. Build a whole diagram with setDiagram (nodes + edges + optional groups), or grow it with addNode/addEdge; change updateNode/updateEdge/removeNode/removeEdge; re-arrange with setLayout (tree, horizontal, lanes = one swimlane per group in order, force); read it back with getDiagram. Nodes have an id, label, optional type (client, service, database, queue, cache, external, decision, start, end, process: sets shape and colour), shape, colour and group. Groups are visual layers/clusters. The user can drag nodes, draw connections from a node's handle, rename (double-click), add and delete (Delete key); every such action is reported back to you. Pan with drag, zoom with the wheel.",
     "grid": { "minWidth": 2, "minHeight": 2 },
     "darkMode": true,
     "functions": [
       {
         "name": "setDiagram",
-        "description": "Create a complete diagram. Nodes can belong to groups for visual clustering.",
+        "description": "Replace the whole diagram and lay it out automatically. Args: nodes (required array of {id, label, type?, shape?, color?, group?}; a plain string is accepted as id=label); edges (array of {from, to, label?, style?, animated?, curve?, color?, direction?}; 'source'/'target' work in place of 'from'/'to', and [\"a\",\"b\",\"label\"] or \"a -> b\" are accepted); groups (optional array of {id, label, color?}; nodes join a group through their 'group' field, by id or label; unknown group names are created); layout (tree | vertical | horizontal | lanes | force; default tree; 'lanes' puts each group in its own horizontal layer, top to bottom in the order of the groups array - ideal for layered architectures); curve (bezier | straight | step, default bezier). Edge ends that match no node id are created as plain nodes and reported in the reply. Returns the node ids and the layout used. Example: {\"nodes\":[{\"id\":\"web\",\"label\":\"Web app\",\"type\":\"client\",\"group\":\"Client\"},{\"id\":\"api\",\"label\":\"API\",\"type\":\"service\",\"group\":\"Services\"},{\"id\":\"db\",\"label\":\"Postgres\",\"type\":\"database\",\"group\":\"Data\"}],\"edges\":[{\"from\":\"web\",\"to\":\"api\",\"label\":\"HTTPS\"},{\"from\":\"api\",\"to\":\"db\",\"label\":\"SQL\"}],\"groups\":[{\"id\":\"Client\",\"label\":\"Client\"},{\"id\":\"Services\",\"label\":\"Services\"},{\"id\":\"Data\",\"label\":\"Data\"}],\"layout\":\"lanes\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "nodes": {
               "type": "array",
-              "description": "Array of nodes",
+              "description": "Nodes of the diagram.",
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": { "type": "string", "description": "Unique node identifier" },
-                  "label": { "type": "string", "description": "Display label" },
-                  "shape": { "type": "string", "enum": ["rect", "circle", "diamond", "pill"], "description": "Node shape (default: rect)" },
-                  "color": { "type": "string", "description": "Hex color (default: #3b82f6)" },
-                  "group": { "type": "string", "description": "Group ID this node belongs to" }
+                  "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Unique node identifier, used by edges." },
+                  "label": { "type": "string", "description": "Text shown in the node (defaults to the id). Long text wraps." },
+                  "type": { "type": "string", "enum": ["client", "service", "database", "queue", "cache", "external", "decision", "start", "end", "process"], "description": "Semantic type: picks shape and colour (client=pill, service/process=rectangle, database/cache=cylinder, queue=hexagon, external=dashed rectangle, decision=diamond, start/end=pill)." },
+                  "shape": { "type": "string", "enum": ["rect", "circle", "diamond", "pill", "cylinder", "hexagon"], "description": "Shape; overrides the type's shape." },
+                  "color": { "type": "string", "description": "Colour: hex ('#3b82f6'), CSS name ('teal') or rgb(). Default: the group's colour, else the type's colour." },
+                  "group": { "type": "string", "description": "Group id or label this node belongs to." }
                 },
-                "required": ["id", "label"]
+                "required": ["id"]
               }
             },
             "edges": {
               "type": "array",
-              "description": "Array of edges",
+              "description": "Edges between node ids.",
               "items": {
                 "type": "object",
                 "properties": {
-                  "from": { "type": "string", "description": "Source node id" },
-                  "to": { "type": "string", "description": "Target node id" },
-                  "label": { "type": "string", "description": "Edge label" },
-                  "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "Line style (default: solid)" },
-                  "animated": { "type": "boolean", "description": "Flowing dash animation (default: false)" },
-                  "curve": { "type": "string", "enum": ["bezier", "straight"], "description": "Curve style. Default: bezier" },
-                  "color": { "type": "string", "description": "Edge color (hex). Defaults to theme edge color" },
-                  "direction": { "type": "string", "enum": ["forward", "backward", "both", "none"], "description": "Arrow direction (default: forward)" }
-                },
-                "required": ["from", "to"]
+                  "from": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Source node id (alias: source)." },
+                  "to": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Target node id (alias: target)." },
+                  "label": { "type": "string", "description": "Text on the edge." },
+                  "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "Line style (default solid)." },
+                  "animated": { "type": "boolean", "description": "Flowing dash animation (default false)." },
+                  "curve": { "type": "string", "enum": ["bezier", "straight", "step"], "description": "Curve style for this edge." },
+                  "color": { "type": "string", "description": "Edge colour (hex, CSS name). Default: theme edge colour." },
+                  "direction": { "type": "string", "enum": ["forward", "backward", "both", "none"], "description": "Arrowheads (default forward)." }
+                }
               }
             },
             "groups": {
               "type": "array",
-              "description": "Visual groups that cluster nodes together",
+              "description": "Visual layers/clusters. Order matters for layout 'lanes'.",
               "items": {
                 "type": "object",
                 "properties": {
-                  "id": { "type": "string", "description": "Group identifier, referenced by node.group" },
-                  "label": { "type": "string", "description": "Group label displayed at top of group box" },
-                  "color": { "type": "string", "description": "Group border/background color (hex)" }
+                  "id": { "type": "string", "description": "Group identifier, referenced by node.group." },
+                  "label": { "type": "string", "description": "Title shown on the group box." },
+                  "color": { "type": "string", "description": "Group colour (hex or CSS name); distinct colours are chosen automatically when omitted." }
                 },
-                "required": ["id", "label"]
+                "required": ["id"]
               }
             },
-            "layout": { "type": "string", "enum": ["tree", "force", "horizontal", "vertical"], "description": "Layout algorithm (default: tree)" },
-            "curve": { "type": "string", "enum": ["bezier", "straight"], "description": "Default curve for all edges (default: bezier)" }
+            "layout": { "type": "string", "enum": ["tree", "vertical", "horizontal", "lanes", "force"], "description": "Layout algorithm (default tree)." },
+            "curve": { "type": "string", "enum": ["bezier", "straight", "step"], "description": "Default edge style for all edges (default bezier)." }
           },
-          "required": ["nodes", "edges"]
+          "required": ["nodes"]
         }
       },
       {
         "name": "addNode",
-        "description": "Add a single node incrementally.",
+        "description": "Add one node to the current diagram and re-run the layout (nodes the user dragged keep their place). Args: id (required, unique, e.g. 'cache'); label (defaults to id); type (client | service | database | queue | cache | external | decision | start | end | process); shape (rect | circle | diamond | pill | cylinder | hexagon); color (hex or CSS name); group (group id or label; created if new). Connect it afterwards with addEdge. Returns the node id and the count. Example: {\"id\":\"cache\",\"label\":\"Redis\",\"type\":\"cache\",\"group\":\"Data\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "id": { "type": "string", "description": "Unique node identifier" },
-            "label": { "type": "string", "description": "Display label" },
-            "shape": { "type": "string", "enum": ["rect", "circle", "diamond", "pill"], "description": "Node shape (default: rect)" },
-            "color": { "type": "string", "description": "Hex color (default: #3b82f6)" },
-            "group": { "type": "string", "description": "Group ID this node belongs to" }
+            "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Unique node identifier." },
+            "label": { "type": "string", "description": "Display label (defaults to the id)." },
+            "type": { "type": "string", "enum": ["client", "service", "database", "queue", "cache", "external", "decision", "start", "end", "process"], "description": "Semantic type that picks shape and colour." },
+            "shape": { "type": "string", "enum": ["rect", "circle", "diamond", "pill", "cylinder", "hexagon"], "description": "Shape (overrides the type's shape)." },
+            "color": { "type": "string", "description": "Hex or CSS colour name." },
+            "group": { "type": "string", "description": "Group id or label (created if new)." }
           },
-          "required": ["id", "label"]
+          "required": ["id"]
         }
       },
       {
         "name": "addEdge",
-        "description": "Add a single edge between two existing nodes.",
+        "description": "Add one edge between two existing nodes (ids as returned by setDiagram/addNode/getDiagram). Args: from and to (both required; 'source'/'target' are accepted instead); label; style (solid | dashed | dotted); animated (boolean); curve (bezier | straight | step); color; direction (forward | backward | both | none). Fails with the list of valid ids when an end does not exist. Example: {\"from\":\"api\",\"to\":\"cache\",\"label\":\"get/set\",\"style\":\"dashed\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "from": { "type": "string", "description": "Source node id" },
-            "to": { "type": "string", "description": "Target node id" },
-            "label": { "type": "string", "description": "Edge label" },
-            "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "Line style (default: solid)" },
-            "animated": { "type": "boolean", "description": "Flowing dash animation (default: false)" },
-            "curve": { "type": "string", "enum": ["bezier", "straight"], "description": "Curve style. Default: bezier" },
-            "color": { "type": "string", "description": "Edge color (hex). Defaults to theme edge color" },
-            "direction": { "type": "string", "enum": ["forward", "backward", "both", "none"], "description": "Arrow direction (default: forward)" }
-          },
-          "required": ["from", "to"]
+            "from": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Source node id (alias: source)." },
+            "to": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Target node id (alias: target)." },
+            "label": { "type": "string", "description": "Text on the edge." },
+            "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "Line style (default solid)." },
+            "animated": { "type": "boolean", "description": "Flowing dash animation (default false)." },
+            "curve": { "type": "string", "enum": ["bezier", "straight", "step"], "description": "Curve style." },
+            "color": { "type": "string", "description": "Edge colour (hex or CSS name)." },
+            "direction": { "type": "string", "enum": ["forward", "backward", "both", "none"], "description": "Arrowheads (default forward)." }
+          }
         }
       },
       {
         "name": "updateNode",
-        "description": "Update a node's properties (label, color, highlight for pulsing glow).",
+        "description": "Change a node; only the fields you pass change. Args: id (required); label; color (hex or CSS name); type; shape; group (id or label; empty string removes it from its group); highlight (boolean: true makes the node pulse until set false - handy to walk the user through a flow). The change is flashed on screen. Example: {\"id\":\"api\",\"label\":\"API v2\",\"highlight\":true}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "id": { "type": "string", "description": "Node id to update" },
-            "label": { "type": "string", "description": "New label" },
-            "color": { "type": "string", "description": "New hex color" },
-            "highlight": { "type": "boolean", "description": "Pulsing glow effect" }
+            "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Node id to update." },
+            "label": { "type": "string", "description": "New label." },
+            "color": { "type": "string", "description": "New colour (hex or CSS name)." },
+            "type": { "type": "string", "enum": ["client", "service", "database", "queue", "cache", "external", "decision", "start", "end", "process"], "description": "New type." },
+            "shape": { "type": "string", "enum": ["rect", "circle", "diamond", "pill", "cylinder", "hexagon"], "description": "New shape." },
+            "group": { "type": "string", "description": "Move to this group (id or label); empty string = no group." },
+            "highlight": { "type": "boolean", "description": "Pulsing glow on/off." }
           },
           "required": ["id"]
+        }
+      },
+      {
+        "name": "updateEdge",
+        "description": "Change an existing edge, found by its from and to ids (and match = current label if several edges connect the same pair). Args: from, to (required; 'source'/'target' accepted); match (optional current label to pick one edge); label (new text; empty string removes it); style (solid | dashed | dotted); animated; curve (bezier | straight | step); color; direction (forward | backward | both | none). Example: {\"from\":\"api\",\"to\":\"db\",\"label\":\"SQL (pooled)\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "from": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Source node id (alias: source)." },
+            "to": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Target node id (alias: target)." },
+            "match": { "type": "string", "description": "Current label, to choose between parallel edges." },
+            "label": { "type": "string", "description": "New label; empty string removes it." },
+            "style": { "type": "string", "enum": ["solid", "dashed", "dotted"], "description": "Line style." },
+            "animated": { "type": "boolean", "description": "Flowing dash animation." },
+            "curve": { "type": "string", "enum": ["bezier", "straight", "step"], "description": "Curve style." },
+            "color": { "type": "string", "description": "Edge colour." },
+            "direction": { "type": "string", "enum": ["forward", "backward", "both", "none"], "description": "Arrowheads." }
+          }
         }
       },
       {
         "name": "removeNode",
-        "description": "Remove a node and all its connected edges.",
+        "description": "Delete a node and every edge attached to it, then re-run the layout. Args: id (required). Returns how many edges went with it. Example: {\"id\":\"cache\"}.",
         "inputSchema": {
           "type": "object",
-          "properties": {
-            "id": { "type": "string", "description": "Node id to remove" }
-          },
+          "properties": { "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Node id to remove." } },
           "required": ["id"]
         }
       },
       {
-        "name": "clear",
-        "description": "Clear the entire diagram.",
+        "name": "removeEdge",
+        "description": "Delete the edge(s) between two nodes. Args: from, to (required; 'source'/'target' accepted); label (optional: only edges with this label). Example: {\"from\":\"api\",\"to\":\"cache\"}.",
         "inputSchema": {
           "type": "object",
-          "properties": {}
+          "properties": {
+            "from": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Source node id." },
+            "to": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Target node id." },
+            "label": { "type": "string", "description": "Only remove edges with this label." }
+          }
         }
+      },
+      {
+        "name": "setLayout",
+        "description": "Re-arrange the existing diagram with another layout, animating the nodes to their new places (positions the user dragged are reset). Args: layout (required): tree or vertical (top-down by dependency), horizontal (left to right), lanes (one horizontal swimlane per group, in group order - needs groups), force (organic clustering). Optional: curve (bezier | straight | step) to change the edge style at the same time. Example: {\"layout\":\"horizontal\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "layout": { "type": "string", "enum": ["tree", "vertical", "horizontal", "lanes", "force"], "description": "Layout algorithm." },
+            "curve": { "type": "string", "enum": ["bezier", "straight", "step"], "description": "Optional new default edge style." }
+          },
+          "required": ["layout"]
+        }
+      },
+      {
+        "name": "getDiagram",
+        "description": "Read the diagram back (including anything the user changed): layout, every node (id, label, type, shape, color, group, x, y), every edge (from, to, label, style) and the groups with their member ids. No arguments. Use it before editing a diagram you did not just create.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "clear",
+        "description": "Remove every node, edge and group. No arguments.",
+        "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "fitView",
-        "description": "Zoom to fit all nodes in view.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {}
-        }
+        "description": "Zoom and pan so the whole diagram fits the panel. No arguments.",
+        "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "exportSVG",
-        "description": "Export the current diagram as an SVG string.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {}
-        }
+        "description": "Export the diagram as a standalone SVG string (text; the host truncates long replies, so prefer getDiagram for structure). No arguments.",
+        "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "exportPNG",
-        "description": "Export the current diagram as a PNG image (base64).",
-        "inputSchema": {
-          "type": "object",
-          "properties": {}
-        }
+        "description": "Export the diagram as a PNG image (returned as an image). No arguments.",
+        "inputSchema": { "type": "object", "properties": {} }
       }
     ]
   }
   </script>
-  <script src="https://cdn.jsdelivr.net/npm/dagre@0.8.5/dist/dagre.min.js"></script>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
   <div class="toolbar">
-    <span class="toolbar-title">Diagram</span>
-    <span class="toolbar-info" id="diagramInfo">0 nodes, 0 edges</span>
-    <span class="toolbar-spacer"></span>
-    <button class="toolbar-btn" id="fitBtn" title="Fit to view">Fit</button>
-    <button class="toolbar-btn" id="resetBtn" title="Reset zoom">Reset</button>
-    <button class="toolbar-btn" id="clearBtn" title="Clear diagram">Clear</button>
-  </div>
-  <div class="toolbar toolbar-secondary">
-    <!-- Layout buttons -->
-    <button class="toolbar-btn layout-btn active" data-layout="tree">Tree</button>
-    <button class="toolbar-btn layout-btn" data-layout="horizontal">H</button>
-    <button class="toolbar-btn layout-btn" data-layout="force">Force</button>
+    <svg class="tb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M6.5 10v3a2 2 0 0 0 2 2H14"/></svg>
+    <span class="tb-title">Diagram</span>
+    <span class="tb-info" id="diagramInfo">0 nodes &middot; 0 edges</span>
+    <span class="spacer"></span>
+    <div class="seg" id="layoutSeg" role="group" aria-label="Layout">
+      <button data-layout="tree" class="layout-btn active" title="Top-down tree"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="5" rx="1"/><rect x="3" y="16" width="6" height="5" rx="1"/><rect x="15" y="16" width="6" height="5" rx="1"/><path d="M12 8v4M6 16v-4h12v4"/></svg><span>Tree</span></button>
+      <button data-layout="horizontal" class="layout-btn" title="Left-to-right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="5" height="6" rx="1"/><rect x="16" y="3" width="5" height="6" rx="1"/><rect x="16" y="15" width="5" height="6" rx="1"/><path d="M8 12h4V6h4M12 12v6h4"/></svg><span>Horizontal</span></button>
+      <button data-layout="lanes" class="layout-btn" title="Layers: one lane per group"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="5" rx="1"/><rect x="3" y="10" width="18" height="5" rx="1"/><rect x="3" y="17" width="18" height="4" rx="1"/></svg><span>Lanes</span></button>
+      <button data-layout="force" class="layout-btn" title="Force-directed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.3 8l2.5 8M16 8l-3 8M8.5 7h7"/></svg><span>Force</span></button>
+    </div>
+    <button class="btn" id="fitBtn" title="Fit diagram to view"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span>Fit</span></button>
+    <button class="btn primary" id="addBtn" title="Add a node"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg><span>Node</span></button>
+    <button class="btn danger" id="delBtn" title="Delete selected node or edge (Delete key)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg><span>Delete</span></button>
+    <button class="btn" id="clearBtn" title="Clear the whole diagram"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><line x1="8" y1="8" x2="16" y2="16"/></svg><span>Clear</span></button>
   </div>
   <div class="canvas-area" id="canvasArea">
-    <div class="empty-state" id="emptyState">
-      <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.4">
-        <circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/>
-        <line x1="8.5" y1="7.5" x2="10" y2="16" stroke-dasharray="3,2"/>
-        <line x1="15.5" y1="7.5" x2="14" y2="16" stroke-dasharray="3,2"/>
-      </svg>
-      <span>No diagram yet</span>
-      <span style="font-size:11px">Use the LLM to create diagrams</span>
+    <div class="empty-state show" id="emptyState">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><path d="M6.5 10v3a2 2 0 0 0 2 2H14M10 5.5h4"/></svg>
+      <div class="e-title">No diagram yet</div>
+      <div class="e-hint">Ask the AI: <b>&ldquo;Draw the architecture of a web app with an API, a database and a cache&rdquo;</b></div>
     </div>
-    <svg id="svgRoot" width="100%" height="100%">
-      <defs>
-        <marker id="arrowhead" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto" markerUnits="strokeWidth">
-          <polygon points="0 0, 10 3.5, 0 7" fill="var(--edge-color)" />
-        </marker>
-        <filter id="dropShadow" x="-20%" y="-20%" width="140%" height="140%">
-          <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.15" />
-        </filter>
-        <filter id="glowFilter" x="-50%" y="-50%" width="200%" height="200%">
-          <feGaussianBlur stdDeviation="4" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-      <g id="svgContent">
-        <g id="groupsGroup"></g>
-        <g class="edges" id="edgesGroup"></g>
-        <g class="nodes" id="nodesGroup"></g>
-      </g>
+    <svg id="svgRoot" tabindex="0" xmlns="http://www.w3.org/2000/svg">
+      <defs></defs>
+      <g id="groupsLayer" class="layer-fade"></g>
+      <g id="edgesLayer" class="layer-fade"></g>
+      <g id="nodesLayer"></g>
+      <g id="overlayLayer"></g>
     </svg>
   </div>
   <script src="./app.js"></script>

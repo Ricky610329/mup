@@ -2,103 +2,148 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Notes</title>
 
   <script type="application/mup-manifest">
   {
     "name": "Sticky Notes",
-    "description": "A sticky note board organized by the LLM. Notes can be grouped into stacks (macOS Stack style). Drag notes to reorder or drop into groups. Expanded groups flow inline, pushing other notes. Persistent via localStorage.",
+    "description": "A sticky-note board shared by the user and the AI, for brainstorming and sorting ideas. Notes have an id (n1, n2, ...), text, a colour (yellow, pink, blue, green, purple, orange) and an optional icon. Notes can be put into named, coloured groups (shown as columns; the group's colour tints its header). Typical flow: addNotes for a whole brainstorm, setGroup once per theme, editNote to refine, getNotes to read the board back. The user can type new notes, edit text, drag notes between groups, recolour and delete; every such action is reported back to the AI. State persists in the browser.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true },
     "functions": [
       {
         "name": "addNote",
-        "description": "Add a sticky note. If group doesn't exist, it's created automatically.",
+        "description": "Add one sticky note and return its id (n1, n2, ...). Args: text (required, the note content, any language); color (yellow | pink | blue | green | purple | orange, default yellow; CSS colour names or hex such as 'red' or '#3b82f6' are accepted and mapped to the nearest one); icon (optional: idea | todo | question | important | star | warning, or a single emoji); group (optional group label; the group is created if it does not exist). For many notes at once use addNotes. Example: {\"text\":\"Offer free trial\",\"color\":\"green\",\"icon\":\"idea\",\"group\":\"Growth\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "text": { "type": "string", "description": "Note content" },
-            "color": { "type": "string", "enum": ["yellow","pink","blue","green","purple","orange"] },
-            "icon": { "type": "string", "description": "Prefix icon (idea/todo/question/star/warning or emoji)" },
-            "group": { "type": "string", "description": "Group label" }
+            "text": { "type": "string", "description": "Note content (max 2000 characters)." },
+            "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"], "description": "Note colour. Default yellow. CSS names / hex are mapped to the nearest of these six." },
+            "icon": { "type": "string", "description": "Prefix icon: idea, todo, question, important, star, warning, or one emoji." },
+            "group": { "type": "string", "description": "Group label to put the note in (created automatically if new)." }
           },
           "required": ["text"]
         }
       },
       {
-        "name": "editNote",
-        "description": "Edit a note.",
+        "name": "addNotes",
+        "description": "Add many notes in one call (best for a brainstorm). Args: notes (required array; each item is a string or an object {text, color?, icon?, group?} with the same meaning as addNote); group (optional default group label for items that have none); color (optional default colour for items that have none). Returns the new ids in order, e.g. n1..n12. Example: {\"notes\":[{\"text\":\"Referral program\",\"color\":\"green\"},\"Cut onboarding steps\"],\"color\":\"yellow\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "id": { "type": "string" },
-            "text": { "type": "string" },
-            "color": { "type": "string", "enum": ["yellow","pink","blue","green","purple","orange"] },
-            "icon": { "type": "string" }
+            "notes": {
+              "type": "array",
+              "description": "Notes to add, in order. Items are plain strings or objects.",
+              "items": {
+                "anyOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "text": { "type": "string" },
+                      "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"] },
+                      "icon": { "type": "string" },
+                      "group": { "type": "string" }
+                    }
+                  }
+                ]
+              }
+            },
+            "group": { "type": "string", "description": "Default group label for notes without their own group." },
+            "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"], "description": "Default colour for notes without their own colour." }
+          },
+          "required": ["notes"]
+        }
+      },
+      {
+        "name": "editNote",
+        "description": "Change a note; only the fields you pass change. Args: id (required, e.g. 'n3' or 3); text (new content); color (yellow | pink | blue | green | purple | orange, or CSS name/hex); icon (idea | todo | question | important | star | warning | an emoji; empty string removes it); group (move the note to this group label, created if new; empty string takes it out of its group). Example: {\"id\":\"n3\",\"text\":\"Offer a 14-day free trial\",\"color\":\"green\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Note id such as 'n3' (the number 3 is accepted too)." },
+            "text": { "type": "string", "description": "New note content." },
+            "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"], "description": "New colour (CSS names / hex mapped to nearest)." },
+            "icon": { "type": "string", "description": "New icon; empty string removes it." },
+            "group": { "type": "string", "description": "Move to this group label; empty string ungroups." }
           },
           "required": ["id"]
         }
       },
       {
         "name": "removeNote",
-        "description": "Remove a note.",
-        "inputSchema": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] }
-      },
-      {
-        "name": "setGroup",
-        "description": "Group notes into a labeled stack.",
+        "description": "Delete a note (groups left empty disappear). Args: id (required, 'n3' or 3; an array of ids deletes several). Example: {\"id\":\"n3\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "noteIds": { "type": "array", "items": { "type": "string" } },
-            "label": { "type": "string" },
-            "color": { "type": "string", "enum": ["yellow","pink","blue","green","purple","orange"] }
+            "id": { "anyOf": [{ "type": "string" }, { "type": "integer" }, { "type": "array", "items": { "type": "string" } }], "description": "Note id, or an array of ids." }
+          },
+          "required": ["id"]
+        }
+      },
+      {
+        "name": "setGroup",
+        "description": "Put notes into a named group (creating it if needed); notes already in another group are moved. Args: noteIds (required: array of ids such as [\"n1\",\"n4\"], or one comma-separated string 'n1,n4'); label (required group name); color (yellow | pink | blue | green | purple | orange, or CSS name/hex: the group's colour; a distinct colour is chosen automatically for new groups when omitted). Unknown ids are skipped and listed in the reply. Example: {\"noteIds\":[\"n1\",\"n2\",\"n3\"],\"label\":\"Growth\",\"color\":\"green\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "noteIds": { "anyOf": [{ "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "integer" }] } }, { "type": "string" }], "description": "Ids of the notes to group: array like [\"n1\",\"n2\"], or a comma-separated string." },
+            "label": { "type": "string", "description": "Group name (matched case-insensitively against existing groups)." },
+            "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"], "description": "Group colour; auto-picked for new groups when omitted." }
           },
           "required": ["noteIds", "label"]
         }
       },
       {
         "name": "ungroup",
-        "description": "Dissolve a group.",
-        "inputSchema": { "type": "object", "properties": { "group": { "type": "string" } }, "required": ["group"] }
+        "description": "Dissolve a group: its notes stay on the board, ungrouped. Args: group (required, the group label). Example: {\"group\":\"Growth\"}.",
+        "inputSchema": { "type": "object", "properties": { "group": { "type": "string", "description": "Group label (case-insensitive)." } }, "required": ["group"] }
       },
       {
         "name": "renameGroup",
-        "description": "Rename a group.",
+        "description": "Rename a group, optionally changing its colour. Args: group (required, current label); newLabel (required); color (optional: yellow | pink | blue | green | purple | orange or CSS name/hex). Example: {\"group\":\"Growth\",\"newLabel\":\"Growth ideas\",\"color\":\"blue\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "group": { "type": "string", "description": "Current group label" },
-            "newLabel": { "type": "string", "description": "New label" },
-            "color": { "type": "string", "enum": ["yellow","pink","blue","green","purple","orange"], "description": "Optionally change color too" }
+            "group": { "type": "string", "description": "Current group label." },
+            "newLabel": { "type": "string", "description": "New group label." },
+            "color": { "type": "string", "enum": ["yellow", "pink", "blue", "green", "purple", "orange"], "description": "Optionally change the colour too." }
           },
           "required": ["group", "newLabel"]
         }
       },
       {
         "name": "getGroup",
-        "description": "Read all notes in a group.",
-        "inputSchema": { "type": "object", "properties": { "group": { "type": "string" } }, "required": ["group"] }
+        "description": "Read the notes of one group, in display order. Args: group (required, label). Returns id, text, colour and icon of each note.",
+        "inputSchema": { "type": "object", "properties": { "group": { "type": "string", "description": "Group label (case-insensitive)." } }, "required": ["group"] }
       },
       {
         "name": "getNotes",
-        "description": "Get all notes, optionally filtered by group.",
-        "inputSchema": { "type": "object", "properties": { "group": { "type": "string" } } }
+        "description": "Read the board: every note with id, text, colour, icon and group, plus the list of groups with colour and note ids. Optional arg: group (label) to read only that group. Use it to see what the user changed.",
+        "inputSchema": { "type": "object", "properties": { "group": { "type": "string", "description": "Only return notes of this group label." } } }
       },
       {
         "name": "setStyle",
-        "description": "Change visual style.",
-        "inputSchema": { "type": "object", "properties": { "bg": { "type": "string" }, "font": { "type": "string" } } }
+        "description": "Change the board's look. Args (all optional): bg (board background, any CSS colour name/hex/rgb(); text colour adapts to stay readable); font (font-family list, e.g. 'Georgia, serif'); reset (true = restore the default look). Example: {\"bg\":\"#FDF6E3\",\"font\":\"Georgia, serif\"}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "bg": { "type": "string", "description": "Board background colour (CSS name, hex, rgb())." },
+            "font": { "type": "string", "description": "Font-family list." },
+            "reset": { "type": "boolean", "description": "true restores the default background and font." }
+          }
+        }
       },
       {
         "name": "clearAll",
-        "description": "Remove all notes and groups.",
+        "description": "Delete every note and group and restart ids from n1. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "export",
-        "description": "Export all as JSON.",
+        "description": "Export the whole board as compact JSON: notes (id, text, color, icon, group), groups (label, color, noteIds) and the board order. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
       }
     ]
@@ -109,799 +154,909 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #F5F0E8;
-      --text: #2D2A26;
-      --text-dim: rgba(45,42,38,0.4);
-      --note-shadow: 0 1px 4px rgba(0,0,0,0.08), 0 3px 10px rgba(0,0,0,0.05);
-      --note-hover: 0 4px 14px rgba(0,0,0,0.1);
-      --yellow: #FFF9C4; --yellow-edge: #F0D800;
-      --pink: #FCE4EC; --pink-edge: #F48FB1;
-      --blue: #E3F2FD; --blue-edge: #64B5F6;
-      --green: #E8F5E9; --green-edge: #81C784;
-      --purple: #F3E5F5; --purple-edge: #CE93D8;
-      --orange: #FFF3E0; --orange-edge: #FFB74D;
+      --bg: #FFFFFF; --bg-subtle: #F8FAFC; --bg-inset: #F1F5F9;
+      --border: #E2E8F0; --border-strong: #CBD5E1;
+      --text: #0F172A; --text-2: #475569; --text-muted: #94A3B8;
+      --accent: #2563EB; --accent-hover: #1D4ED8; --accent-soft: #DBEAFE;
+      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
+      --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+      --board: #F8FAFC;
+      --dot: #D5DCE6;
+      --note-text: #1F2937;
+      --note-shadow: 0 1px 2px rgba(15,23,42,0.10), 0 4px 10px rgba(15,23,42,0.07);
+      --note-hover: 0 2px 4px rgba(15,23,42,0.12), 0 10px 20px rgba(15,23,42,0.12);
+      --yellow: #FFF2A8; --yellow-edge: #EAB308;
+      --pink: #FFD6E3; --pink-edge: #EC4899;
+      --blue: #CDE6FF; --blue-edge: #3B82F6;
+      --green: #D2F1DB; --green-edge: #22C55E;
+      --purple: #E4D7FB; --purple-edge: #8B5CF6;
+      --orange: #FFDFBD; --orange-edge: #F97316;
+      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
     }
-
     body.dark {
-      --bg: #1A1816;
-      --text: #F0EBE3;
-      --text-dim: rgba(240,235,227,0.3);
-      --note-shadow: 0 1px 4px rgba(0,0,0,0.25), 0 3px 10px rgba(0,0,0,0.15);
-      --note-hover: 0 4px 14px rgba(0,0,0,0.3);
-      --yellow: #4A4520; --yellow-edge: #BBA820;
-      --pink: #4A2030; --pink-edge: #C06080;
-      --blue: #1A3048; --blue-edge: #4090D0;
-      --green: #1A3A20; --green-edge: #50A060;
-      --purple: #3A1A48; --purple-edge: #A060C0;
-      --orange: #4A3018; --orange-edge: #D09040;
+      --bg: #0F172A; --bg-subtle: #1E293B; --bg-inset: #0B1220;
+      --border: #334155; --border-strong: #475569;
+      --text: #F1F5F9; --text-2: #94A3B8; --text-muted: #64748B;
+      --accent: #60A5FA; --accent-hover: #93C5FD; --accent-soft: #1E3A5F;
+      --board: #0B1220;
+      --dot: #1E293B;
+      --note-text: #F1F5F9;
+      --note-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 4px 10px rgba(0,0,0,0.25);
+      --note-hover: 0 2px 4px rgba(0,0,0,0.5), 0 10px 20px rgba(0,0,0,0.4);
+      --yellow: #4D4619; --yellow-edge: #CA9A04;
+      --pink: #4F2236; --pink-edge: #DB6A97;
+      --blue: #1B3550; --blue-edge: #4A9AE8;
+      --green: #1B3F2A; --green-edge: #4CB070;
+      --purple: #3A2455; --purple-edge: #9B6FE0;
+      --orange: #4F3118; --orange-edge: #E08A3A;
     }
+    .yellow { --n-bg: var(--yellow); --n-edge: var(--yellow-edge); }
+    .pink { --n-bg: var(--pink); --n-edge: var(--pink-edge); }
+    .blue { --n-bg: var(--blue); --n-edge: var(--blue-edge); }
+    .green { --n-bg: var(--green); --n-edge: var(--green-edge); }
+    .purple { --n-bg: var(--purple); --n-edge: var(--purple-edge); }
+    .orange { --n-bg: var(--orange); --n-edge: var(--orange-edge); }
 
+    html, body { height: 100%; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      transition: background 0.4s, color 0.3s;
+      font-family: var(--font); font-size: 13px; line-height: 1.5;
+      background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; overflow: hidden;
+      transition: background 160ms, color 160ms;
     }
+    button, input { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible { outline: none; box-shadow: var(--focus); }
 
-    .header {
-      display: flex;
-      align-items: center;
-      padding: 10px 14px 6px;
-      gap: 8px;
-      flex-shrink: 0;
-    }
+    /* Toolbar */
+    .toolbar { height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
+    .toolbar .tb-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+    .toolbar h1 { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .badge { background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 8px; border-radius: 9px; min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
+    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text-2); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background 140ms, color 140ms, border-color 140ms; }
+    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .btn:hover { background: var(--bg-inset); color: var(--text); border-color: var(--border-strong); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    body.dark .btn.primary { color: #0F172A; }
+    .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+    body.dark .btn.primary:hover { color: #0F172A; }
+    @media (max-width: 340px) { .btn span { display: none; } .btn { padding: 0 8px; } }
 
-    .header h1 { font-size: 14px; font-weight: 600; flex: 1; opacity: 0.8; }
-    .count-badge { font-size: 11px; font-weight: 600; color: var(--text-dim); }
-
-    .hdr-btn {
-      height: 26px; padding: 0 10px; border-radius: 6px;
-      border: 1.5px solid var(--text-dim); background: transparent;
-      color: var(--text); font-size: 11px; font-weight: 600;
-      cursor: pointer; opacity: 0.5; transition: all 0.2s;
-    }
-    .hdr-btn:hover { opacity: 0.9; }
-
-    .group-input-row {
-      display: none;
-      padding: 0 14px 6px;
-      gap: 6px;
-      align-items: center;
-      flex-shrink: 0;
-    }
+    .group-input-row { display: none; padding: 6px 12px; gap: 8px; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
     .group-input-row.active { display: flex; }
-    .group-input {
-      flex: 1; height: 28px; border-radius: 6px; border: 1.5px solid var(--text-dim);
-      background: transparent; color: var(--text); font-size: 12px; padding: 0 8px;
-      outline: none;
-    }
-    .group-input:focus { border-color: var(--blue-edge); }
-    .group-input-ok, .group-input-cancel {
-      height: 28px; padding: 0 10px; border-radius: 6px; border: none;
-      font-size: 11px; font-weight: 600; cursor: pointer;
-    }
-    .group-input-ok { background: var(--blue-edge); color: white; }
-    .group-input-cancel { background: transparent; color: var(--text); opacity: 0.5; }
+    .group-input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font-size: 13px; padding: 0 10px; outline: none; }
+    .group-input:focus { border-color: var(--accent); }
 
+    /* Board */
     .board {
-      flex: 1; overflow-y: auto; padding: 6px 12px 14px;
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      grid-auto-rows: min-content;
-      gap: 8px;
-      align-items: start;
+      flex: 1; min-height: 0; overflow-y: auto; padding: 12px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; align-items: flex-start;
+      background-color: var(--board);
+      background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+      background-size: 16px 16px;
+      transition: background-color 300ms;
     }
-    .board::-webkit-scrollbar { width: 4px; }
-    .board::-webkit-scrollbar-thumb { background: var(--text-dim); border-radius: 2px; }
+    .board.is-empty { align-content: center; }
+    .board::-webkit-scrollbar { width: 6px; }
+    .board::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
 
     /* Note */
     .note {
-      min-height: 68px;
-      overflow: hidden;
-      border-radius: 5px;
-      padding: 8px 10px;
-      position: relative;
+      --rot: 0deg;
+      position: relative; width: 100%; min-height: 76px; padding: 10px 12px 12px;
+      background: var(--n-bg); color: var(--note-text);
+      border-radius: 4px 4px 4px 14px; border-top: 3px solid var(--n-edge);
       box-shadow: var(--note-shadow);
-      transition: box-shadow 0.2s, transform 0.15s, opacity 0.2s;
-      cursor: grab;
-      display: flex;
-      flex-direction: column;
-      animation: noteIn 0.2s ease-out;
-      border-left: 3px solid transparent;
+      transform: rotate(var(--rot));
+      transition: box-shadow 160ms, transform 160ms, opacity 160ms;
+      cursor: grab; display: flex; gap: 6px; align-items: flex-start;
     }
-    .note:hover { box-shadow: var(--note-hover); transform: translateY(-1px); }
-    .note.dragging { opacity: 0.3; transform: scale(0.95); }
-    .note.drop-before { box-shadow: -3px 0 0 0 var(--blue-edge), var(--note-shadow); }
-    .note.drop-after { box-shadow: 3px 0 0 0 var(--blue-edge), var(--note-shadow); }
-
-    @keyframes noteIn {
-      from { opacity: 0; transform: scale(0.93); }
-      to { opacity: 1; transform: scale(1); }
+    .board > .note { width: 150px; flex: 0 0 150px; }
+    .note:hover { box-shadow: var(--note-hover); transform: rotate(0deg) translateY(-1px); z-index: 2; }
+    .note.dragging { opacity: 0.35; transform: scale(0.97); }
+    .note.drop-before { box-shadow: 0 -3px 0 0 var(--accent), var(--note-shadow); }
+    .note.drop-after { box-shadow: 0 3px 0 0 var(--accent), var(--note-shadow); }
+    .board > .note.drop-before { box-shadow: -3px 0 0 0 var(--accent), var(--note-shadow); }
+    .board > .note.drop-after { box-shadow: 3px 0 0 0 var(--accent), var(--note-shadow); }
+    .note.fresh { animation: noteIn 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
+    @keyframes noteIn { from { opacity: 0; transform: translateY(-10px) scale(0.92); } to { opacity: 1; transform: rotate(var(--rot)); } }
+    .note.flash, .stack.flash .stack-front { animation: noteFlash 1.7s ease-out; }
+    @keyframes noteFlash {
+      0% { box-shadow: 0 0 0 0 var(--accent), var(--note-shadow); }
+      20% { box-shadow: 0 0 0 4px var(--accent), 0 0 24px 4px var(--accent); }
+      100% { box-shadow: 0 0 0 0 transparent, var(--note-shadow); }
     }
+    .note::after { content: ''; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.10) 50%); border-bottom-right-radius: 4px; pointer-events: none; }
 
-    .note.yellow { background: var(--yellow); border-left-color: var(--yellow-edge); }
-    .note.pink { background: var(--pink); border-left-color: var(--pink-edge); }
-    .note.blue { background: var(--blue); border-left-color: var(--blue-edge); }
-    .note.green { background: var(--green); border-left-color: var(--green-edge); }
-    .note.purple { background: var(--purple); border-left-color: var(--purple-edge); }
-    .note.orange { background: var(--orange); border-left-color: var(--orange-edge); }
-
-    .note-icon { font-size: 12px; margin-bottom: 3px; }
-    .note-text {
-      font-size: 12px; line-height: 1.5; flex: 1; outline: none;
-      word-break: break-word; white-space: pre-wrap; overflow-wrap: break-word;
-      min-height: 1.4em; cursor: text;
+    .n-icon { flex-shrink: 0; font-size: 14px; line-height: 20px; }
+    .n-text {
+      flex: 1; min-width: 0; font-size: 13px; line-height: 1.55; outline: none;
+      white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-height: 1.55em; cursor: text;
     }
-    .note-text:focus { background: rgba(255,255,255,0.15); border-radius: 3px; padding: 2px 4px; margin: -2px -4px; }
-    .note-id { font-size: 8px; opacity: 0.25; position: absolute; bottom: 3px; right: 5px; }
-    .note-delete {
-      position: absolute; top: 3px; right: 5px; background: none; border: none;
-      color: var(--text); opacity: 0; cursor: pointer; font-size: 13px; line-height: 1; transition: opacity 0.15s;
+    .n-text:focus { background: rgba(255,255,255,0.35); border-radius: 3px; box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
+    body.dark .n-text:focus { background: rgba(255,255,255,0.08); box-shadow: 0 0 0 3px rgba(255,255,255,0.08); }
+    .n-text:empty::before { content: attr(data-ph); opacity: 0.45; }
+    .n-id { position: absolute; left: 12px; bottom: 3px; font-size: 9px; opacity: 0.35; letter-spacing: 0.03em; pointer-events: none; }
+    .n-del {
+      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border: none; background: transparent; border-radius: 6px;
+      color: inherit; opacity: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: opacity 140ms, background 140ms;
     }
-    .note:hover .note-delete { opacity: 0.3; }
-    .note-delete:hover { opacity: 0.8 !important; }
+    .n-del svg { width: 12px; height: 12px; }
+    .note:hover .n-del, .n-del:focus-visible { opacity: 0.55; }
+    .n-del:hover { opacity: 1 !important; background: rgba(239,68,68,0.18); }
+    .n-dots { position: absolute; right: 18px; bottom: 5px; display: flex; gap: 3px; opacity: 0; transition: opacity 140ms; }
+    .note:hover .n-dots { opacity: 1; }
+    .n-dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25); background: var(--n-bg); cursor: pointer; }
+    body.dark .n-dot { border-color: rgba(255,255,255,0.3); }
+    .n-dot[data-c="yellow"] { background: var(--yellow-edge); } .n-dot[data-c="pink"] { background: var(--pink-edge); }
+    .n-dot[data-c="blue"] { background: var(--blue-edge); } .n-dot[data-c="green"] { background: var(--green-edge); }
+    .n-dot[data-c="purple"] { background: var(--purple-edge); } .n-dot[data-c="orange"] { background: var(--orange-edge); }
+    .n-dot:hover { transform: scale(1.3); }
+    .n-dot.cur { box-shadow: 0 0 0 2px var(--note-text); }
 
-    /* Stack collapsed */
-    .stack {
-      position: relative;
-      cursor: pointer;
-      min-height: 68px;
-      max-height: 120px;
-      overflow: hidden;
-      transition: all 0.2s;
-    }
-    .stack.dragging { opacity: 0.3; transform: scale(0.95); }
-    .stack.drop-over { outline: 2px dashed var(--blue-edge); outline-offset: 2px; border-radius: 7px; }
-    .stack.drop-before { border-left: 3px solid var(--blue-edge); }
-    .stack.drop-after { border-right: 3px solid var(--blue-edge); }
+    /* Collapsed stack */
+    .stack { position: relative; width: 150px; flex: 0 0 150px; min-height: 76px; cursor: pointer; padding-bottom: 6px; padding-right: 6px; }
+    .stack.dragging { opacity: 0.35; }
+    .stack.drop-over { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 6px; }
+    .stack.drop-before { box-shadow: -3px 0 0 0 var(--accent); }
+    .stack.drop-after { box-shadow: 3px 0 0 0 var(--accent); }
+    .stack-behind { position: absolute; inset: 0; border-radius: 4px; background: var(--n-bg); border-top: 3px solid var(--n-edge); box-shadow: var(--note-shadow); }
+    .stack-behind:nth-child(1) { transform: translate(6px, 6px) rotate(1deg); opacity: 0.5; }
+    .stack-behind:nth-child(2) { transform: translate(3px, 3px) rotate(-0.6deg); opacity: 0.75; }
+    .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border-radius: 4px; border-top: 3px solid var(--n-edge); box-shadow: var(--note-shadow); }
+    .stack-label { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .stack-preview { font-size: 12.5px; line-height: 1.45; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 
-    .stack-behind {
-      position: absolute; top: 0; left: 0; right: 0; height: 100%;
-      border-radius: 5px; border-left: 3px solid transparent; box-shadow: var(--note-shadow);
-    }
-    .stack-behind:nth-child(1) { transform: translate(3px, 3px) rotate(0.8deg); opacity: 0.35; z-index: 0; }
-    .stack-behind:nth-child(2) { transform: translate(1.5px, 1.5px) rotate(-0.4deg); opacity: 0.55; z-index: 1; }
-
-    .stack-front {
-      position: relative; z-index: 2; border-radius: 5px; padding: 8px 10px;
-      min-height: 68px; box-shadow: var(--note-shadow); border-left: 3px solid transparent;
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-
-    .stack-front.yellow, .stack-behind.yellow { background: var(--yellow); border-left-color: var(--yellow-edge); }
-    .stack-front.pink, .stack-behind.pink { background: var(--pink); border-left-color: var(--pink-edge); }
-    .stack-front.blue, .stack-behind.blue { background: var(--blue); border-left-color: var(--blue-edge); }
-    .stack-front.green, .stack-behind.green { background: var(--green); border-left-color: var(--green-edge); }
-    .stack-front.purple, .stack-behind.purple { background: var(--purple); border-left-color: var(--purple-edge); }
-    .stack-front.orange, .stack-behind.orange { background: var(--orange); border-left-color: var(--orange-edge); }
-
-    .stack-label {
-      font-size: 9px; font-weight: 700; opacity: 0.5;
-      text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px;
-    }
-    .stack-label .cnt { font-weight: 500; opacity: 0.7; }
-    .stack-preview {
-      font-size: 12px; line-height: 1.4; opacity: 0.85;
-      overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-    }
-
-    /* Expanded group — full width container with own grid */
+    /* Expanded group = column card */
     .group-expanded {
-      grid-column: 1 / -1;
-      border: 1px solid var(--text-dim);
-      border-radius: 7px;
-      padding: 6px;
-      transition: border-color 0.2s;
+      flex: 1 1 230px; min-width: min(230px, 100%); max-width: 100%;
+      background: color-mix(in srgb, var(--bg) 70%, transparent);
+      border: 1px solid var(--border); border-top: 3px solid var(--n-edge);
+      border-radius: 12px; padding: 8px 10px 10px;
+      transition: border-color 160ms, box-shadow 160ms, background 160ms;
     }
-    .group-expanded.drop-over { border-color: var(--blue-edge); }
+    .group-expanded.drop-over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+    .group-expanded.flash { animation: groupFlash 1.7s ease-out; }
+    @keyframes groupFlash { 0% { box-shadow: 0 0 0 0 var(--accent); } 20% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+    .g-head { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; min-height: 28px; }
+    .g-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 2px 10px; border-radius: 8px; background: var(--n-bg); color: var(--note-text); font-size: 12px; font-weight: 700; cursor: text; }
+    .g-chip .g-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
+    .g-chip .g-label:focus { background: rgba(255,255,255,0.4); border-radius: 3px; }
+    .g-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .g-spacer { flex: 1; }
+    .g-btn { width: 24px; height: 24px; padding: 0; border: none; background: transparent; border-radius: 6px; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background 140ms, color 140ms; }
+    .g-btn svg { width: 14px; height: 14px; }
+    .g-btn:hover { background: var(--bg-inset); color: var(--text); }
+    .g-btn.del:hover { background: rgba(239,68,68,0.15); color: var(--danger); }
+    .g-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: start; }
+    .g-empty { grid-column: 1 / -1; text-align: center; color: var(--text-muted); font-size: 12px; padding: 14px 0; border: 1px dashed var(--border-strong); border-radius: 8px; }
 
-    .group-exp-header {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 2px 4px 6px;
-      cursor: pointer;
-    }
-    .group-exp-label {
-      font-size: 10px; font-weight: 700; opacity: 0.45;
-      text-transform: uppercase; letter-spacing: 0.05em;
-    }
-    .group-exp-line { flex: 1; height: 1px; background: var(--text-dim); opacity: 0.3; }
-    .group-exp-close, .group-exp-del {
-      font-size: 11px; opacity: 0.3; border: none; background: none;
-      color: var(--text); cursor: pointer; padding: 0 4px;
-    }
-    .group-exp-close:hover { opacity: 0.7; }
-    .group-exp-del:hover { opacity: 0.7; color: #E74C3C; }
+    /* Empty state */
+    .empty { flex: 1 1 100%; align-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px 12px; text-align: center; color: var(--text-muted); min-height: 160px; }
+    .empty svg { width: 36px; height: 36px; margin-bottom: 4px; }
+    .empty .e-title { font-size: 13px; font-weight: 500; color: var(--text-2); }
+    .empty .e-hint { font-size: 12px; line-height: 1.5; max-width: 240px; }
+    .empty .e-hint b { color: var(--text-2); font-weight: 500; }
 
-    .group-exp-notes {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
-      grid-auto-rows: min-content;
-      gap: 6px;
-      align-items: start;
+    @media (max-height: 320px) {
+      .board { padding: 8px; gap: 8px; }
+      .empty { padding: 8px; min-height: 0; }
+      .empty .e-hint { display: none; }
     }
-    .group-exp-notes .note { min-height: 68px; animation: noteIn 0.15s ease-out; }
-
-    .empty {
-      grid-column: 1 / -1; display: flex; flex-direction: column;
-      align-items: center; justify-content: center; gap: 6px;
-      opacity: 0.25; padding: 40px 0;
-    }
-    .empty-icon { font-size: 28px; }
-    .empty-text { font-size: 12px; }
+    @media (max-width: 300px) { .board > .note, .stack { width: 100%; flex: 1 1 100%; } }
+    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-  <div class="header">
+  <div class="toolbar">
+    <svg class="tb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
     <h1>Notes</h1>
-    <span class="count-badge" id="countBadge">0</span>
-    <button class="hdr-btn" id="btnGroup">+ Group</button>
-    <button class="hdr-btn" id="btnAdd">+ Note</button>
+    <span class="badge" id="countBadge">0</span>
+    <button class="btn" id="btnGroup" title="Add an empty group">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><line x1="17.5" y1="14" x2="17.5" y2="21"/><line x1="14" y1="17.5" x2="21" y2="17.5"/></svg>
+      <span>Group</span>
+    </button>
+    <button class="btn primary" id="btnAdd" title="Add a note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span>Note</span>
+    </button>
   </div>
   <div class="group-input-row" id="groupInputRow">
-    <input class="group-input" id="groupInput" placeholder="Group name..." />
-    <button class="group-input-ok" id="groupInputOk">OK</button>
-    <button class="group-input-cancel" id="groupInputCancel">Cancel</button>
+    <input class="group-input" id="groupInput" placeholder="Group name..." maxlength="60" />
+    <button class="btn primary" id="groupInputOk"><span style="display:inline">OK</span></button>
+    <button class="btn" id="groupInputCancel"><span style="display:inline">Cancel</span></button>
   </div>
   <div class="board" id="board"></div>
 
   <script>
-    const ICONS = { idea:'\u{1F4A1}', todo:'\u2705', question:'\u2753', important:'\u{1F525}', star:'\u2B50', warning:'\u26A0\uFE0F' };
-    const COLORS = ['yellow','pink','blue','green','purple','orange'];
-    const esc = s => s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const ic = s => s ? (ICONS[s]||s) : '';
+    const ICONS = { idea: '\u{1F4A1}', todo: '✅', question: '❓', important: '\u{1F525}', star: '⭐', warning: '⚠️' };
+    const ICON_ALIASES = { bulb: 'idea', lightbulb: 'idea', light: 'idea', task: 'todo', check: 'todo', done: 'todo', checkbox: 'todo', '?': 'question', ask: 'question', fire: 'important', urgent: 'important', priority: 'important', warn: 'warning', alert: 'warning', caution: 'warning', risk: 'warning', favorite: 'star', fav: 'star' };
+    const COLORS = ['yellow', 'pink', 'blue', 'green', 'purple', 'orange'];
+    const COLOR_RGB = { yellow: [250, 204, 21], pink: [236, 72, 153], blue: [59, 130, 246], green: [34, 197, 94], purple: [139, 92, 246], orange: [249, 115, 22] };
+    const COLOR_ALIASES = { red: 'pink', rose: 'pink', magenta: 'pink', salmon: 'pink', gold: 'yellow', amber: 'yellow', lime: 'green', teal: 'green', cyan: 'blue', navy: 'blue', indigo: 'purple', violet: 'purple', lavender: 'purple', brown: 'orange',
+      '黃': 'yellow', '黃色': 'yellow', '粉': 'pink', '粉紅': 'pink', '粉色': 'pink', '紅': 'pink', '紅色': 'pink', '藍': 'blue', '藍色': 'blue', '綠': 'green', '綠色': 'green', '紫': 'purple', '紫色': 'purple', '橘': 'orange', '橙': 'orange', '橘色': 'orange', '橙色': 'orange' };
+    const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const $ = id => document.getElementById(id);
+    const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    const UP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>';
+    const EMPTY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
 
-    let S = {
-      notes: {},       // { n1: { text, color, icon, group } }
-      groups: {},      // { g1: { label, color } }
-      expanded: {},    // { g1: true }
-      order: [],       // ['n1', 'g1', 'n5', ...] — board-level order (ungrouped notes + groups)
-      groupOrder: {},  // { g1: ['n2','n3'] } — note order within each group
-      nextId: 1,
-      nextGroupId: 1
-    };
+    const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
+    const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
+    let S = newState();
+    function newState() { return { notes: {}, groups: {}, expanded: {}, order: [], groupOrder: {}, nextId: 1, nextGroupId: 1 }; }
     let styleLock = { bg: false };
-    let dragNoteId = null;   // dragging a note
-    let dragGroupId = null;  // dragging a group stack
+    let dragNoteId = null, dragGroupId = null;
+    const newEmpty = new Set();             // notes created by the user's "+ Note" that are still blank
+    let fx = { fresh: new Set(), flashNotes: [], flashGroups: [] };   // visual effects for the next render
 
-    // ---- Persistence ----
-    function save() {
-      try { localStorage.setItem('mup-notes-state', JSON.stringify(S)); } catch {}
-      const nc = Object.keys(S.notes).length, gc = Object.keys(S.groups).length;
-      mup.updateState(`${nc} notes, ${gc} groups`, { notes: nc, groups: gc });
+    // ---------- helpers ----------
+    const snip = (t, n = 40) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
+    const rotFor = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return ((h % 5) - 2) * 0.45; };
+
+    let _cx = null;
+    function cssRGB(c) {
+      if (!_cx) _cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      _cx.clearRect(0, 0, 1, 1); _cx.fillStyle = '#000'; _cx.fillStyle = c; _cx.fillRect(0, 0, 1, 1);
+      const d = _cx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2]];
     }
-    function load() {
-      try {
-        const r = JSON.parse(localStorage.getItem('mup-notes-state'));
-        if (r && r.notes) S = { ...S, ...r };
-        // Migrate: ensure order/groupOrder exist
-        if (!S.order) S.order = [];
-        if (!S.groupOrder) S.groupOrder = {};
-        if (!S.expanded) S.expanded = {};
-        rebuildOrder();
-      } catch {}
+    function validCss(c) { return typeof c === 'string' && c.trim() && c.length < 80 && window.CSS && CSS.supports && CSS.supports('color', c.trim()); }
+    // -> { value } | { error }
+    function normColor(c) {
+      if (c === undefined || c === null || c === '') return { value: undefined };
+      if (typeof c !== 'string') return { error: `color ${JSON.stringify(c)} is not a string. Use one of: ${COLORS.join(', ')} (or a CSS colour / hex).` };
+      const k = c.trim().toLowerCase();
+      if (COLORS.includes(k)) return { value: k };
+      if (COLOR_ALIASES[k]) return { value: COLOR_ALIASES[k], note: `${c} -> ${COLOR_ALIASES[k]}` };
+      if (validCss(k)) {
+        const [r, g, b] = cssRGB(k);
+        let best = 'yellow', bd = Infinity;
+        for (const n of COLORS) { const [R, G, B] = COLOR_RGB[n]; const d = (r - R) ** 2 + (g - G) ** 2 + (b - B) ** 2; if (d < bd) { bd = d; best = n; } }
+        return { value: best, note: `${c} -> ${best}` };
+      }
+      return { error: `color "${String(c).slice(0, 30)}" is not recognised. Use one of: ${COLORS.join(', ')} (CSS names like "red" or hex like "#3b82f6" also work).` };
+    }
+    function normIcon(i) {
+      if (i === undefined || i === null) return { value: undefined };
+      if (typeof i !== 'string') return { value: undefined };
+      const t = i.trim();
+      if (t === '') return { value: '' };
+      const k = t.toLowerCase();
+      if (ICONS[k]) return { value: k };
+      if (ICON_ALIASES[k]) return { value: ICON_ALIASES[k] };
+      if (Array.from(t).length <= 3 && /[^ -~]/.test(t)) return { value: t };
+      return { value: '', note: `icon "${t.slice(0, 20)}" ignored (use idea, todo, question, important, star, warning or an emoji)` };
+    }
+    const ic = s => s ? (ICONS[s] || s) : '';
+    function normNoteId(v) {
+      if (typeof v === 'number' && Number.isFinite(v)) return 'n' + Math.trunc(v);
+      if (typeof v !== 'string') return '';
+      const t = v.trim().replace(/^#/, '');
+      if (/^\d+$/.test(t)) return 'n' + t;
+      return /^n\d+$/i.test(t) ? t.toLowerCase() : t;
+    }
+    function cleanLabel(v) { return v === undefined || v === null ? '' : String(v).replace(/\s+/g, ' ').trim().slice(0, 60); }
+    function cleanNoteText(v) { return v === undefined || v === null ? '' : String(v).replace(/\r\n/g, '\n').trim().slice(0, 2000); }
+    function idsHint() {
+      const ids = Object.keys(S.notes);
+      if (!ids.length) return 'The board has no notes yet.';
+      return `Existing ids: ${ids.slice(0, 40).join(', ')}${ids.length > 40 ? ', ...' : ''}.`;
+    }
+    function groupsHint() {
+      const g = Object.values(S.groups).map(x => x.label);
+      return g.length ? `Existing groups: ${g.map(x => `"${x}"`).join(', ')}.` : 'There are no groups yet.';
     }
 
-    // Ensure all notes/groups are in order arrays
-    function rebuildOrder() {
-      const inOrder = new Set(S.order);
-      const inGroupOrder = new Set();
-      for (const arr of Object.values(S.groupOrder)) arr.forEach(id => inGroupOrder.add(id));
-
-      // Add missing groups
-      for (const gid of Object.keys(S.groups)) {
-        if (!inOrder.has(gid)) S.order.push(gid);
-        if (!S.groupOrder[gid]) S.groupOrder[gid] = [];
-      }
-      // Add missing ungrouped notes
-      for (const [nid, note] of Object.entries(S.notes)) {
-        if (note.group) {
-          const ge = findGroupEntry(note.group);
-          if (ge) {
-            const gid = ge[0];
-            if (!S.groupOrder[gid]) S.groupOrder[gid] = [];
-            if (!S.groupOrder[gid].includes(nid)) S.groupOrder[gid].push(nid);
-          }
-        } else {
-          if (!inOrder.has(nid) && !inGroupOrder.has(nid)) S.order.push(nid);
-        }
-      }
-      // Remove stale entries
-      S.order = S.order.filter(id => S.notes[id] || S.groups[id]);
-      for (const gid of Object.keys(S.groupOrder)) {
-        S.groupOrder[gid] = S.groupOrder[gid].filter(nid => S.notes[nid]);
-      }
+    // ---------- model / lookup ----------
+    function findGroupEntry(ref) {
+      if (ref === undefined || ref === null) return undefined;
+      const t = String(ref).replace(/\s+/g, ' ').trim();
+      if (!t) return undefined;
+      const entries = Object.entries(S.groups);
+      return entries.find(([, g]) => g.label === t) || entries.find(([, g]) => g.label.toLowerCase() === t.toLowerCase()) || entries.find(([gid]) => gid === t);
     }
-
-    // ---- Helpers ----
-    function findGroupEntry(label) {
-      return Object.entries(S.groups).find(([,g]) => g.label === label);
+    function nextFreeColor() {
+      const used = new Set(Object.values(S.groups).map(g => g.color));
+      return COLORS.find(c => !used.has(c)) || COLORS[Object.keys(S.groups).length % COLORS.length];
     }
     function ensureGroup(label, color) {
       let e = findGroupEntry(label);
       if (!e) {
         const gid = 'g' + S.nextGroupId++;
-        S.groups[gid] = { label, color: color || 'yellow' };
+        S.groups[gid] = { label, color: color || nextFreeColor() };
         S.groupOrder[gid] = [];
-        if (!S.order.includes(gid)) S.order.push(gid);
+        S.expanded[gid] = true;
+        S.order.push(gid);
         e = [gid, S.groups[gid]];
-      }
+      } else if (color) e[1].color = color;
       return e;
     }
-    function addNoteToGroup(nid, groupLabel) {
-      const [gid] = ensureGroup(groupLabel);
-      S.notes[nid].group = groupLabel;
-      // Remove from board order
-      S.order = S.order.filter(id => id !== nid);
-      // Add to group order if not there
-      if (!S.groupOrder[gid]) S.groupOrder[gid] = [];
-      if (!S.groupOrder[gid].includes(nid)) S.groupOrder[gid].push(nid);
+    function detach(nid) {
+      S.order = S.order.filter(x => x !== nid);
+      for (const g of Object.keys(S.groupOrder)) S.groupOrder[g] = S.groupOrder[g].filter(x => x !== nid);
     }
-    function removeNoteFromGroup(nid) {
-      const note = S.notes[nid];
-      if (!note || !note.group) return;
-      const ge = findGroupEntry(note.group);
-      if (ge) {
-        const gid = ge[0];
-        S.groupOrder[gid] = (S.groupOrder[gid] || []).filter(id => id !== nid);
-      }
-      note.group = null;
-      if (!S.order.includes(nid)) S.order.push(nid);
+    function placeInGroup(nid, gid, idx) {
+      detach(nid);
+      const arr = S.groupOrder[gid] || (S.groupOrder[gid] = []);
+      if (idx === undefined || idx < 0 || idx > arr.length) arr.push(nid); else arr.splice(idx, 0, nid);
+      S.notes[nid].group = S.groups[gid].label;
     }
-    function cleanGroups(keepEmpty) {
-      if (keepEmpty) return;
+    function placeOnBoard(nid, idx) {
+      detach(nid);
+      S.notes[nid].group = null;
+      if (idx === undefined || idx < 0 || idx > S.order.length) S.order.push(nid); else S.order.splice(idx, 0, nid);
+    }
+    function cleanGroups() {
       for (const [gid, g] of Object.entries(S.groups)) {
-        if ((S.groupOrder[gid] || []).length === 0 && !S.expanded[gid]) {
-          delete S.groups[gid];
-          delete S.groupOrder[gid];
-          delete S.expanded[gid];
+        if ((S.groupOrder[gid] || []).length === 0 && !g.pinned) {
+          delete S.groups[gid]; delete S.groupOrder[gid]; delete S.expanded[gid];
           S.order = S.order.filter(id => id !== gid);
         }
       }
     }
-    function notesInGroup(label) {
-      const ge = findGroupEntry(label);
-      if (!ge) return [];
-      return (S.groupOrder[ge[0]] || []).map(id => ({ id, ...S.notes[id] })).filter(n => n.text !== undefined);
+    function dissolveGroup(gid) {
+      const nids = [...(S.groupOrder[gid] || [])];
+      let idx = S.order.indexOf(gid);
+      if (idx < 0) idx = S.order.length;
+      S.order.splice(idx, 1, ...nids);
+      nids.forEach(n => { if (S.notes[n]) S.notes[n].group = null; });
+      delete S.groups[gid]; delete S.groupOrder[gid]; delete S.expanded[gid];
+      return nids;
+    }
+    function removeNoteData(nid) { detach(nid); delete S.notes[nid]; newEmpty.delete(nid); }
+    function notesOf(gid) { return (S.groupOrder[gid] || []).filter(id => S.notes[id]); }
+    function noteView(id) { const n = S.notes[id]; return { id, text: n.text, color: n.color, icon: n.icon || '', group: n.group || null }; }
+    function boardIds() { return Object.keys(S.notes); }
+
+    function rebuildOrder() {
+      if (!S.order) S.order = []; if (!S.groupOrder) S.groupOrder = {}; if (!S.expanded) S.expanded = {};
+      const inGroup = new Set();
+      for (const gid of Object.keys(S.groups)) {
+        if (!S.groupOrder[gid]) S.groupOrder[gid] = [];
+        if (!S.order.includes(gid)) S.order.push(gid);
+      }
+      for (const [nid, note] of Object.entries(S.notes)) {
+        if (note.group) {
+          const ge = findGroupEntry(note.group);
+          if (ge) { const arr = S.groupOrder[ge[0]]; if (!arr.includes(nid)) arr.push(nid); inGroup.add(nid); continue; }
+          note.group = null;
+        }
+        if (!S.order.includes(nid)) S.order.push(nid);
+      }
+      S.order = S.order.filter(id => (S.notes[id] && !inGroup.has(id)) || S.groups[id]);
+      S.order = S.order.filter((id, i) => S.order.indexOf(id) === i);
+      for (const gid of Object.keys(S.groupOrder)) S.groupOrder[gid] = S.groupOrder[gid].filter(n => S.notes[n]);
     }
 
-    // ---- Render ----
-    function render() {
-      const board = document.getElementById('board');
-      const badge = document.getElementById('countBadge');
-      if (!board || !badge) return;
-
-      const nc = Object.keys(S.notes).length;
-      badge.textContent = nc;
-      board.innerHTML = '';
-
-      const hasExpandedEmpty = Object.entries(S.groups).some(([gid]) => S.expanded[gid]);
-      if (nc === 0 && !hasExpandedEmpty) {
-        board.innerHTML = '<div class="empty"><div class="empty-icon">&#128196;</div><div class="empty-text">No notes yet</div></div>';
-        save(); return;
+    // ---------- persistence + state ----------
+    function persist() { try { localStorage.setItem('mup-notes-state', JSON.stringify(S)); } catch (e) {} }
+    function load() {
+      try {
+        const r = JSON.parse(localStorage.getItem('mup-notes-state'));
+        if (r && r.notes) { S = { ...newState(), ...r }; rebuildOrder(); cleanGroups(); }
+      } catch (e) {}
+    }
+    function pushState() {
+      const ids = boardIds();
+      const gs = Object.entries(S.groups).map(([gid, g]) => ({ label: g.label, color: g.color, count: notesOf(gid).length, noteIds: notesOf(gid) }));
+      const ungrouped = ids.filter(id => !S.notes[id].group).length;
+      let summary;
+      if (!ids.length) summary = 'Empty board (no notes)';
+      else {
+        const nums = ids.map(i => Number(i.slice(1))).filter(n => !isNaN(n));
+        const range = nums.length ? ` (ids n${Math.min(...nums)}..n${Math.max(...nums)})` : '';
+        const gtxt = gs.length ? `; groups: ${gs.slice(0, 8).map(g => `${g.label}(${g.count})`).join(' | ')}${gs.length > 8 ? ' | ...' : ''}; ${ungrouped} ungrouped` : '';
+        summary = `${ids.length} notes${range}${gtxt}`;
       }
+      mup.updateState(summary, { notes: ids.length, ungrouped, groups: gs.map(g => ({ label: g.label, color: g.color, count: g.count })) });
+    }
 
-      for (const id of S.order) {
-        if (S.groups[id]) {
-          const gid = id;
-          const group = S.groups[gid];
-          const notes = (S.groupOrder[gid] || []).map(nid => ({ id: nid, ...S.notes[nid] })).filter(n => n.text !== undefined);
-
-          if (S.expanded[gid]) {
-            board.appendChild(buildExpandedGroup(gid, group, notes));
-          } else if (notes.length > 0) {
-            board.appendChild(buildStack(gid, group, notes));
-          }
-        } else if (S.notes[id]) {
-          // Ungrouped note
-          board.appendChild(buildNote(id, S.notes[id]));
+    // ---------- render ----------
+    function render() {
+      const board = $('board');
+      const st = board.scrollTop;
+      const n = boardIds().length;
+      $('countBadge').textContent = n;
+      board.innerHTML = '';
+      board.classList.toggle('is-empty', n === 0 && !Object.values(S.groups).some(g => g.pinned));
+      const hasPinned = Object.values(S.groups).some(g => g.pinned);
+      if (n === 0 && !hasPinned) {
+        board.innerHTML = `<div class="empty">${EMPTY_SVG}<div class="e-title">No notes yet</div><div class="e-hint">Ask the AI: <b>&ldquo;Brainstorm 10 ideas for a team offsite and group them&rdquo;</b></div></div>`;
+      } else {
+        let idx = 0;
+        for (const id of S.order) {
+          if (S.groups[id]) {
+            const notes = notesOf(id).map(nid => ({ id: nid, ...S.notes[nid] }));
+            const g = S.groups[id];
+            if (S.expanded[id] || notes.length === 0) board.appendChild(buildExpandedGroup(id, g, notes));
+            else board.appendChild(buildStack(id, g, notes));
+          } else if (S.notes[id]) board.appendChild(buildNote(id, S.notes[id], idx++));
         }
       }
-      save();
+      board.scrollTop = st;
+      persist(); pushState();
+      applyFx();
     }
 
-    function buildNote(id, note) {
+    function applyFx() {
+      const board = $('board');
+      const { flashNotes, flashGroups } = fx;
+      fx = { fresh: new Set(), flashNotes: [], flashGroups: [] };
+      let target = null;
+      flashGroups.forEach(gid => {
+        const el = board.querySelector(`[data-group-id="${CSS.escape(gid)}"]`);
+        if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); target = target || el; }
+      });
+      flashNotes.forEach(nid => {
+        let el = board.querySelector(`.note[data-note-id="${CSS.escape(nid)}"]`);
+        if (!el) { const g = S.notes[nid] && S.notes[nid].group && findGroupEntry(S.notes[nid].group); if (g) el = board.querySelector(`.stack[data-group-id="${g[0]}"]`); }
+        if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); target = el; }
+      });
+      if (target) setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
+    }
+
+    function buildNote(id, note, order) {
       const el = document.createElement('div');
-      el.className = `note ${note.color || 'yellow'}`;
+      el.className = `note ${note.color || 'yellow'}` + (fx.fresh.has(id) ? ' fresh' : '');
       el.draggable = true;
       el.dataset.noteId = id;
-
+      el.style.setProperty('--rot', rotFor(id) + 'deg');
+      if (fx.fresh.has(id)) el.style.setProperty('--i', [...fx.fresh].indexOf(id));
       const i = ic(note.icon);
-      el.innerHTML = `
-        ${i ? `<div class="note-icon">${i}</div>` : ''}
-        <div class="note-text" contenteditable="true">${esc(note.text)}</div>
-        <span class="note-id">${id}</span>
-        <button class="note-delete">&times;</button>`;
+      el.innerHTML = `${i ? `<span class="n-icon">${esc(i)}</span>` : ''}<div class="n-text" contenteditable="true" spellcheck="false" data-ph="Type a note...">${esc(note.text)}</div>
+        <span class="n-id">${esc(id)}</span>
+        <div class="n-dots">${COLORS.map(c => `<button class="n-dot${c === note.color ? ' cur' : ''}" data-c="${c}" title="${c}" aria-label="${c}"></button>`).join('')}</div>
+        <button class="n-del" title="Delete note" aria-label="Delete note">${X_SVG}</button>`;
 
-      const textEl = el.querySelector('.note-text');
-      textEl.addEventListener('blur', () => {
-        const t = textEl.textContent.trim();
-        if (t !== note.text && S.notes[id]) { S.notes[id].text = t; save(); }
-      });
+      const textEl = el.querySelector('.n-text');
+      let original = note.text;
+      textEl.addEventListener('focus', () => { el.draggable = false; original = S.notes[id] ? S.notes[id].text : ''; });
+      textEl.addEventListener('blur', () => { el.draggable = true; commitText(id, textEl); });
       textEl.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); textEl.blur(); }
+        if (e.key === 'Escape') { textEl.textContent = original; textEl.blur(); }
       });
       textEl.addEventListener('paste', e => {
         e.preventDefault();
-        document.execCommand('insertText', false, (e.clipboardData||window.clipboardData).getData('text/plain'));
+        document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain'));
       });
-      textEl.addEventListener('focus', () => { el.draggable = false; });
-      textEl.addEventListener('blur', () => { el.draggable = true; });
+      el.querySelector('.n-del').addEventListener('click', e => { e.stopPropagation(); userDeleteNote(id); });
+      el.querySelectorAll('.n-dot').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); userRecolor(id, b.dataset.c); }));
 
-      el.querySelector('.note-delete').addEventListener('click', e => {
-        e.stopPropagation();
-        const note = S.notes[id];
-        if (note && note.group) {
-          const ge = findGroupEntry(note.group);
-          if (ge) S.groupOrder[ge[0]] = (S.groupOrder[ge[0]]||[]).filter(x => x !== id);
-        }
-        S.order = S.order.filter(x => x !== id);
-        delete S.notes[id];
-        cleanGroups();
-        render();
-      });
-
-      // Drag
       el.addEventListener('dragstart', e => {
-        dragNoteId = id;
-        el.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', id);
+        dragNoteId = id; el.classList.add('dragging');
+        e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', id);
       });
       el.addEventListener('dragend', () => { el.classList.remove('dragging'); dragNoteId = null; clearDropIndicators(); });
-
-      // Drop target for reorder
+      const inGroup = () => !!(S.notes[id] && S.notes[id].group);
+      const isBefore = e => { const r = el.getBoundingClientRect(); return inGroup() ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2; };
       el.addEventListener('dragover', e => {
         e.preventDefault();
+        if (dragNoteId === id) return;
         el.classList.remove('drop-before', 'drop-after');
-        const rect = el.getBoundingClientRect();
-        // Determine insert position based on cursor relative to center
-        const inLeft = e.clientX < rect.left + rect.width / 2;
-        el.classList.add(inLeft ? 'drop-before' : 'drop-after');
+        el.classList.add(isBefore(e) ? 'drop-before' : 'drop-after');
       });
-      el.addEventListener('dragleave', () => { el.classList.remove('drop-before', 'drop-after'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drop-before', 'drop-after'));
       el.addEventListener('drop', e => {
         e.preventDefault(); e.stopPropagation();
-        const rect = el.getBoundingClientRect();
-        const before = e.clientX < rect.left + rect.width / 2;
+        const before = isBefore(e);
         clearDropIndicators();
-        if (dragNoteId && dragNoteId !== id) {
-          reorderNote(dragNoteId, id, before);
-        } else if (dragGroupId && !S.notes[id]?.group) {
-          reorderBoardItem(dragGroupId, id, before);
-        }
+        if (dragNoteId && dragNoteId !== id) userReorderNote(dragNoteId, id, before);
+        else if (dragGroupId && !inGroup()) userReorderBoardItem(dragGroupId, id, before);
       });
-
       return el;
     }
 
     function buildStack(gid, group, notes) {
       const el = document.createElement('div');
-      el.className = 'stack';
+      el.className = `stack ${group.color || 'yellow'}`;
       el.draggable = true;
       el.dataset.groupId = gid;
-      el.dataset.orderId = gid;
-      const color = group.color || notes[0]?.color || 'yellow';
-      const top = notes[0];
-
       let html = '';
-      if (notes.length > 2) html += `<div class="stack-behind ${color}"></div>`;
-      if (notes.length > 1) html += `<div class="stack-behind ${color}"></div>`;
-      html += `<div class="stack-front ${color}">
-        <div class="stack-label">${esc(group.label)} <span class="cnt">&middot; ${notes.length}</span></div>
-        <div class="stack-preview">${top ? esc(top.text) : 'Empty'}</div>
-      </div>`;
+      if (notes.length > 2) html += '<div class="stack-behind"></div>';
+      if (notes.length > 1) html += '<div class="stack-behind"></div>';
+      html += `<div class="stack-front"><div class="stack-label">${esc(group.label)} &middot; ${notes.length}</div><div class="stack-preview">${esc(notes[0].text)}</div></div>`;
       el.innerHTML = html;
-
-      el.addEventListener('click', (e) => {
-        if (el.classList.contains('dragging')) return;
-        S.expanded[gid] = true; render();
-      });
-
-      // Drag this stack
-      el.addEventListener('dragstart', e => {
-        dragGroupId = gid;
-        el.classList.add('dragging');
-        e.dataTransfer.effectAllowed = 'move';
-        e.dataTransfer.setData('text/plain', gid);
-      });
-      el.addEventListener('dragend', () => {
-        el.classList.remove('dragging');
-        dragGroupId = null;
-        clearDropIndicators();
-      });
-
-      // Drop: note into group, or reorder
+      el.addEventListener('click', () => { if (el.classList.contains('dragging')) return; S.expanded[gid] = true; render(); });
+      el.addEventListener('dragstart', e => { dragGroupId = gid; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gid); });
+      el.addEventListener('dragend', () => { el.classList.remove('dragging'); dragGroupId = null; clearDropIndicators(); });
       el.addEventListener('dragover', e => {
-        e.preventDefault();
-        clearDropIndicators();
-        if (dragNoteId) {
-          // Note being dragged onto stack = add to group
-          el.classList.add('drop-over');
-        } else if (dragGroupId && dragGroupId !== gid) {
-          // Another stack being reordered
-          const rect = el.getBoundingClientRect();
-          const mid = rect.left + rect.width / 2;
-          el.classList.add(e.clientX < mid ? 'drop-before' : 'drop-after');
-        }
+        e.preventDefault(); clearDropIndicators();
+        if (dragNoteId) el.classList.add('drop-over');
+        else if (dragGroupId && dragGroupId !== gid) { const r = el.getBoundingClientRect(); el.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after'); }
       });
-      el.addEventListener('dragleave', () => { el.classList.remove('drop-over', 'drop-before', 'drop-after'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drop-over', 'drop-before', 'drop-after'));
       el.addEventListener('drop', e => {
-        e.preventDefault(); e.stopPropagation();
-        clearDropIndicators();
-        if (dragNoteId && S.notes[dragNoteId]) {
-          addNoteToGroup(dragNoteId, group.label);
-          render();
-        } else if (dragGroupId && dragGroupId !== gid) {
-          reorderBoardItem(dragGroupId, gid, e.clientX < el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2);
-        }
+        e.preventDefault(); e.stopPropagation(); clearDropIndicators();
+        if (dragNoteId && S.notes[dragNoteId]) userMoveNoteToGroup(dragNoteId, gid);
+        else if (dragGroupId && dragGroupId !== gid) { const r = el.getBoundingClientRect(); userReorderBoardItem(dragGroupId, gid, e.clientX < r.left + r.width / 2); }
       });
-
       return el;
     }
 
     function buildExpandedGroup(gid, group, notes) {
       const el = document.createElement('div');
-      el.className = 'group-expanded';
+      el.className = `group-expanded ${group.color || 'yellow'}`;
       el.dataset.groupId = gid;
-
-      // Header
-      const header = document.createElement('div');
-      header.className = 'group-exp-header';
-      header.innerHTML = `
-        <span class="group-exp-label">${esc(group.label)} &middot; ${notes.length}</span>
-        <div class="group-exp-line"></div>
-        <button class="group-exp-del" title="Delete group">&#10005;</button>
-        <button class="group-exp-close" title="Collapse">&#9650;</button>`;
-      header.querySelector('.group-exp-close').addEventListener('click', (e) => { e.stopPropagation(); S.expanded[gid] = false; render(); });
-      header.querySelector('.group-exp-del').addEventListener('click', (e) => {
-        e.stopPropagation();
-        const nids = [...(S.groupOrder[gid]||[])];
-        nids.forEach(nid => removeNoteFromGroup(nid));
-        delete S.groups[gid]; delete S.groupOrder[gid]; delete S.expanded[gid];
-        S.order = S.order.filter(x => x !== gid);
-        render();
+      const head = document.createElement('div');
+      head.className = 'g-head';
+      head.innerHTML = `<span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="Click to rename">${esc(group.label)}</span></span>
+        <span class="g-count">${notes.length}</span><span class="g-spacer"></span>
+        ${notes.length ? `<button class="g-btn collapse" title="Collapse into a stack" aria-label="Collapse">${UP_SVG}</button>` : ''}
+        <button class="g-btn del" title="Dissolve group (keep notes)" aria-label="Dissolve group">${X_SVG}</button>`;
+      const lab = head.querySelector('.g-label');
+      let orig = group.label;
+      lab.addEventListener('focus', () => { orig = S.groups[gid] ? S.groups[gid].label : ''; });
+      lab.addEventListener('keydown', e => {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); lab.blur(); }
+        if (e.key === 'Escape') { lab.textContent = orig; lab.blur(); }
       });
-      el.appendChild(header);
+      lab.addEventListener('blur', () => userRenameGroup(gid, lab.textContent, lab));
+      const col = head.querySelector('.collapse');
+      if (col) col.addEventListener('click', () => { S.expanded[gid] = false; render(); });
+      head.querySelector('.del').addEventListener('click', () => userDissolveGroup(gid));
+      el.appendChild(head);
 
-      // Notes grid
       const grid = document.createElement('div');
-      grid.className = 'group-exp-notes';
-      if (notes.length === 0) {
-        grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;opacity:0.3;font-size:11px;padding:12px 0;">Drag notes here</div>';
-      } else {
-        notes.forEach(n => grid.appendChild(buildNote(n.id, n)));
-      }
+      grid.className = 'g-notes';
+      if (!notes.length) grid.innerHTML = '<div class="g-empty">Drag notes here</div>';
+      else notes.forEach((n, i) => grid.appendChild(buildNote(n.id, n, i)));
       el.appendChild(grid);
 
-      // Drop target — drag note into this group
-      el.addEventListener('dragover', e => { e.preventDefault(); el.classList.add('drop-over'); });
-      el.addEventListener('dragleave', e => {
-        if (!el.contains(e.relatedTarget)) el.classList.remove('drop-over');
-      });
+      el.addEventListener('dragover', e => { e.preventDefault(); if (dragNoteId) el.classList.add('drop-over'); });
+      el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop-over'); });
       el.addEventListener('drop', e => {
-        if (e.target.closest('.note')) return; // let note handle its own drop
-        e.preventDefault(); e.stopPropagation();
-        el.classList.remove('drop-over');
-        if (dragNoteId && S.notes[dragNoteId]) { addNoteToGroup(dragNoteId, group.label); render(); }
+        if (e.target.closest('.note')) return;
+        e.preventDefault(); e.stopPropagation(); el.classList.remove('drop-over');
+        if (dragNoteId && S.notes[dragNoteId]) userMoveNoteToGroup(dragNoteId, gid);
       });
-
       return el;
     }
 
     function clearDropIndicators() {
-      document.querySelectorAll('.drop-before,.drop-after,.drop-over').forEach(el => {
-        el.classList.remove('drop-before', 'drop-after', 'drop-over');
-      });
+      document.querySelectorAll('.drop-before,.drop-after,.drop-over').forEach(el => el.classList.remove('drop-before', 'drop-after', 'drop-over'));
     }
 
-    // Reorder any board-level item (ungrouped note or group) relative to another
-    function reorderBoardItem(dragId, targetId, before) {
-      S.order = S.order.filter(x => x !== dragId);
-      const idx = S.order.indexOf(targetId);
-      if (idx >= 0) {
-        S.order.splice(before ? idx : idx + 1, 0, dragId);
+    // ---------- user actions (each one tells the AI) ----------
+    function tell(action, summary, data) { mup.notifyInteraction(action, summary, data); }
+    function where(n) { return n.group ? `in group "${n.group}"` : 'on the board (ungrouped)'; }
+
+    function commitText(id, textEl) {
+      const n = S.notes[id];
+      if (!n) return;
+      const t = textEl.textContent.replace(/\r/g, '').trim().slice(0, 2000);
+      if (newEmpty.has(id)) {
+        newEmpty.delete(id);
+        if (!t) { removeNoteData(id); cleanGroups(); render(); return; }
+        n.text = t; render();
+        tell('add-note', `User added note ${id}: "${snip(t)}" ${where(n)}.`, { id, text: t, color: n.color, group: n.group || null });
+        return;
+      }
+      if (t === n.text) return;
+      if (!t) { textEl.textContent = n.text; return; }   // never silently blank a note
+      const old = n.text; n.text = t; persist(); pushState();
+      tell('edit-note', `User edited note ${id}: "${snip(old, 30)}" -> "${snip(t, 40)}".`, { id, text: t, previous: old });
+    }
+    function userDeleteNote(id) {
+      const n = S.notes[id]; if (!n) return;
+      const info = { id, text: n.text, group: n.group || null };
+      removeNoteData(id); cleanGroups(); render();
+      tell('delete-note', `User deleted note ${id} "${snip(info.text)}"${info.group ? ` from group "${info.group}"` : ''}. ${boardIds().length} notes left.`, info);
+    }
+    function userRecolor(id, color) {
+      const n = S.notes[id]; if (!n || n.color === color) return;
+      const old = n.color; n.color = color; render();
+      tell('recolor-note', `User changed note ${id} "${snip(n.text, 30)}" from ${old} to ${color}.`, { id, color, previous: old });
+    }
+    function userReorderNote(dragId, targetId, before) {
+      const d = S.notes[dragId], t = S.notes[targetId]; if (!d || !t) return;
+      const fromGroup = d.group;
+      detach(dragId);
+      d.group = null;
+      if (t.group) {
+        const ge = findGroupEntry(t.group);
+        if (ge) { const arr = S.groupOrder[ge[0]]; const ix = arr.indexOf(targetId); placeInGroup(dragId, ge[0], ix < 0 ? undefined : (before ? ix : ix + 1)); }
+        else placeOnBoard(dragId);
       } else {
-        S.order.push(dragId);
+        const ix = S.order.indexOf(targetId); placeOnBoard(dragId, ix < 0 ? undefined : (before ? ix : ix + 1));
       }
-      render();
+      cleanGroups(); render();
+      const dest = d.group ? `group "${d.group}"` : 'the board (ungrouped)';
+      if ((fromGroup || null) === (d.group || null)) tell('reorder-note', `User moved note ${dragId} "${snip(d.text, 30)}" ${before ? 'before' : 'after'} ${targetId} in ${dest}.`, { id: dragId, group: d.group || null, relativeTo: targetId });
+      else tell('move-note', `User dragged note ${dragId} "${snip(d.text, 30)}" from ${fromGroup ? `group "${fromGroup}"` : 'the board'} into ${dest}.`, { id: dragId, from: fromGroup || null, to: d.group || null });
     }
-
-    function reorderNote(dragId, targetId, before) {
-      const dragNote = S.notes[dragId];
-      const targetNote = S.notes[targetId];
-      if (!dragNote || !targetNote) return;
-
-      // 1. Remove dragNote from its current location
-      if (dragNote.group) {
-        const ge = findGroupEntry(dragNote.group);
-        if (ge) S.groupOrder[ge[0]] = (S.groupOrder[ge[0]]||[]).filter(x => x !== dragId);
-      }
+    function userMoveNoteToGroup(nid, gid) {
+      const n = S.notes[nid], g = S.groups[gid]; if (!n || !g) return;
+      if (n.group === g.label) return;
+      const from = n.group;
+      placeInGroup(nid, gid); cleanGroups(); render();
+      tell('move-note', `User dragged note ${nid} "${snip(n.text, 30)}" ${from ? `from group "${from}" ` : ''}into group "${g.label}".`, { id: nid, from: from || null, to: g.label });
+    }
+    function userReorderBoardItem(dragId, targetId, before) {
+      if (dragId === targetId) return;
+      if (S.notes[dragId] && S.notes[dragId].group) { placeOnBoard(dragId); }
       S.order = S.order.filter(x => x !== dragId);
-      dragNote.group = null;
-
-      // 2. Insert at target position
-      if (targetNote.group) {
-        // Target is in a group — insert into same group at correct position
-        const ge = findGroupEntry(targetNote.group);
-        if (ge) {
-          const gid = ge[0];
-          dragNote.group = targetNote.group;
-          if (!S.groupOrder[gid]) S.groupOrder[gid] = [];
-          const arr = S.groupOrder[gid];
-          const idx = arr.indexOf(targetId);
-          if (idx >= 0) {
-            arr.splice(before ? idx : idx + 1, 0, dragId);
-          } else {
-            arr.push(dragId);
-          }
-        }
-      } else {
-        // Target is ungrouped — insert in board order
-        const idx = S.order.indexOf(targetId);
-        if (idx >= 0) {
-          S.order.splice(before ? idx : idx + 1, 0, dragId);
-        } else {
-          S.order.push(dragId);
-        }
-      }
-
-      cleanGroups();
-      render();
+      const ix = S.order.indexOf(targetId);
+      if (ix >= 0) S.order.splice(before ? ix : ix + 1, 0, dragId); else S.order.push(dragId);
+      cleanGroups(); render();
+      const g = S.groups[dragId];
+      tell(g ? 'move-group' : 'reorder-note', g ? `User moved group "${g.label}" ${before ? 'before' : 'after'} ${S.groups[targetId] ? `group "${S.groups[targetId].label}"` : `note ${targetId}`}.` : `User moved note ${dragId} ${before ? 'before' : 'after'} ${targetId} on the board.`, { id: dragId, relativeTo: targetId });
+    }
+    function userRenameGroup(gid, raw, labEl) {
+      const g = S.groups[gid]; if (!g) return;
+      const label = cleanLabel(raw);
+      if (!label || label === g.label) { labEl.textContent = g.label; return; }
+      const clash = findGroupEntry(label);
+      if (clash && clash[0] !== gid) { labEl.textContent = g.label; return; }
+      const old = g.label; g.label = label;
+      for (const n of Object.values(S.notes)) if (n.group === old) n.group = label;
+      persist(); pushState();
+      tell('rename-group', `User renamed group "${old}" to "${label}".`, { from: old, to: label });
+    }
+    function userDissolveGroup(gid) {
+      const g = S.groups[gid]; if (!g) return;
+      const label = g.label, nids = dissolveGroup(gid); render();
+      tell('ungroup', `User dissolved group "${label}"; its ${nids.length} notes (${nids.slice(0, 12).join(', ')}) are now ungrouped.`, { group: label, noteIds: nids });
     }
 
-    // ---- UI Buttons ----
-    document.getElementById('btnAdd').addEventListener('click', () => {
+    $('btnAdd').addEventListener('click', () => {
       const id = 'n' + S.nextId++;
-      S.notes[id] = { text: '', color: COLORS[Math.floor(Math.random() * COLORS.length)], icon: '', group: null };
+      S.notes[id] = { text: '', color: COLORS[(S.nextId - 2) % COLORS.length], icon: '', group: null };
+      newEmpty.add(id);
       S.order.push(id);
+      fx.fresh.add(id);
       render();
       setTimeout(() => {
-        const el = document.querySelector(`.note[data-note-id="${id}"] .note-text`);
-        if (el) el.focus();
-      }, 60);
+        const el = document.querySelector(`.note[data-note-id="${id}"] .n-text`);
+        if (el) { el.focus(); el.scrollIntoView({ block: 'nearest' }); }
+      }, 50);
     });
-
-    document.getElementById('btnGroup').addEventListener('click', () => {
-      const row = document.getElementById('groupInputRow');
-      const input = document.getElementById('groupInput');
-      row.classList.add('active');
-      input.value = '';
-      input.focus();
-    });
-
+    $('btnGroup').addEventListener('click', () => { $('groupInputRow').classList.add('active'); $('groupInput').value = ''; $('groupInput').focus(); });
     function submitGroup() {
-      const row = document.getElementById('groupInputRow');
-      const input = document.getElementById('groupInput');
-      const label = input.value.trim();
-      row.classList.remove('active');
+      const label = cleanLabel($('groupInput').value);
+      $('groupInputRow').classList.remove('active');
       if (!label) return;
-      const [gid] = ensureGroup(label);
-      S.expanded[gid] = true;
+      const existed = !!findGroupEntry(label);
+      const [gid, g] = ensureGroup(label); g.pinned = true; S.expanded[gid] = true;
       render();
+      if (!existed) tell('create-group', `User created an empty group "${g.label}".`, { group: g.label, color: g.color });
     }
-
-    document.getElementById('groupInputOk').addEventListener('click', submitGroup);
-    document.getElementById('groupInputCancel').addEventListener('click', () => {
-      document.getElementById('groupInputRow').classList.remove('active');
-    });
-    document.getElementById('groupInput').addEventListener('keydown', e => {
+    $('groupInputOk').addEventListener('click', submitGroup);
+    $('groupInputCancel').addEventListener('click', () => $('groupInputRow').classList.remove('active'));
+    $('groupInput').addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.isComposing) submitGroup();
-      if (e.key === 'Escape') document.getElementById('groupInputRow').classList.remove('active');
+      if (e.key === 'Escape') $('groupInputRow').classList.remove('active');
     });
-
-    // Drop on board background = ungroup note or do nothing for group
-    document.getElementById('board').addEventListener('dragover', e => e.preventDefault());
-    document.getElementById('board').addEventListener('drop', e => {
+    $('board').addEventListener('dragover', e => e.preventDefault());
+    $('board').addEventListener('drop', e => {
       if (e.target.closest('.stack, .group-expanded, .note')) return;
       e.preventDefault();
-      if (dragNoteId && S.notes[dragNoteId]) { removeNoteFromGroup(dragNoteId); render(); }
-      dragNoteId = null;
-      dragGroupId = null;
+      if (dragNoteId && S.notes[dragNoteId]) {
+        const n = S.notes[dragNoteId];
+        if (n.group) {
+          const from = n.group; placeOnBoard(dragNoteId); cleanGroups(); render();
+          tell('move-note', `User dragged note ${dragNoteId} "${snip(n.text, 30)}" out of group "${from}" onto the board (ungrouped).`, { id: dragNoteId, from, to: null });
+        }
+      }
+      dragNoteId = null; dragGroupId = null;
     });
 
-    // ---- MUP Functions ----
-    mup.registerFunction('addNote', async p => {
+    // ---------- functions ----------
+    function reg(name, usage, fn) {
+      mup.registerFunction(name, async (p, source) => {
+        try {
+          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+          if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
+          return await fn(p, source !== 'user');
+        } catch (e) {
+          return fail(`${name} could not be completed. Expected arguments: ${usage}`);
+        }
+      });
+    }
+    const summaryLine = () => { const n = boardIds().length, g = Object.keys(S.groups).length; return `Board: ${n} notes, ${g} groups.`; };
+
+    // Create one note from loose input. Returns { id, notes[] } or { error }
+    function createNote(item, defaults, notes) {
+      const text = cleanNoteText(item.text ?? item.content ?? item.note ?? item.title);
+      if (!text) return { error: 'text is required (the note content).' };
+      const c = normColor(item.color ?? defaults.color); if (c.error) return { error: c.error };
+      const ico = normIcon(item.icon); if (ico.note) notes.push(ico.note);
+      if (c.note) notes.push(c.note);
+      const label = cleanLabel(item.group ?? item.label ?? defaults.group);
+      return { text, color: c.value || 'yellow', explicit: !!c.value, icon: ico.value || '', label };
+    }
+    function insertNote(spec) {
       const id = 'n' + S.nextId++;
-      const noteColor = p.color || 'yellow';
-      S.notes[id] = { text: p.text, color: noteColor, icon: p.icon||'', group: p.group||null };
-      if (p.group) { ensureGroup(p.group, noteColor); addNoteToGroup(id, p.group); } else { S.order.push(id); }
+      S.notes[id] = { text: spec.text, color: spec.color, icon: spec.icon, group: null };
+      if (spec.label) {
+        const existed = !!findGroupEntry(spec.label);
+        const [gid] = ensureGroup(spec.label, existed || !spec.explicit ? undefined : spec.color);
+        placeInGroup(id, gid); S.expanded[gid] = true;
+      } else S.order.push(id);
+      return id;
+    }
+
+    reg('addNote', '{"text":"...","color":"yellow|pink|blue|green|purple|orange"?,"icon":"idea"?,"group":"label"?}', async (p, ai) => {
+      const notes = [];
+      const r = createNote(p, {}, notes);
+      if (r.error) return fail(`${r.error} Example: {"text":"Offer free trial","color":"green","group":"Growth"}`);
+      const id = insertNote(r);
+      if (ai) { fx.fresh.add(id); fx.flashNotes.push(id); }
       render();
-      return { content: [{ type:'text', text: `Added ${id}: "${p.text.slice(0,30)}"` }], isError: false };
+      return ok(`Added ${id} (${S.notes[id].color}${S.notes[id].group ? `, group "${S.notes[id].group}"` : ''}): "${snip(r.text, 50)}". ${notes.length ? 'Note: ' + notes.join('; ') + '. ' : ''}${summaryLine()}`, { id, color: S.notes[id].color, group: S.notes[id].group });
     });
 
-    mup.registerFunction('editNote', async p => {
-      const n = S.notes[p.id];
-      if (!n) return { content:[{type:'text',text:`${p.id} not found`}], isError:true };
-      if (p.text!==undefined) n.text=p.text;
-      if (p.color) n.color=p.color;
-      if (p.icon!==undefined) n.icon=p.icon;
+    reg('addNotes', '{"notes":[{"text":"...","color":"blue"?,"group":"..."?} or "plain text", ...],"group":"..."?,"color":"..."?}', async (p, ai) => {
+      let list = p.notes ?? p.items ?? p.ideas;
+      if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = list.split(/\r?\n/).map(s => s.trim()).filter(Boolean); } }
+      if (!Array.isArray(list) || !list.length) return fail('notes must be a non-empty array. Example: {"notes":[{"text":"Referral program","color":"green"},"Cut onboarding steps"]}');
+      if (list.length > 100) return fail('At most 100 notes per call; split the list into several calls.');
+      const defaults = { color: p.color, group: p.group };
+      const dc = normColor(p.color); if (dc.error) return fail(dc.error);
+      const specs = [], notes = [];
+      for (let i = 0; i < list.length; i++) {
+        const item = typeof list[i] === 'string' || typeof list[i] === 'number' ? { text: String(list[i]) } : list[i];
+        if (!item || typeof item !== 'object') return fail(`notes[${i}] must be a string or an object like {"text":"..."}.`);
+        const r = createNote(item, defaults, notes);
+        if (r.error) return fail(`notes[${i}]: ${r.error} Nothing was added.`);
+        specs.push(r);
+      }
+      const ids = specs.map(insertNote);
+      if (ai) ids.forEach(id => fx.fresh.add(id));
+      if (ai) fx.flashNotes.push(ids[ids.length - 1]);
       render();
-      return { content:[{type:'text',text:`Updated ${p.id}`}], isError:false };
+      const first = ids[0], last = ids[ids.length - 1];
+      return ok(`Added ${ids.length} notes: ${ids.length > 14 ? `${first}..${last}` : ids.join(', ')}. ${notes.length ? 'Notes: ' + [...new Set(notes)].slice(0, 4).join('; ') + '. ' : ''}${summaryLine()}`, { ids, groups: Object.values(S.groups).map(g => g.label) });
     });
 
-    mup.registerFunction('removeNote', async p => {
-      if (!S.notes[p.id]) return { content:[{type:'text',text:`${p.id} not found`}], isError:true };
-      const note = S.notes[p.id];
-      if (note.group) { const ge=findGroupEntry(note.group); if(ge) S.groupOrder[ge[0]]=(S.groupOrder[ge[0]]||[]).filter(x=>x!==p.id); }
-      S.order = S.order.filter(x=>x!==p.id);
-      delete S.notes[p.id];
-      cleanGroups(); render();
-      return { content:[{type:'text',text:`Removed ${p.id}`}], isError:false };
+    reg('editNote', '{"id":"n3","text":"..."?,"color":"..."?,"icon":"..."?,"group":"label or empty"?}', async (p, ai) => {
+      const id = normNoteId(p.id ?? p.noteId);
+      if (!id) return fail(`id is required. ${idsHint()} Example: {"id":"n3","text":"New wording"}`);
+      const n = S.notes[id];
+      if (!n) return fail(`Note "${id}" not found. ${idsHint()}`);
+      const changed = [], hints = [];
+      if (p.text !== undefined) { const t = cleanNoteText(p.text); if (!t) return fail('text cannot be empty; use removeNote to delete a note.'); n.text = t; changed.push('text'); }
+      if (p.color !== undefined && p.color !== '') { const c = normColor(p.color); if (c.error) return fail(c.error); n.color = c.value; changed.push(`color=${c.value}`); if (c.note) hints.push(c.note); }
+      if (p.icon !== undefined) { const i = normIcon(p.icon); n.icon = i.value || ''; changed.push(n.icon ? 'icon' : 'icon removed'); if (i.note) hints.push(i.note); }
+      if (p.group !== undefined) {
+        const label = cleanLabel(p.group);
+        if (label) { const [gid, g] = ensureGroup(label); S.expanded[gid] = true; placeInGroup(id, gid); changed.push(`group="${g.label}"`); }
+        else if (n.group) { placeOnBoard(id); changed.push('ungrouped'); }
+        cleanGroups();
+      }
+      if (!changed.length) return fail(`Nothing to change for ${id}. Pass at least one of: text, color, icon, group. Example: {"id":"${id}","color":"green"}`);
+      if (ai) fx.flashNotes.push(id);
+      render();
+      return ok(`Updated ${id}: ${changed.join(', ')}.${hints.length ? ' ' + hints.join('; ') + '.' : ''} ${summaryLine()}`, noteView(id));
     });
 
-    mup.registerFunction('setGroup', async p => {
-      ensureGroup(p.label, p.color);
-      let m=0;
-      for (const nid of p.noteIds) { if(S.notes[nid]){ addNoteToGroup(nid,p.label); m++; } }
-      cleanGroups(); render();
-      return { content:[{type:'text',text:`Grouped ${m} notes into "${p.label}"`}], isError:false };
+    reg('removeNote', '{"id":"n3"} or {"id":["n3","n4"]}', async (p, ai) => {
+      let ids = p.id ?? p.ids ?? p.noteIds;
+      if (ids === undefined) return fail(`id is required. ${idsHint()} Example: {"id":"n3"}`);
+      ids = (Array.isArray(ids) ? ids : String(ids).split(',')).map(normNoteId).filter(Boolean);
+      if (!ids.length) return fail(`id is required. ${idsHint()}`);
+      const missing = ids.filter(i => !S.notes[i]);
+      if (missing.length === ids.length) return fail(`Note ${missing.map(m => `"${m}"`).join(', ')} not found. ${idsHint()}`);
+      const done = ids.filter(i => S.notes[i]);
+      done.forEach(removeNoteData); cleanGroups(); render();
+      return ok(`Removed ${done.join(', ')}.${missing.length ? ` Not found (skipped): ${missing.join(', ')}.` : ''} ${summaryLine()}`, { removed: done, missing });
     });
 
-    mup.registerFunction('renameGroup', async p => {
+    reg('setGroup', '{"noteIds":["n1","n2"],"label":"Group name","color":"green"?}', async (p, ai) => {
+      let ids = p.noteIds ?? p.ids ?? p.notes ?? p.noteId;
+      const label = cleanLabel(p.label ?? p.group ?? p.name);
+      if (ids === undefined || ids === null) return fail(`noteIds is required: an array like ["n1","n2"]. ${idsHint()}`);
+      if (!label) return fail('label is required (the group name). Example: {"noteIds":["n1","n2"],"label":"Growth","color":"green"}');
+      ids = (Array.isArray(ids) ? ids : String(ids).split(/[,\s]+/)).map(normNoteId).filter(Boolean);
+      if (!ids.length) return fail(`noteIds is empty. Pass note ids such as ["n1","n2"]. ${idsHint()}`);
+      const c = normColor(p.color); if (c.error) return fail(c.error);
+      const valid = [...new Set(ids.filter(i => S.notes[i]))], skipped = ids.filter(i => !S.notes[i]);
+      if (!valid.length) return fail(`None of ${skipped.join(', ')} exist. ${idsHint()}`);
+      const [gid, g] = ensureGroup(label, c.value);
+      S.expanded[gid] = true;
+      valid.forEach(nid => placeInGroup(nid, gid));
+      cleanGroups();
+      if (ai) { fx.flashGroups.push(gid); }
+      render();
+      return ok(`Grouped ${valid.length} notes into "${g.label}" (${g.color}): ${valid.join(', ')}.${skipped.length ? ` Skipped unknown ids: ${skipped.join(', ')}.` : ''} ${summaryLine()}`, { group: g.label, color: g.color, noteIds: notesOf(gid), skipped });
+    });
+
+    reg('ungroup', '{"group":"label"}', async (p, ai) => {
+      const ge = findGroupEntry(p.group ?? p.label);
+      if (!ge) return fail(`Group "${cleanLabel(p.group ?? p.label)}" not found. ${groupsHint()}`);
+      const label = ge[1].label, nids = dissolveGroup(ge[0]);
+      if (ai) fx.flashNotes.push(...nids.slice(0, 1));
+      render();
+      return ok(`Dissolved group "${label}"; ${nids.length} notes are now ungrouped: ${nids.join(', ')}. ${summaryLine()}`, { group: label, noteIds: nids });
+    });
+
+    reg('renameGroup', '{"group":"old label","newLabel":"new label","color":"blue"?}', async (p, ai) => {
       const ge = findGroupEntry(p.group);
-      if (!ge) return { content:[{type:'text',text:'Group not found'}], isError:true };
-      const [gid, group] = ge;
-      const oldLabel = group.label;
-      group.label = p.newLabel;
-      if (p.color) group.color = p.color;
-      // Update note references
-      for (const n of Object.values(S.notes)) { if (n.group === oldLabel) n.group = p.newLabel; }
+      if (!ge) return fail(`Group "${cleanLabel(p.group)}" not found. ${groupsHint()}`);
+      const label = cleanLabel(p.newLabel ?? p.label ?? p.name);
+      if (!label) return fail('newLabel is required. Example: {"group":"Ideas","newLabel":"Big ideas"}');
+      const c = normColor(p.color); if (c.error) return fail(c.error);
+      const clash = findGroupEntry(label);
+      if (clash && clash[0] !== ge[0]) return fail(`A group named "${clash[1].label}" already exists. Pick another name, or use setGroup to move notes into it.`);
+      const [gid, g] = ge, old = g.label;
+      g.label = label; if (c.value) g.color = c.value;
+      for (const n of Object.values(S.notes)) if (n.group === old) n.group = label;
+      S.expanded[gid] = true;
+      if (ai) fx.flashGroups.push(gid);
       render();
-      return { content:[{type:'text',text:`Renamed "${oldLabel}" → "${p.newLabel}"`}], isError:false };
+      return ok(`Renamed "${old}" -> "${label}"${c.value ? ` (${c.value})` : ''}. ${summaryLine()}`, { group: label, color: g.color });
     });
 
-    mup.registerFunction('ungroup', async p => {
-      const ge = findGroupEntry(p.group);
-      if (!ge) return { content:[{type:'text',text:'Group not found'}], isError:true };
-      const nids = [...(S.groupOrder[ge[0]]||[])];
-      nids.forEach(nid => removeNoteFromGroup(nid));
-      cleanGroups(); render();
-      return { content:[{type:'text',text:`Ungrouped ${nids.length} notes`}], isError:false };
+    function readGroup(ge) { return notesOf(ge[0]).map(noteView); }
+    reg('getGroup', '{"group":"label"}', async (p) => {
+      const ge = findGroupEntry(p.group ?? p.label);
+      if (!ge) return fail(`Group "${cleanLabel(p.group ?? p.label)}" not found. ${groupsHint()}`);
+      const notes = readGroup(ge);
+      return ok(`Group "${ge[1].label}" (${ge[1].color}): ${notes.length} notes.\n${notes.map(n => `${n.id}: ${n.text}`).join('\n')}`, { group: ge[1].label, color: ge[1].color, notes });
     });
 
-    mup.registerFunction('getGroup', async p => {
-      const notes = notesInGroup(p.group);
-      return { content:[{type:'text',text:`${p.group}: ${notes.length} notes`},{type:'data',data:notes}], isError:false };
+    function compactNotes(list) {
+      let json = JSON.stringify(list);
+      if (json.length <= 6500) return { list, truncated: false };
+      const cut = list.map(n => ({ ...n, text: n.text.length > 80 ? n.text.slice(0, 80) + '…' : n.text }));
+      return { list: cut, truncated: true };
+    }
+    reg('getNotes', '{"group":"label"?}', async (p) => {
+      let list, label = null;
+      if (p.group !== undefined && p.group !== null && String(p.group).trim() !== '') {
+        const ge = findGroupEntry(p.group);
+        if (!ge) return fail(`Group "${cleanLabel(p.group)}" not found. ${groupsHint()}`);
+        list = readGroup(ge); label = ge[1].label;
+      } else {
+        // display order: board order, groups expanded in place
+        list = [];
+        S.order.forEach(id => { if (S.groups[id]) notesOf(id).forEach(n => list.push(noteView(n))); else if (S.notes[id]) list.push(noteView(id)); });
+      }
+      const groups = Object.entries(S.groups).map(([gid, g]) => ({ label: g.label, color: g.color, noteIds: notesOf(gid) }));
+      const c = compactNotes(list);
+      const lines = list.slice(0, 40).map(n => `${n.id} [${n.color}${n.icon ? ' ' + n.icon : ''}${n.group ? ' | ' + n.group : ''}] ${snip(n.text, 60)}`);
+      return ok(`${list.length} notes${label ? ` in "${label}"` : ''}, ${groups.length} groups${c.truncated ? ' (data shortened)' : ''}.\n${lines.join('\n')}${list.length > 40 ? '\n...' : ''}`, { notes: c.list, groups });
     });
 
-    mup.registerFunction('getNotes', async p => {
-      const notes = p.group ? notesInGroup(p.group) : Object.entries(S.notes).map(([id,n])=>({id,...n}));
-      const groups = Object.values(S.groups).map(g=>g.label);
-      return { content:[{type:'text',text:`${notes.length} notes`},{type:'data',data:{notes,groups}}], isError:false };
+    reg('setStyle', '{"bg":"#FDF6E3"?,"font":"Georgia, serif"?,"reset":true?}', async (p, ai) => {
+      if (p.bg !== undefined && p.bg !== '' && !validCss(p.bg)) return fail(`bg "${String(p.bg).slice(0, 30)}" is not a valid CSS colour. Use a name ("beige"), hex ("#FDF6E3") or rgb(). Nothing was changed.`);
+      const done = [];
+      if (p.reset === true) { styleLock.bg = false; document.documentElement.style.removeProperty('--board'); document.documentElement.style.removeProperty('--dot'); document.documentElement.style.removeProperty('--text'); document.body.style.fontFamily = ''; done.push('reset'); }
+      if (p.bg) {
+        const c = p.bg.trim(), [r, g, b] = cssRGB(c), dark = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
+        const root = document.documentElement.style;
+        root.setProperty('--board', c);
+        root.setProperty('--dot', dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)');
+        root.setProperty('--text', dark ? '#F1F5F9' : '#0F172A');
+        styleLock.bg = true; done.push('bg');
+      }
+      if (p.font) { document.body.style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); done.push('font'); }
+      if (!done.length) return fail('Nothing to change. Pass bg, font or reset. Example: {"bg":"#FDF6E3","font":"Georgia, serif"}');
+      return ok(`Style updated: ${done.join(', ')}.`);
     });
 
-    mup.registerFunction('setStyle', async p => {
-      const c=[];
-      if(p.bg){document.documentElement.style.setProperty('--bg',p.bg);document.body.style.background=p.bg;styleLock.bg=true;c.push('bg');}
-      if(p.font){document.body.style.fontFamily=p.font;c.push('font');}
-      return { content:[{type:'text',text:`Style: ${c.join(', ')}`}], isError:false };
-    });
-
-    mup.registerFunction('clearAll', async () => {
-      S = { notes:{}, groups:{}, expanded:{}, order:[], groupOrder:{}, nextId:1, nextGroupId:1 };
+    reg('clearAll', 'no arguments', async () => {
+      const n = boardIds().length;
+      S = newState(); newEmpty.clear();
       render();
-      return { content:[{type:'text',text:'All cleared'}], isError:false };
+      return ok(n ? `Cleared ${n} notes; ids restart at n1.` : 'The board was already empty.');
     });
 
-    mup.registerFunction('export', async () => {
-      return { content:[{type:'text',text:`${Object.keys(S.notes).length} notes`},{type:'data',data:S}], isError:false };
+    reg('export', 'no arguments', async () => {
+      const list = [];
+      S.order.forEach(id => { if (S.groups[id]) notesOf(id).forEach(n => list.push(noteView(n))); else if (S.notes[id]) list.push(noteView(id)); });
+      const groups = Object.entries(S.groups).map(([gid, g]) => ({ label: g.label, color: g.color, noteIds: notesOf(gid) }));
+      const c = compactNotes(list);
+      return ok(`${list.length} notes, ${groups.length} groups exported${c.truncated ? ' (note text shortened to fit)' : ''}.`, { notes: c.list, groups, order: S.order.map(id => S.groups[id] ? `group:${S.groups[id].label}` : id) });
     });
 
-    // ---- Theme ----
-    mup.onReady(({ theme }) => {
-      if (theme === 'dark') document.body.classList.add('dark');
-      load(); render();
+    // ---------- theme / lifecycle ----------
+    mup.onReady((params) => {
+      if (params && params.theme === 'dark') document.body.classList.add('dark');
+      load();
+      render();
     });
-    mup.onThemeChange(theme => {
-      if (!styleLock.bg) { document.body.classList.toggle('dark', theme==='dark'); document.body.style.background=''; }
-    });
+    mup.onThemeChange(theme => { document.body.classList.toggle('dark', theme === 'dark'); });
   </script>
 </body>
 </html>

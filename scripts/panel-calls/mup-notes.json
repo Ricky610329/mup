@@ -1,0 +1,22 @@
+[
+  { "fn": "clearAll", "args": {} },
+  { "fn": "addNotes", "args": { "notes": [
+    { "text": "Offer a 14-day free trial", "color": "green", "icon": "idea" },
+    { "text": "Referral program: invite a friend, get a month free", "color": "green" },
+    { "text": "Partner with 3 student communities", "color": "green" },
+    { "text": "Launch on Product Hunt", "color": "green", "icon": "star" },
+    { "text": "Add dark mode", "color": "blue" },
+    { "text": "Offline sync for notes", "color": "blue", "icon": "idea" },
+    { "text": "Calendar integration", "color": "blue" },
+    { "text": "Weekly progress report email", "color": "blue" },
+    { "text": "Server cost may spike after launch", "color": "orange", "icon": "warning" },
+    { "text": "Privacy review is not finished", "color": "orange", "icon": "warning" },
+    { "text": "Only one developer on call", "color": "orange" },
+    { "text": "Is the app name trademarked?", "color": "orange", "icon": "question" }
+  ] }, "waitMs": 900 },
+  { "fn": "setGroup", "args": { "noteIds": ["n1", "n2", "n3", "n4"], "label": "Marketing", "color": "green" }, "waitMs": 600 },
+  { "fn": "setGroup", "args": { "noteIds": ["n5", "n6", "n7", "n8"], "label": "Features", "color": "blue" }, "waitMs": 600 },
+  { "fn": "setGroup", "args": { "noteIds": ["n9", "n10", "n11", "n12"], "label": "Risks", "color": "orange" }, "waitMs": 600 },
+  { "fn": "editNote", "args": { "id": "n6", "text": "Offline mode with background sync", "icon": "star" }, "waitMs": 600 },
+  { "fn": "getNotes", "args": {} }
+]

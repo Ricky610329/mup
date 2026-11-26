@@ -1,0 +1,21 @@
+[
+  { "fn": "clearAll", "args": {} },
+  { "fn": "addTasks", "args": { "replace": true, "tasks": [
+    { "taskId": "checkout", "name": "Checkout source" },
+    { "taskId": "install", "name": "Install dependencies" },
+    { "taskId": "test", "name": "Run unit tests" },
+    { "taskId": "build", "name": "Build production bundle" },
+    { "taskId": "deploy", "name": "Deploy to staging" }
+  ] }, "waitMs": 500 },
+  { "fn": "updateTask", "args": { "taskId": "checkout", "status": "running", "progress": 40, "detail": "Cloning repository" }, "waitMs": 400 },
+  { "fn": "updateTask", "args": { "taskId": "checkout", "status": "completed" }, "waitMs": 300 },
+  { "fn": "updateTask", "args": { "taskId": "install", "status": "running", "progress": 20, "detail": "Resolving 312 packages" }, "waitMs": 400 },
+  { "fn": "updateTask", "args": { "taskId": "install", "progress": 75, "detail": "Linking binaries" }, "waitMs": 400 },
+  { "fn": "updateTask", "args": { "taskId": "install", "progress": 100 }, "waitMs": 300 },
+  { "fn": "updateTask", "args": { "taskId": "test", "status": "running", "progress": 55, "detail": "128 of 233 specs" }, "waitMs": 400 },
+  { "fn": "updateTask", "args": { "taskId": "test", "status": "failed", "detail": "3 specs failed in auth.spec.ts" }, "waitMs": 400 },
+  { "fn": "addTask", "args": { "taskId": "retry", "name": "Retry failed tests", "status": "running", "progress": "30%", "detail": "Re-running auth.spec.ts" }, "waitMs": 400 },
+  { "fn": "removeTask", "args": { "taskId": "retry" } },
+  { "fn": "updateTask", "args": { "taskId": "build", "status": "running", "progress": 35 }, "waitMs": 300 },
+  { "fn": "getTasks", "args": {} }
+]

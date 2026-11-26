@@ -1,0 +1,42 @@
+[
+  { "fn": "clear", "args": {} },
+  { "fn": "setDiagram", "args": {
+    "layout": "lanes",
+    "groups": [
+      { "id": "client", "label": "Client layer", "color": "#8B5CF6" },
+      { "id": "services", "label": "Service layer", "color": "#3B82F6" },
+      { "id": "data", "label": "Data layer", "color": "#10B981" }
+    ],
+    "nodes": [
+      { "id": "web", "label": "Web app", "type": "client", "group": "client" },
+      { "id": "mobile", "label": "Mobile app", "type": "client", "group": "client" },
+      { "id": "gateway", "label": "API gateway", "type": "service", "group": "services" },
+      { "id": "auth", "label": "Auth service", "type": "service", "group": "services" },
+      { "id": "orders", "label": "Orders service", "type": "service", "group": "services" },
+      { "id": "notify", "label": "Notifications", "type": "service", "group": "services" },
+      { "id": "usersdb", "label": "Users DB", "type": "database", "group": "data" },
+      { "id": "ordersdb", "label": "Orders DB", "type": "database", "group": "data" },
+      { "id": "cache", "label": "Redis cache", "type": "cache", "group": "data" },
+      { "id": "queue", "label": "Message queue", "type": "queue", "group": "data" }
+    ],
+    "edges": [
+      { "from": "web", "to": "gateway", "label": "HTTPS" },
+      { "from": "mobile", "to": "gateway", "label": "HTTPS" },
+      { "from": "gateway", "to": "auth", "label": "verify token" },
+      { "from": "gateway", "to": "orders", "label": "REST" },
+      { "from": "auth", "to": "usersdb", "label": "SQL" },
+      { "from": "auth", "to": "cache", "label": "sessions", "style": "dashed" },
+      { "from": "orders", "to": "ordersdb", "label": "SQL" },
+      { "from": "orders", "to": "queue", "label": "publish" },
+      { "from": "queue", "to": "notify", "label": "consume" },
+      { "from": "notify", "to": "mobile", "label": "push", "style": "dashed", "animated": true }
+    ]
+  }, "waitMs": 1200 },
+  { "fn": "setLayout", "args": { "layout": "horizontal", "curve": "step" }, "waitMs": 900 },
+  { "fn": "setLayout", "args": { "layout": "lanes", "curve": "bezier" }, "waitMs": 900 },
+  { "fn": "addNode", "args": { "id": "cdn", "label": "CDN", "type": "external", "group": "client" }, "waitMs": 800 },
+  { "fn": "addEdge", "args": { "from": "cdn", "to": "web", "label": "static assets", "style": "dotted" }, "waitMs": 800 },
+  { "fn": "removeNode", "args": { "id": "cache" }, "waitMs": 900 },
+  { "fn": "updateNode", "args": { "id": "gateway", "label": "API gateway v2", "highlight": true }, "waitMs": 800 },
+  { "fn": "getDiagram", "args": {} }
+]

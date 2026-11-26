@@ -1,0 +1,12 @@
+[
+  { "fn": "stop", "args": {} },
+  { "fn": "setTimer", "args": { "duration": "25:00", "title": "Focus: write the report", "autoStart": false }, "waitMs": 800 },
+  { "fn": "setStyle", "args": { "accent": "#10B981", "glow": true }, "waitMs": 400 },
+  { "fn": "start", "args": {}, "waitMs": 1500 },
+  { "fn": "pause", "args": {}, "waitMs": 800 },
+  { "fn": "resume", "args": {}, "waitMs": 1500 },
+  { "fn": "reset", "args": {}, "waitMs": 600 },
+  { "fn": "getStatus", "args": {} },
+  { "fn": "setTimer", "args": { "seconds": 4, "title": "Short break" }, "waitMs": 5500 },
+  { "fn": "getStatus", "args": {} }
+]

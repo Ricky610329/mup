@@ -2,62 +2,80 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Timer</title>
 
   <script type="application/mup-manifest">
   {
     "name": "Timer",
-    "description": "A styleable countdown timer fully controlled by the LLM. Set a timer with a title, adjust visual style (accent color, background, glow) to match the mood — focus, meditation, cooking, exercise, anything. Emits 'timer-complete' event when done. Pair with onEvent to chain actions (play music, send message) on completion.",
+    "description": "A big, styleable countdown timer shared by the user and the AI. The AI sets it with setTimer (duration as seconds, minutes, or text such as '25:00' / '1h30m'), then controls it with start, pause, resume, reset and stop; the user can do the same with the on-screen buttons or the quick presets, and every user action is reported back. Status is one of idle (nothing set), ready (set, not started), running, paused, done. When the countdown reaches zero the panel chimes, flashes and sends a 'timer-complete' notification to the AI (also emitted as the 'timer-complete' event, so onEvent can chain actions). setStyle changes colours/font to match the mood (focus, cooking, meditation). getStatus reads the current state.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 2, "preferredHeight": 3 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true },
     "functions": [
       {
         "name": "setTimer",
-        "description": "Set and start a countdown timer.",
+        "description": "Set a countdown timer and (by default) start it immediately, replacing any timer already set. Give the duration in ONE of: seconds (number, or text like '90' or '25:00'), minutes (number, e.g. 25 or 0.5), or duration (text such as '25:00' = 25 min, '1:30:00', '25m', '1h30m', '90s', '25 minutes', '25分鐘'). Optional: title (label shown on the timer, e.g. 'Focus: write report'); autoStart (boolean, default true; false = show it ready and begin later with start). Maximum 24 hours. Returns the status, the formatted duration and the clock time it will end. Example: {\"minutes\":25,\"title\":\"Focus\"} or {\"seconds\":\"25:00\",\"autoStart\":false}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "seconds": { "type": "number", "description": "Countdown duration in seconds" },
-            "title": { "type": "string", "description": "Display title (e.g. '專注：寫報告', '泡茶 3 分鐘')" },
-            "autoStart": { "type": "boolean", "description": "Start immediately (default: true)" }
-          },
-          "required": ["seconds"]
-        }
-      },
-      {
-        "name": "setStyle",
-        "description": "Change the timer's visual style to match the mood. All parameters optional — only pass what you want to change.",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "accent": { "type": "string", "description": "Main color for ring and highlights (any CSS color, e.g. '#E74C3C', 'hsl(210,80%,55%)')" },
-            "bg": { "type": "string", "description": "Background color" },
-            "text": { "type": "string", "description": "Text color" },
-            "font": { "type": "string", "description": "Font family (e.g. 'Georgia, serif', 'Courier New, monospace')" },
-            "glow": { "type": "boolean", "description": "Enable soft glow effect on the ring (default: true)" },
-            "title": { "type": "string", "description": "Update the title" }
+            "seconds": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Duration in seconds (number such as 1500), or text such as '1500' or '25:00' (mm:ss) or '1:30:00' (h:mm:ss)." },
+            "minutes": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Duration in minutes (e.g. 25, 0.5)." },
+            "duration": { "anyOf": [{ "type": "string" }, { "type": "number" }], "description": "Duration as text: '25:00', '1:30:00', '25m', '1h30m', '90s', '25 minutes', '25分鐘'. A bare number is read as seconds." },
+            "title": { "type": "string", "description": "Display title (e.g. 'Focus: write report', '泡茶 3 分鐘'). Max 80 characters." },
+            "autoStart": { "type": "boolean", "description": "Start immediately (default true). false = set it and wait for start." }
           }
         }
       },
       {
+        "name": "start",
+        "description": "Start the countdown of a timer that is ready (set with autoStart:false) or continue a paused one. Does nothing if it is already running. Fails with a hint if no timer is set or the timer already finished (use reset or setTimer then). No arguments. Returns the status and the clock time it will end.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
         "name": "pause",
-        "description": "Pause the timer.",
+        "description": "Pause the running timer and keep the remaining time. Does nothing if already paused. Fails with a hint if no timer is running. No arguments. Returns the remaining time.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "resume",
-        "description": "Resume the paused timer.",
+        "description": "Resume a paused timer (same as start). Does nothing if it is already running. Fails with a hint if no timer is set or it already finished. No arguments. Returns the remaining time and when it will end.",
         "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "reset",
+        "description": "Rewind the current timer to its full duration and stop it (status ready); the title and style are kept. Works while running, paused or after completion. Optional: start (boolean, default false) to begin counting again at once. Fails with a hint if no timer is set. Example: {} or {\"start\":true}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "start": { "type": "boolean", "description": "true = start counting again immediately after the reset (default false)." }
+          }
+        }
       },
       {
         "name": "stop",
-        "description": "Stop and reset the timer to idle state.",
+        "description": "Clear the timer completely: back to idle with no timer set, and any colours/font set with setStyle are restored to defaults. Use reset instead to keep the duration. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
+        "name": "setStyle",
+        "description": "Change the timer's look. Only pass what you want to change. accent: ring/button colour; bg: background colour; text: digits colour (chosen automatically for contrast when you set only bg); all three accept CSS colours - names ('tomato'), hex ('#E74C3C'), rgb() or hsl() such as 'hsl(210,80%,55%)'. font: font-family list, e.g. 'Georgia, serif'. glow: boolean, soft glow around the ring (default true). title: update the title text. reset: true restores the default colours and font first. Invalid colours are rejected and nothing is changed. Example: {\"accent\":\"#10B981\",\"bg\":\"#0B1220\",\"glow\":true}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "accent": { "type": "string", "description": "Main colour of ring and buttons: CSS name, hex, rgb() or hsl()." },
+            "bg": { "type": "string", "description": "Background colour (CSS name, hex, rgb() or hsl())." },
+            "text": { "type": "string", "description": "Text colour (CSS name, hex, rgb() or hsl())." },
+            "font": { "type": "string", "description": "Font family list, e.g. 'Georgia, serif' or 'Courier New, monospace'." },
+            "glow": { "type": "boolean", "description": "Enable soft glow on the ring (default true)." },
+            "title": { "type": "string", "description": "Update the title." },
+            "reset": { "type": "boolean", "description": "true = restore default colours and font before applying the other fields." }
+          }
+        }
+      },
+      {
         "name": "getStatus",
-        "description": "Get current timer state.",
+        "description": "Read the timer: status (idle | ready | running | paused | done), title, total and remaining seconds, formatted remaining time, the clock time it ends (while running), and the current style. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
       }
     ]
@@ -68,229 +86,234 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
+      /* shared chrome tokens */
+      --c-bg: #FFFFFF; --c-subtle: #F8FAFC; --c-inset: #F1F5F9;
+      --border: #E2E8F0; --border-strong: #CBD5E1;
+      --c-text: #0F172A; --c-text-2: #475569; --c-muted: #94A3B8;
+      --c-accent: #2563EB; --c-accent-soft: #DBEAFE;
+      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
+      --focus: 0 0 0 2px #fff, 0 0 0 4px #2563EB;
+      /* timer character (user/LLM-styleable) */
       --accent: #E07A5F;
-      --accent-glow: rgba(224, 122, 95, 0.25);
+      --accent-glow: rgba(224, 122, 95, 0.35);
       --bg: #FFFBF7;
       --text: #2D2A26;
-      --text-dim: rgba(45, 42, 38, 0.4);
-      --card: rgba(0,0,0,0.03);
-      --ring-track: rgba(0,0,0,0.06);
+      --text-dim: rgba(45, 42, 38, 0.5);
+      --card: rgba(0,0,0,0.04);
+      --ring-track: rgba(0,0,0,0.07);
+      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --ring: clamp(88px, min(80vw, calc(100vh - 220px)), 480px);
     }
 
     body.dark {
+      --c-bg: #0F172A; --c-subtle: #1E293B; --c-inset: #0B1220;
+      --border: #334155; --border-strong: #475569;
+      --c-text: #F1F5F9; --c-text-2: #94A3B8; --c-muted: #64748B;
+      --c-accent: #60A5FA; --c-accent-soft: #1E3A5F;
+      --focus: 0 0 0 2px #0F172A, 0 0 0 4px #60A5FA;
       --bg: #1C1917;
       --text: #F5F0EB;
-      --text-dim: rgba(245, 240, 235, 0.3);
-      --card: rgba(255,255,255,0.04);
-      --ring-track: rgba(255,255,255,0.08);
+      --text-dim: rgba(245, 240, 235, 0.5);
+      --card: rgba(255,255,255,0.05);
+      --ring-track: rgba(255,255,255,0.09);
     }
 
+    html, body { height: 100%; }
     body {
-      font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.5;
       background: var(--bg);
       color: var(--text);
-      height: 100vh;
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: min(14px, 2.5vh);
       overflow: hidden;
-      transition: background 0.6s, color 0.4s;
-      padding: 12px;
+      transition: background 400ms, color 160ms;
     }
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: none; box-shadow: var(--focus); }
 
-    /* Title */
+    /* Toolbar: single 40px row */
+    .toolbar {
+      height: 40px; flex-shrink: 0;
+      display: flex; align-items: center; gap: 8px; padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .toolbar svg.tb-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+    .tb-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
+    .tb-title { display: none; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .spacer { flex: 1; }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px;
+      border-radius: 11px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
+      background: var(--card); color: var(--text-dim); border: 1px solid var(--border);
+      transition: background 160ms, color 160ms, border-color 160ms;
+    }
+    .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); }
+    .chip.running { color: var(--success); border-color: var(--success); }
+    .chip.running i { background: var(--success); animation: blink 1.2s ease-in-out infinite; }
+    .chip.paused { color: var(--warning); border-color: var(--warning); }
+    .chip.paused i { background: var(--warning); }
+    .chip.ready { color: var(--c-accent); border-color: var(--c-accent); }
+    .chip.ready i { background: var(--c-accent); }
+    .chip.done { color: #fff; background: var(--accent); border-color: var(--accent); }
+    .chip.done i { background: #fff; }
+    .chip.flash { animation: chipFlash 1.4s ease-out; }
+    @keyframes chipFlash { 0% { box-shadow: 0 0 0 0 var(--accent); } 30% { box-shadow: 0 0 0 4px var(--accent-glow); } 100% { box-shadow: 0 0 0 0 transparent; } }
+
+    .main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 12px 12px; }
+
+    /* Idle / empty */
+    .idle-state { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; max-width: 280px; }
+    .idle-state svg { width: 40px; height: 40px; color: var(--text-dim); opacity: 0.8; }
+    .idle-state .i-title { font-size: 14px; font-weight: 600; }
+    .idle-state .i-hint { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
+    .presets { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; justify-content: center; }
+    .preset {
+      height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-strong);
+      background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text);
+      transition: background 140ms, border-color 140ms, color 140ms;
+    }
+    .preset:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* Stage */
+    .stage { display: none; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2.4vh, 20px); width: 100%; min-height: 0; }
+    body.active .stage { display: flex; }
+    body.active .idle-state { display: none; }
+
     .title {
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-align: center;
-      opacity: 0.85;
-      max-width: 90%;
-      flex-shrink: 0;
-      transition: opacity 0.4s, font-size 0.3s;
-      min-height: 1.2em;
-      white-space: nowrap;
+      font-weight: 600; letter-spacing: 0.03em; text-align: center; max-width: 94%;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      font-size: clamp(15px, calc(var(--ring) * 0.075), 30px); line-height: 1.3;
     }
 
-    .title.idle { opacity: 0.35; }
+    .ring-wrap { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; border-radius: 50%; }
+    .ring-wrap.pulse::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); animation: aiPulse 1.2s ease-out; pointer-events: none; }
+    @keyframes aiPulse { from { opacity: 0.9; transform: scale(0.96); } to { opacity: 0; transform: scale(1.08); } }
 
-    /* Ring */
-    .ring-wrap {
-      position: relative;
-      width: min(170px, 42vw, 42vh);
-      height: min(170px, 42vw, 42vh);
-      flex-shrink: 1;
-    }
+    .ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); transition: filter 400ms; overflow: visible; }
+    .ring-svg.glow { filter: drop-shadow(0 0 calc(var(--ring) * 0.05) var(--accent-glow)); }
+    .ring-track { fill: none; stroke: var(--ring-track); stroke-width: 6; }
+    .ring-fill { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke 400ms; }
+    .ring-knob { fill: var(--bg); stroke: var(--accent); stroke-width: 3; transition: opacity 160ms; }
+    .ring-wrap.paused .ring-fill, .ring-wrap.paused .ring-knob { opacity: 0.55; }
+    .ring-wrap.done .ring-svg { animation: donePulse 1.1s ease-in-out infinite; }
+    @keyframes donePulse { 0%, 100% { transform: rotate(-90deg) scale(1); } 50% { transform: rotate(-90deg) scale(1.025); } }
 
-    .ring-svg {
-      width: 100%;
-      height: 100%;
-      transform: rotate(-90deg);
-      filter: drop-shadow(0 0 0px transparent);
-      transition: filter 0.6s;
-    }
-
-    .ring-svg.glow {
-      filter: drop-shadow(0 0 12px var(--accent-glow));
-    }
-
-    .ring-track {
-      fill: none;
-      stroke: var(--ring-track);
-      stroke-width: 5;
-    }
-
-    .ring-fill {
-      fill: none;
-      stroke: var(--accent);
-      stroke-width: 5;
-      stroke-linecap: round;
-      transition: stroke 0.6s;
-    }
-
-    .time-display {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-    }
-
+    .time-display { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
     .time-text {
-      font-size: min(44px, 12vw, 12vh);
-      font-weight: 300;
-      font-variant-numeric: tabular-nums;
-      letter-spacing: 0.02em;
-      line-height: 1;
-      transition: opacity 0.3s;
+      font-size: calc(var(--ring) * 0.27); font-weight: 300; line-height: 1; letter-spacing: 0.01em;
+      font-variant-numeric: tabular-nums; white-space: nowrap; transition: color 300ms;
     }
-
-    .time-sub {
-      font-size: min(10px, 2.5vw);
-      opacity: 0.35;
-      margin-top: 6px;
-      font-weight: 500;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
+    .time-text.long { font-size: calc(var(--ring) * 0.19); }
+    .time-text.paused { opacity: 0.6; }
+    .time-text.done { color: var(--accent); font-weight: 500; }
+    .time-text .colon { display: inline-block; transform: translateY(-0.04em); }
+    .time-text.running .colon { animation: blink 1s steps(1, end) infinite; }
+    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+    .time-sub { margin-top: calc(var(--ring) * 0.03); font-size: clamp(10px, calc(var(--ring) * 0.055), 18px); color: var(--text-dim); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
 
     /* Controls */
-    .controls {
-      display: flex;
-      gap: min(16px, 4vw);
-      align-items: center;
-      flex-shrink: 0;
-    }
-
+    .controls { display: flex; gap: clamp(12px, 3vw, 24px); align-items: center; flex-shrink: 0; }
     .ctrl-btn {
-      border: 1.5px solid var(--ring-track);
-      border-radius: 50%;
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      transition: all 0.25s;
-      background: var(--card);
-      color: var(--text);
-      opacity: 0.6;
+      border: 1.5px solid var(--ring-track); border-radius: 50%; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--card); color: var(--text); opacity: 0.75;
+      transition: opacity 140ms, background 140ms, transform 140ms, box-shadow 140ms;
+      width: clamp(30px, calc(var(--ring) * 0.2), 56px); height: clamp(30px, calc(var(--ring) * 0.2), 56px);
     }
-
+    .ctrl-btn svg { width: 46%; height: 46%; }
     .ctrl-btn:hover { opacity: 1; background: var(--ring-track); }
-    .ctrl-btn:active { transform: scale(0.9); }
-
+    .ctrl-btn:active { transform: scale(0.92); }
     .ctrl-btn.main {
-      width: min(52px, 13vw);
-      height: min(52px, 13vw);
-      background: var(--accent);
-      border: none;
-      color: white;
-      opacity: 1;
+      width: clamp(40px, calc(var(--ring) * 0.3), 84px); height: clamp(40px, calc(var(--ring) * 0.3), 84px);
+      background: var(--accent); border: none; color: #fff; opacity: 1;
       box-shadow: 0 3px 16px var(--accent-glow);
-      transition: all 0.3s;
     }
+    .ctrl-btn.main svg { width: 42%; height: 42%; }
+    .ctrl-btn.main:hover { transform: scale(1.06); box-shadow: 0 5px 24px var(--accent-glow); }
+    .ctrl-btn.main:active { transform: scale(0.94); }
 
-    .ctrl-btn.main:hover {
-      box-shadow: 0 5px 24px var(--accent-glow);
-      transform: scale(1.06);
+    /* AI toast */
+    .ai-toast {
+      position: absolute; top: 8px; left: 50%; transform: translate(-50%, -6px);
+      display: inline-flex; align-items: center; gap: 6px; max-width: 90%;
+      height: 24px; padding: 0 10px; border-radius: 12px; font-size: 11px; font-weight: 600;
+      background: var(--c-accent); color: #fff; opacity: 0; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: opacity 160ms, transform 160ms; z-index: 3;
     }
+    body.dark .ai-toast { color: #0F172A; }
+    .ai-toast.show { opacity: 1; transform: translate(-50%, 0); }
 
-    .ctrl-btn.main:active { transform: scale(0.92); }
+    /* Completion flash */
+    @keyframes completePulse { 0% { opacity: 0; } 35% { opacity: 0.22; } 100% { opacity: 0; } }
+    .completion-flash { position: fixed; inset: 0; background: var(--accent); pointer-events: none; opacity: 0; }
+    .completion-flash.active { animation: completePulse 0.9s ease-out 2; }
 
-    .ctrl-btn.side {
-      width: min(36px, 9vw);
-      height: min(36px, 9vw);
+    /* Compact (about 1x1) */
+    @media (max-height: 330px) {
+      :root { --ring: clamp(72px, min(70vw, calc(100vh - 130px)), 480px); }
+      .tb-name { display: none; }
+      .tb-title { display: block; }
+      .tb-title:empty::before { content: 'Timer'; }
+      .title { display: none; }
+      .main { padding: 4px 8px 8px; }
+      .idle-state .i-hint { display: none; }
+      .idle-state svg { width: 28px; height: 28px; }
+      .time-sub { display: none; }
+      .stage { gap: 6px; }
+      .ring-track, .ring-fill { stroke-width: 7; }
     }
-
-    /* Completion animation */
-    @keyframes completePulse {
-      0% { opacity: 0; transform: scale(0.95); }
-      40% { opacity: 0.12; transform: scale(1); }
-      100% { opacity: 0; transform: scale(1.05); }
-    }
-
-    .completion-flash {
-      position: fixed;
-      inset: 0;
-      background: var(--accent);
-      pointer-events: none;
-      opacity: 0;
-      border-radius: 12px;
-    }
-
-    .completion-flash.active {
-      animation: completePulse 0.8s ease-out 2;
-    }
-
-    /* Breathing animation for running state */
-    @keyframes breathe {
-      0%, 100% { opacity: 1; }
-      50% { opacity: 0.55; }
-    }
-
-    .time-text.running {
-      animation: breathe 3s ease-in-out infinite;
-    }
-
-    .time-text.paused {
-      animation: breathe 1.2s ease-in-out infinite;
-    }
-
-    /* Idle state */
-    .time-text.idle {
-      opacity: 0.2;
-    }
+    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-
-  <div class="title idle" id="title">Timer</div>
-
-  <div class="ring-wrap">
-    <svg class="ring-svg glow" viewBox="0 0 180 180" id="ringSvg">
-      <circle class="ring-track" cx="90" cy="90" r="84"/>
-      <circle class="ring-fill" cx="90" cy="90" r="84"
-        stroke-dasharray="527.79" stroke-dashoffset="0" id="ringFill"/>
-    </svg>
-    <div class="time-display">
-      <div class="time-text idle" id="timeText">--:--</div>
-      <div class="time-sub" id="timeSub"></div>
-    </div>
+  <div class="toolbar">
+    <svg class="tb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 14.5"/><line x1="9" y1="2" x2="15" y2="2"/></svg>
+    <span class="tb-name">Timer</span>
+    <span class="tb-title" id="tbTitle"></span>
+    <span class="spacer"></span>
+    <span class="chip" id="chip"><i></i><b id="chipText">Idle</b></span>
   </div>
 
-  <div class="controls">
-    <button class="ctrl-btn side" id="btnStop" title="Stop">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-        <rect x="6" y="6" width="12" height="12" rx="2"/>
-      </svg>
-    </button>
-    <button class="ctrl-btn main" id="btnMain">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" id="mainIcon">
-        <polygon points="7,4 20,12 7,20"/>
-      </svg>
-    </button>
-    <button class="ctrl-btn side" style="visibility:hidden"></button>
+  <div class="main">
+    <div class="idle-state" id="idle">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 14.5"/><line x1="9" y1="2" x2="15" y2="2"/></svg>
+      <div class="i-title">No timer set</div>
+      <div class="i-hint">Ask the AI: <b>&ldquo;Start a 25-minute focus timer&rdquo;</b></div>
+      <div class="presets" id="presets">
+        <button class="preset" data-min="5">5 min</button>
+        <button class="preset" data-min="10">10 min</button>
+        <button class="preset" data-min="25">25 min</button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="title" id="title"></div>
+      <div class="ring-wrap" id="ringWrap">
+        <svg class="ring-svg glow" viewBox="0 0 180 180" id="ringSvg">
+          <circle class="ring-track" cx="90" cy="90" r="84"/>
+          <circle class="ring-fill" cx="90" cy="90" r="84" id="ringFill"/>
+          <circle class="ring-knob" cx="174" cy="90" r="5" id="ringKnob"/>
+        </svg>
+        <div class="time-display">
+          <div class="time-text" id="timeText" role="timer" aria-live="off">--:--</div>
+          <div class="time-sub" id="timeSub"></div>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="ctrl-btn" id="btnReset" title="Reset to full time" aria-label="Reset">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/></svg>
+        </button>
+        <button class="ctrl-btn main" id="btnMain" title="Start" aria-label="Start">
+          <svg viewBox="0 0 24 24" fill="currentColor" id="mainIcon"><polygon points="7,4 20,12 7,20"/></svg>
+        </button>
+        <button class="ctrl-btn" id="btnStop" title="Stop and clear" aria-label="Stop">
+          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="ai-toast" id="aiToast"></div>
   </div>
 
   <div class="completion-flash" id="completionFlash"></div>
@@ -299,312 +322,376 @@
     const C = 2 * Math.PI * 84;
     const PLAY = '<polygon points="7,4 20,12 7,20"/>';
     const PAUSE = '<rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/>';
+    const REPLAY = '<path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>';
+    const MAX_SECS = 24 * 3600;
+    const CHIP_LABEL = { idle: 'Idle', ready: 'Ready', running: 'Running', paused: 'Paused', done: 'Done' };
 
-    let timer = {
-      total: 0,
-      remainingSecs: 0,
-      running: false,
-      title: '',
-      glow: true,
-      startedAt: 0,
-      remainingAtStart: 0
-    };
-
-    // Track which style properties LLM has explicitly set
+    // status: idle | ready | running | paused | done
+    let T = { status: 'idle', total: 0, remainingMs: 0, endAt: 0, title: '', glow: true };
     let styleLock = { bg: false, text: false, accent: false, font: false };
+    let audioCtx = null, rafId = null, lastShown = -1, lastPush = 0, toastTimer = null;
+    const $ = (id) => document.getElementById(id);
+    const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
+    const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
 
-    let rafId = null;
-    let audioCtx = null;
-    let lastDisplayedSec = -1;
-
+    // ---------- time helpers ----------
+    function remainingMs() { return T.status === 'running' ? Math.max(0, T.endAt - Date.now()) : T.remainingMs; }
+    function remSecs() { return Math.ceil(remainingMs() / 1000); }
     function fmt(s) {
-      if (s <= 0) return '00:00';
-      const h = Math.floor(s / 3600);
-      const m = Math.floor((s % 3600) / 60);
-      const sec = s % 60;
-      if (h > 0) return `${h}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
-      return `${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+      s = Math.max(0, Math.round(s));
+      const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+      const p = (n) => String(n).padStart(2, '0');
+      return h > 0 ? `${h}:${p(m)}:${p(sec)}` : `${p(m)}:${p(sec)}`;
+    }
+    function clock(ms) { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`; }
+    function label() { return T.title ? `"${T.title}"` : 'Timer'; }
+
+    // Duration parsing: number | "25:00" | "1:30:00" | "25m" | "1h30m" | "90s" | "25 minutes" | "25分鐘"
+    function parseDuration(v, unit) {
+      const mult = unit === 'min' ? 60 : 1;
+      let secs;
+      if (typeof v === 'number') secs = v * mult;
+      else if (typeof v === 'string') {
+        const t = v.trim().toLowerCase();
+        let m;
+        if ((m = t.match(/^(\d+):(\d{1,2})$/))) secs = Number(m[1]) * 60 + Number(m[2]);
+        else if ((m = t.match(/^(\d+):(\d{1,2}):(\d{1,2})$/))) secs = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+        else if (/^\d+(\.\d+)?$/.test(t)) secs = Number(t) * mult;
+        else {
+          const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|小時|小时|時|minutes?|mins?|m|分鐘|分钟|分|seconds?|secs?|s|秒)/g;
+          let total = 0, matched = 0, rest = t;
+          while ((m = re.exec(t))) {
+            const u = m[2][0], n = Number(m[1]);
+            total += (u === 'h' || u === '小' || u === '時') ? n * 3600 : (u === 'm' || u === '分') ? n * 60 : n;
+            matched++;
+          }
+          rest = t.replace(re, '').replace(/[\s,]|and|和/g, '');
+          secs = matched && !rest ? total : NaN;
+        }
+      } else secs = NaN;
+      if (!Number.isFinite(secs)) return { error: `could not read duration ${JSON.stringify(v)}. Use seconds (1500), minutes ({"minutes":25}) or text like "25:00", "25m", "1h30m", "90s".` };
+      if (secs <= 0) return { error: 'duration must be greater than zero.' };
+      secs = Math.max(1, Math.round(secs));
+      if (secs > MAX_SECS) return { error: `duration ${fmt(secs)} is longer than the 24 hour maximum.` };
+      return { secs };
     }
 
-    // Smooth fraction: how much of total has elapsed (0→1)
-    function getElapsedFraction() {
-      if (timer.total === 0) return 0;
-      if (!timer.running) return 1 - (timer.remainingSecs / timer.total);
-      const elapsed = (performance.now() - timer.startedAt) / 1000;
-      const remaining = Math.max(0, timer.remainingAtStart - elapsed);
-      return 1 - (remaining / timer.total);
+    // ---------- colours ----------
+    let _cx = null;
+    function toRGB(c) {
+      if (!_cx) _cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      _cx.clearRect(0, 0, 1, 1); _cx.fillStyle = '#000'; _cx.fillStyle = c; _cx.fillRect(0, 0, 1, 1);
+      const d = _cx.getImageData(0, 0, 1, 1).data;
+      return { r: d[0], g: d[1], b: d[2], a: d[3] };
+    }
+    function validColor(c) { return typeof c === 'string' && c.trim().length > 0 && c.length < 80 && !!(window.CSS && CSS.supports && CSS.supports('color', c.trim())); }
+    function hex2(n) { return n.toString(16).padStart(2, '0'); }
+    function lum({ r, g, b }) { return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; }
+
+    function applyAccent(color) {
+      const rgb = toRGB(color);
+      const root = document.documentElement.style;
+      root.setProperty('--accent', color);
+      root.setProperty('--accent-glow', `rgba(${rgb.r},${rgb.g},${rgb.b},0.4)`);
+    }
+    function applyBg(color) {
+      const rgb = toRGB(color);
+      const root = document.documentElement.style;
+      root.setProperty('--bg', color);
+      if (!styleLock.text) {
+        const light = lum(rgb) < 0.5;
+        root.setProperty('--text', light ? '#F5F0EB' : '#2D2A26');
+        root.setProperty('--text-dim', light ? 'rgba(245,240,235,0.55)' : 'rgba(45,42,38,0.55)');
+        root.setProperty('--card', light ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.04)');
+        root.setProperty('--ring-track', light ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.08)');
+      }
+    }
+    function releaseStyle() {
+      styleLock = { bg: false, text: false, accent: false, font: false };
+      const root = document.documentElement.style;
+      ['--bg', '--text', '--text-dim', '--accent', '--accent-glow', '--card', '--ring-track'].forEach(k => root.removeProperty(k));
+      document.body.style.fontFamily = '';
+      T.glow = true;
     }
 
-    function getRemainingFloat() {
-      if (!timer.running) return timer.remainingSecs;
-      const elapsed = (performance.now() - timer.startedAt) / 1000;
-      return Math.max(0, timer.remainingAtStart - elapsed);
-    }
-
+    // ---------- render ----------
     function renderRing() {
-      const ringFill = document.getElementById('ringFill');
-      const fraction = getElapsedFraction();
-      ringFill.style.strokeDasharray = C;
-      ringFill.style.strokeDashoffset = C * (1 - (1 - fraction));
+      const total = T.total || 1;
+      const frac = T.status === 'done' ? 1 : T.status === 'idle' ? 0 : Math.min(1, Math.max(0, remainingMs() / 1000 / total)); // remaining fraction
+      const ring = $('ringFill');
+      ring.style.strokeDasharray = C;
+      ring.style.strokeDashoffset = C * (1 - frac);
+      const knob = $('ringKnob');
+      knob.setAttribute('transform', `rotate(${frac * 360} 90 90)`);
+      knob.style.display = frac <= 0.001 || T.status === 'done' ? 'none' : '';
     }
 
     function renderUI() {
-      const timeEl = document.getElementById('timeText');
-      const titleEl = document.getElementById('title');
-      const ringSvg = document.getElementById('ringSvg');
-      const mainIcon = document.getElementById('mainIcon');
-      const subEl = document.getElementById('timeSub');
+      const idle = T.status === 'idle';
+      document.body.classList.toggle('active', !idle);
+      $('chip').className = 'chip ' + (T.status === 'idle' ? '' : T.status);
+      $('chipText').textContent = CHIP_LABEL[T.status];
+      $('tbTitle').textContent = T.title || '';
+      $('title').textContent = T.title || 'Timer';
+      if (idle) { renderRing(); return; }
 
-      const idle = timer.total === 0;
+      const secs = T.status === 'done' ? 0 : remSecs();
+      const text = fmt(secs);
+      const t = $('timeText');
+      t.innerHTML = text.replace(/:/g, '<span class="colon">:</span>');
+      t.className = 'time-text' + (text.length > 5 ? ' long' : '') + (T.status === 'running' ? ' running' : '') + (T.status === 'paused' ? ' paused' : '') + (T.status === 'done' ? ' done' : '');
+      t.setAttribute('aria-label', `${text} ${CHIP_LABEL[T.status]}`);
+      $('timeSub').textContent = T.status === 'running' ? `ends ${clock(T.endAt).slice(0, 5)}` : T.status === 'done' ? "time's up" : T.status === 'ready' ? `${fmt(T.total)} ready` : 'paused';
+      const wrap = $('ringWrap');
+      wrap.classList.toggle('paused', T.status === 'paused');
+      wrap.classList.toggle('done', T.status === 'done');
+      $('ringSvg').classList.toggle('glow', T.glow);
 
-      const titleText = timer.title || 'Timer';
-      titleEl.textContent = titleText;
-      titleEl.classList.toggle('idle', idle && !timer.title);
-      const len = titleText.length;
-      const sz = len <= 4 ? 24 : len <= 8 ? 20 : len <= 14 ? 17 : len <= 20 ? 15 : 13;
-      titleEl.style.fontSize = sz + 'px';
-
-      timeEl.textContent = idle ? '--:--' : fmt(timer.remainingSecs);
-      timeEl.className = 'time-text' + (idle ? ' idle' : timer.running ? ' running' : timer.remainingSecs > 0 ? ' paused' : '');
-
-      subEl.textContent = idle ? '' : timer.running ? 'running' : timer.remainingSecs > 0 ? 'paused' : 'done';
-
-      ringSvg.classList.toggle('glow', timer.glow && !idle);
-      mainIcon.innerHTML = timer.running ? PAUSE : PLAY;
-    }
-
-    function syncState() {
-      const idle = timer.total === 0;
-      const summary = idle
-        ? 'Idle'
-        : `${timer.title || 'Timer'} — ${fmt(timer.remainingSecs)} ${timer.running ? '(running)' : '(paused)'}`;
-      mup.updateState(summary, {
-        total: timer.total,
-        remaining: timer.remainingSecs,
-        running: timer.running,
-        title: timer.title
-      });
-    }
-
-    function animationLoop() {
-      if (!timer.running) return;
-
-      // Smooth ring every frame
+      const main = $('btnMain');
+      $('mainIcon').innerHTML = T.status === 'running' ? PAUSE : T.status === 'done' ? REPLAY : PLAY;
+      const act = T.status === 'running' ? 'Pause' : T.status === 'done' ? 'Restart' : T.status === 'paused' ? 'Resume' : 'Start';
+      main.title = act; main.setAttribute('aria-label', act);
       renderRing();
-
-      // Update digit display once per second
-      const remaining = getRemainingFloat();
-      const displaySec = Math.ceil(remaining);
-
-      if (displaySec !== lastDisplayedSec) {
-        lastDisplayedSec = displaySec;
-        timer.remainingSecs = displaySec;
-        renderUI();
-        syncState();
-      }
-
-      if (remaining <= 0) {
-        complete();
-        return;
-      }
-
-      rafId = requestAnimationFrame(animationLoop);
     }
 
-    function start() {
-      if (timer.running || timer.total === 0) return;
-      timer.running = true;
-      timer.startedAt = performance.now();
-      timer.remainingAtStart = timer.remainingSecs;
-      lastDisplayedSec = timer.remainingSecs;
-      renderUI();
+    function summaryText() {
+      if (T.status === 'idle') return 'Idle - no timer set';
+      if (T.status === 'done') return `${label()} finished (${fmt(T.total)}) - time's up`;
+      const base = `${label()} ${T.status} - ${fmt(remSecs())} left of ${fmt(T.total)}`;
+      return T.status === 'running' ? `${base}, ends ${clock(T.endAt)}` : base;
+    }
+    function statusData() {
+      return {
+        status: T.status, title: T.title, total: T.total, remaining: T.status === 'done' ? 0 : remSecs(),
+        remainingText: T.status === 'idle' ? null : fmt(T.status === 'done' ? 0 : remSecs()),
+        endsAt: T.status === 'running' ? new Date(T.endAt).toISOString() : null,
+        running: T.status === 'running', glow: T.glow
+      };
+    }
+    function pushState() { lastPush = Date.now(); mup.updateState(summaryText(), statusData()); }
+
+    function loop() {
+      if (T.status !== 'running') { rafId = null; return; }
       renderRing();
-      rafId = requestAnimationFrame(animationLoop);
+      rafId = requestAnimationFrame(loop);
     }
+    function startLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = requestAnimationFrame(loop); }
 
-    function pause() {
-      if (!timer.running) return;
-      // Freeze at current position
-      timer.remainingSecs = Math.ceil(getRemainingFloat());
-      timer.running = false;
+    // Wall-clock tick: drives digits and completion even when animation frames are throttled
+    function tick() {
+      if (T.status !== 'running') return;
+      if (remainingMs() <= 0) { complete(); return; }
+      const s = remSecs();
+      if (s !== lastShown) { lastShown = s; renderUI(); }
+      if (Date.now() - lastPush >= 10000) pushState();
+    }
+    setInterval(tick, 200);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); if (T.status === 'running') startLoop(); } });
+
+    // ---------- state transitions ----------
+    function setStatus(s) { T.status = s; lastShown = -1; renderUI(); pushState(); }
+    function doStart() { // ready|paused -> running
+      T.endAt = Date.now() + T.remainingMs;
+      T.status = 'running'; lastShown = -1;
+      renderUI(); startLoop(); pushState();
+    }
+    function doPause() {
+      T.remainingMs = remainingMs();
+      T.status = 'paused';
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-      renderUI();
-      renderRing();
-      syncState();
+      renderUI(); pushState();
+    }
+    function doReset(thenStart) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      T.remainingMs = T.total * 1000; T.status = 'ready'; lastShown = -1;
+      if (thenStart) doStart(); else { renderUI(); pushState(); }
+    }
+    function doStop() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      T.total = 0; T.remainingMs = 0; T.title = ''; T.status = 'idle'; lastShown = -1;
+      releaseStyle(); renderUI(); pushState();
+    }
+    function doSet(secs, title, autoStart) {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      T.total = secs; T.remainingMs = secs * 1000; T.status = 'ready'; lastShown = -1;
+      if (title !== undefined) T.title = title;
+      if (autoStart) doStart(); else { renderUI(); pushState(); }
     }
 
-    function stopTimer() {
-      pause();
-      timer.total = 0;
-      timer.remainingSecs = 0;
-      timer.title = '';
-      lastDisplayedSec = -1;
-      // Release all style locks, restore defaults
-      styleLock = { bg: false, text: false, accent: false, font: false };
-      document.body.style.background = '';
-      document.body.style.fontFamily = '';
-      document.documentElement.style.removeProperty('--bg');
-      document.documentElement.style.removeProperty('--text');
-      document.documentElement.style.removeProperty('--text-dim');
-      document.documentElement.style.removeProperty('--accent');
-      document.documentElement.style.removeProperty('--accent-glow');
-      document.querySelector('.ctrl-btn.main').style.background = '';
-      document.querySelector('.ctrl-btn.main').style.boxShadow = '';
-      // Re-apply current theme
-      const isDark = document.body.classList.contains('dark');
-      applyTheme(isDark ? 'dark' : 'light');
-      renderUI();
-      renderRing();
-      syncState();
+    function complete() {
+      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+      T.remainingMs = 0; T.status = 'done'; lastShown = -1;
+      chime(); flash();
+      renderUI(); pushState();
+      const when = clock(Date.now());
+      const data = { status: 'done', title: T.title, total: T.total, totalText: fmt(T.total), finishedAt: new Date().toISOString() };
+      mup.notifyInteraction('timer-complete',
+        `Timer ${label()} (${fmt(T.total)}) finished at ${when} - time is up. The timer now shows done; call reset (or setTimer) to run it again, or stop to clear it.`, data);
+      mup.emitEvent('timer-complete', { title: T.title, total: T.total });
     }
 
     function chime() {
       try {
         if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
         const t = audioCtx.currentTime;
-        const notes = [523.25, 659.25, 783.99, 1046.5];
-        notes.forEach((freq, i) => {
-          const osc = audioCtx.createOscillator();
-          const g = audioCtx.createGain();
-          osc.type = 'sine';
-          osc.frequency.value = freq;
+        [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+          const osc = audioCtx.createOscillator(), g = audioCtx.createGain();
+          osc.type = 'sine'; osc.frequency.value = freq;
           g.gain.setValueAtTime(0, t + i * 0.2);
           g.gain.linearRampToValueAtTime(0.2, t + i * 0.2 + 0.04);
           g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.2 + 1);
           osc.connect(g).connect(audioCtx.destination);
-          osc.start(t + i * 0.2);
-          osc.stop(t + i * 0.2 + 1);
+          osc.start(t + i * 0.2); osc.stop(t + i * 0.2 + 1);
         });
-      } catch {}
+      } catch (e) {}
     }
-
     function flash() {
-      const el = document.getElementById('completionFlash');
-      el.classList.remove('active');
-      void el.offsetWidth;
-      el.classList.add('active');
+      const el = $('completionFlash');
+      el.classList.remove('active'); void el.offsetWidth; el.classList.add('active');
       el.addEventListener('animationend', () => el.classList.remove('active'), { once: true });
     }
 
-    function complete() {
-      if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-      timer.running = false;
-      timer.remainingSecs = 0;
-      chime();
-      flash();
-      renderUI();
-      renderRing();
-      syncState();
-      mup.notifyInteraction('timer-complete', `${timer.title || 'Timer'} — 時間到`, { title: timer.title, total: timer.total });
-      mup.emitEvent('timer-complete', { title: timer.title, total: timer.total });
+    // Model-driven change feedback: ring pulse, chip glow, toast
+    function aiFeedback(msg) {
+      const wrap = $('ringWrap'), chip = $('chip'), toast = $('aiToast');
+      wrap.classList.remove('pulse'); chip.classList.remove('flash'); void wrap.offsetWidth;
+      wrap.classList.add('pulse'); chip.classList.add('flash');
+      setTimeout(() => { wrap.classList.remove('pulse'); chip.classList.remove('flash'); }, 1500);
+      toast.textContent = 'AI · ' + msg;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
     }
 
-    function applyAccent(color) {
-      document.documentElement.style.setProperty('--accent', color);
-      // Derive glow color with alpha
-      const el = document.createElement('canvas').getContext('2d');
-      el.fillStyle = color;
-      const hex = el.fillStyle;
-      document.documentElement.style.setProperty('--accent-glow', hex + '40');
-      // Update main button
-      document.querySelector('.ctrl-btn.main').style.background = color;
-      document.querySelector('.ctrl-btn.main').style.boxShadow = `0 2px 12px ${hex}40`;
+    // ---------- user actions (reported to the AI) ----------
+    function userNotify(action, summary) { mup.notifyInteraction(action, summary, statusData()); }
+    $('btnMain').addEventListener('click', () => {
+      if (T.status === 'running') { doPause(); userNotify('timer-pause', `User paused ${label()} with ${fmt(remSecs())} left.`); }
+      else if (T.status === 'paused') { doStart(); userNotify('timer-resume', `User resumed ${label()}; ${fmt(remSecs())} left, ends ${clock(T.endAt)}.`); }
+      else if (T.status === 'ready') { doStart(); userNotify('timer-start', `User started ${label()} (${fmt(T.total)}); ends ${clock(T.endAt)}.`); }
+      else if (T.status === 'done') { doReset(true); userNotify('timer-restart', `User restarted ${label()} (${fmt(T.total)}); ends ${clock(T.endAt)}.`); }
+    });
+    $('btnReset').addEventListener('click', () => {
+      if (T.status === 'idle') return;
+      doReset(false); userNotify('timer-reset', `User reset ${label()} to ${fmt(T.total)} (not running).`);
+    });
+    $('btnStop').addEventListener('click', () => {
+      if (T.status === 'idle') return;
+      const l = label(); doStop(); userNotify('timer-stop', `User cleared the timer ${l}; the panel is idle.`);
+    });
+    $('presets').addEventListener('click', (e) => {
+      const b = e.target.closest('.preset'); if (!b) return;
+      const mins = Number(b.dataset.min);
+      doSet(mins * 60, `${mins} min`, true);
+      userNotify('timer-start', `User started a ${mins}-minute timer; ends ${clock(T.endAt)}.`);
+    });
+
+    // ---------- functions ----------
+    function reg(name, usage, fn) {
+      mup.registerFunction(name, async (p, source) => {
+        try {
+          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+          if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
+          return await fn(p, source !== 'user');
+        } catch (e) {
+          return fail(`${name} could not be completed. Expected arguments: ${usage}`);
+        }
+      });
     }
+    const statusLine = () => `${summaryText()}.`;
+    const NO_TIMER = 'No timer is set. Call setTimer first, e.g. {"minutes":25,"title":"Focus"}.';
 
-    // UI
-    document.getElementById('btnMain').addEventListener('click', () => {
-      if (timer.total === 0) return;
-      timer.running ? pause() : start();
+    reg('setTimer', '{"minutes":25} or {"seconds":"25:00"} or {"duration":"1h30m"}, optional "title", "autoStart"', async (p, ai) => {
+      let r;
+      const has = (k) => p[k] !== undefined && p[k] !== null && p[k] !== '';
+      if (has('seconds')) r = parseDuration(p.seconds, 'sec');
+      else if (has('minutes')) r = parseDuration(p.minutes, 'min');
+      else if (has('duration')) r = parseDuration(p.duration, 'sec');
+      else if (has('time')) r = parseDuration(p.time, 'sec');
+      else return fail('Give a duration: seconds, minutes or duration. Example: {"minutes":25,"title":"Focus"} or {"seconds":"25:00"} or {"duration":"1h30m"}.');
+      if (r.error) return fail(`Invalid duration: ${r.error} Example: {"minutes":25} or {"seconds":"25:00"}.`);
+      let title;
+      const rawTitle = p.title ?? p.label ?? p.name;
+      if (rawTitle !== undefined && rawTitle !== null) title = String(rawTitle).replace(/\s+/g, ' ').trim().slice(0, 80);
+      else title = '';
+      const auto = !(p.autoStart === false || p.autoStart === 'false');
+      doSet(r.secs, title, auto);
+      if (ai) aiFeedback(auto ? `started ${fmt(r.secs)}` : `set ${fmt(r.secs)}`);
+      return ok(`Timer set: ${label()} ${fmt(r.secs)}, ${T.status}${T.status === 'running' ? `, ends ${clock(T.endAt)}` : ' (call start to begin)'}.`, statusData());
     });
 
-    document.getElementById('btnStop').addEventListener('click', stopTimer);
-
-    // MUP functions
-    mup.registerFunction('setTimer', async (params) => {
-      pause();
-      const secs = Math.max(1, Math.round(params.seconds));
-      timer.total = secs;
-      timer.remainingSecs = secs;
-      lastDisplayedSec = -1;
-      if (params.title !== undefined) timer.title = params.title;
-      renderUI();
-      renderRing();
-      syncState();
-      if (params.autoStart !== false) start();
-      return {
-        content: [{ type: 'text', text: `Timer set: ${timer.title || ''} ${fmt(secs)}` }],
-        isError: false
-      };
+    reg('start', 'no arguments', async (p, ai) => {
+      if (T.status === 'idle') return fail(NO_TIMER);
+      if (T.status === 'done') return fail(`${label()} already finished. Call reset (or {"start":true}) to run it again, or setTimer for a new one.`);
+      if (T.status === 'running') return ok(`Already running. ${statusLine()}`, statusData());
+      doStart();
+      if (ai) aiFeedback('started the timer');
+      return ok(`Started. ${statusLine()}`, statusData());
     });
 
-    mup.registerFunction('setStyle', async (params) => {
-      const changes = [];
-      if (params.accent) { applyAccent(params.accent); styleLock.accent = true; changes.push('accent'); }
-      if (params.bg) { document.documentElement.style.setProperty('--bg', params.bg); document.body.style.background = params.bg; styleLock.bg = true; changes.push('bg'); }
-      if (params.text) { document.documentElement.style.setProperty('--text', params.text); styleLock.text = true; changes.push('text'); }
-      if (params.font) { document.body.style.fontFamily = params.font; styleLock.font = true; changes.push('font'); }
-      if (params.glow !== undefined) { timer.glow = params.glow; changes.push('glow'); }
-      if (params.title !== undefined) { timer.title = params.title; changes.push('title'); }
-      renderUI();
-      renderRing();
-      return {
-        content: [{ type: 'text', text: `Style updated: ${changes.join(', ')}` }],
-        isError: false
-      };
+    reg('resume', 'no arguments', async (p, ai) => {
+      if (T.status === 'idle') return fail(NO_TIMER);
+      if (T.status === 'done') return fail(`${label()} already finished. Call reset (or {"start":true}) to run it again, or setTimer for a new one.`);
+      if (T.status === 'running') return ok(`Already running. ${statusLine()}`, statusData());
+      doStart();
+      if (ai) aiFeedback('resumed the timer');
+      return ok(`Resumed. ${statusLine()}`, statusData());
     });
 
-    mup.registerFunction('pause', async () => {
-      pause();
-      return { content: [{ type: 'text', text: `Paused at ${fmt(timer.remainingSecs)}` }], isError: false };
+    reg('pause', 'no arguments', async (p, ai) => {
+      if (T.status === 'idle') return fail(NO_TIMER);
+      if (T.status === 'paused') return ok(`Already paused. ${statusLine()}`, statusData());
+      if (T.status === 'ready') return fail(`${label()} has not been started yet, so there is nothing to pause. Call start first.`);
+      if (T.status === 'done') return fail(`${label()} already finished; nothing to pause. Call reset to run it again.`);
+      doPause();
+      if (ai) aiFeedback(`paused at ${fmt(remSecs())}`);
+      return ok(`Paused at ${fmt(remSecs())}. ${statusLine()}`, statusData());
     });
 
-    mup.registerFunction('resume', async () => {
-      start();
-      return { content: [{ type: 'text', text: `Resumed — ${fmt(timer.remainingSecs)} remaining` }], isError: false };
+    reg('reset', '{"start":true}? (optional)', async (p, ai) => {
+      if (T.status === 'idle') return fail(NO_TIMER);
+      const go = p.start === true || p.start === 'true';
+      doReset(go);
+      if (ai) aiFeedback(go ? 'restarted the timer' : `reset to ${fmt(T.total)}`);
+      return ok(`Reset to ${fmt(T.total)}${go ? ' and started' : ' (not running; call start)'}. ${statusLine()}`, statusData());
     });
 
-    mup.registerFunction('stop', async () => {
-      stopTimer();
-      return { content: [{ type: 'text', text: 'Timer stopped and reset' }], isError: false };
+    reg('stop', 'no arguments', async (p, ai) => {
+      if (T.status === 'idle') return ok('Timer was already idle.', statusData());
+      doStop();
+      if (ai) aiFeedback('cleared the timer');
+      return ok('Timer cleared; the panel is idle and default styling is restored.', statusData());
     });
 
-    mup.registerFunction('getStatus', async () => {
-      return {
-        content: [
-          { type: 'text', text: timer.total === 0 ? 'Idle' : `${timer.title || 'Timer'} — ${fmt(timer.remainingSecs)} ${timer.running ? '(running)' : '(paused)'}` },
-          { type: 'data', data: { total: timer.total, remaining: timer.remainingSecs, running: timer.running, title: timer.title, glow: timer.glow } }
-        ],
-        isError: false
-      };
-    });
-
-    function applyTheme(theme) {
-      const isDark = theme === 'dark';
-      // Only apply theme colors to unlocked properties
-      if (!styleLock.bg && !styleLock.text) {
-        document.body.classList.toggle('dark', isDark);
-        document.body.style.background = '';
-      } else if (!styleLock.bg) {
-        // text locked, bg not — still flip bg
-        document.body.classList.toggle('dark', isDark);
-        document.body.style.background = '';
-      } else if (!styleLock.text) {
-        // bg locked, text not — apply text from theme
-        document.documentElement.style.setProperty('--text', isDark ? '#F5F0EB' : '#2D2A26');
-        document.documentElement.style.setProperty('--text-dim', isDark ? 'rgba(245,240,235,0.3)' : 'rgba(45,42,38,0.4)');
+    reg('setStyle', '{"accent":"#10B981"?,"bg":"#0B1220"?,"text":"#fff"?,"font":"Georgia, serif"?,"glow":true?,"title":"..."?,"reset":true?}', async (p, ai) => {
+      const bad = [];
+      for (const k of ['accent', 'bg', 'text']) {
+        if (p[k] !== undefined && p[k] !== null && p[k] !== '' && !validColor(p[k])) bad.push(`${k} "${String(p[k]).slice(0, 40)}"`);
       }
-      // If both locked, do nothing — LLM has full control
-    }
-
-    mup.onReady(({ theme }) => {
-      applyTheme(theme);
-      renderUI();
-      renderRing();
+      if (bad.length) return fail(`Not a valid CSS colour: ${bad.join(', ')}. Use a name ("tomato"), hex ("#E74C3C"), rgb(231,76,60) or hsl(210,80%,55%). Nothing was changed.`);
+      const changes = [];
+      if (p.reset === true) { releaseStyle(); changes.push('reset'); }
+      if (p.accent) { applyAccent(p.accent.trim()); styleLock.accent = true; changes.push('accent'); }
+      if (p.text) { document.documentElement.style.setProperty('--text', p.text.trim()); document.documentElement.style.setProperty('--text-dim', `color-mix(in srgb, ${p.text.trim()} 55%, transparent)`); styleLock.text = true; changes.push('text'); }
+      if (p.bg) { applyBg(p.bg.trim()); styleLock.bg = true; changes.push('bg'); }
+      if (p.font) { document.body.style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); styleLock.font = true; changes.push('font'); }
+      if (p.glow !== undefined) { T.glow = p.glow === true || p.glow === 'true'; changes.push(`glow ${T.glow ? 'on' : 'off'}`); }
+      if (p.title !== undefined && p.title !== null) { T.title = String(p.title).replace(/\s+/g, ' ').trim().slice(0, 80); changes.push('title'); }
+      if (!changes.length) return fail('Nothing to change. Pass at least one of: accent, bg, text, font, glow, title, reset. Example: {"accent":"#10B981","glow":true}.');
+      renderUI(); pushState();
+      if (ai) aiFeedback('changed style');
+      return ok(`Style updated: ${changes.join(', ')}.`, statusData());
     });
 
-    mup.onThemeChange((theme) => {
-      applyTheme(theme);
+    reg('getStatus', 'no arguments', async () => {
+      return ok(`${summaryText()}.`, { ...statusData(), style: { accent: styleLock.accent, bg: styleLock.bg, text: styleLock.text, font: styleLock.font } });
     });
+
+    // ---------- theme / lifecycle ----------
+    function applyTheme(theme) { document.body.classList.toggle('dark', theme === 'dark'); }
+    mup.onReady((params) => { applyTheme(params && params.theme); renderUI(); pushState(); });
+    mup.onThemeChange(applyTheme);
   </script>
 </body>
 </html>

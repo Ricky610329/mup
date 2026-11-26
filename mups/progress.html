@@ -2,64 +2,96 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Progress</title>
 
   <script type="application/mup-manifest">
   {
     "name": "Progress",
-    "description": "Task progress tracker. Displays multiple progress bars showing real-time status of background tasks.",
+    "description": "Live task/step tracker. Use it to show the user a multi-step job as it happens: add the steps (addTasks), then move each one through waiting -> running -> completed (or failed, with a reason) using updateTask. Each task has a taskId, a name, a status (waiting | running | completed | failed), progress 0-100 and an optional detail line. An overall progress bar summarises everything. The user can remove tasks or clear the list; those actions are reported back to you. State is kept in the browser between sessions.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
-    "notifications": { "level": "silent", "overridable": true },
+    "notifications": { "level": "notify", "overridable": true },
     "functions": [
       {
         "name": "addTask",
-        "description": "Add a new task to the progress tracker",
+        "description": "Add one task (step) to the tracker, appended at the end of the list. Args: name (required, e.g. 'Run tests'); taskId (optional short unique id such as 'build' or 2 - generated as t1, t2... when omitted); status (waiting | running | completed | failed; default waiting, or inferred from progress); progress (0-100, also accepts '40%' or '3/5'; default 0); detail (optional one-line note shown under the name, e.g. the current sub-step). If the taskId already exists the task is updated instead. Returns the taskId to use in later updateTask calls. Example: {\"taskId\":\"build\",\"name\":\"Build the app\",\"status\":\"running\",\"progress\":30}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "taskId": { "type": "string", "description": "Unique task identifier" },
-            "name": { "type": "string", "description": "Display name for the task" },
-            "progress": { "type": "number", "description": "Initial progress 0-100 (default 0)" },
-            "status": { "type": "string", "enum": ["running", "completed", "waiting"], "description": "Task status (default: waiting)" }
+            "taskId": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Unique task identifier (short string or number). Optional: generated when omitted." },
+            "name": { "type": "string", "description": "Display name of the task. Required (alias accepted: title, label)." },
+            "progress": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Progress 0-100 (default 0). Also accepts '40%' or '3/5'. A number strictly between 0 and 1 is read as a fraction (0.4 = 40%)." },
+            "status": { "type": "string", "enum": ["waiting", "running", "completed", "failed"], "description": "Task status. Default waiting (or running/completed when progress says so). Synonyms such as pending, in_progress, done, error are mapped." },
+            "detail": { "type": "string", "description": "Optional one-line note under the name, e.g. current sub-step or a failure reason." }
+          }
+        }
+      },
+      {
+        "name": "addTasks",
+        "description": "Add several tasks at once, in order - the quickest way to lay out a multi-step job. Args: tasks (required array of objects {name, taskId?, status?, progress?, detail?}, same meaning as addTask; plain strings are accepted as names); replace (optional boolean, true = clear the list first). Returns the list of taskIds created, in order. Example: {\"replace\":true,\"tasks\":[{\"taskId\":\"fetch\",\"name\":\"Fetch data\"},{\"taskId\":\"clean\",\"name\":\"Clean data\"}]}.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "tasks": {
+              "type": "array",
+              "description": "Tasks to add, in display order.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "taskId": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Optional unique id (generated when omitted)." },
+                  "name": { "type": "string", "description": "Display name." },
+                  "progress": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "0-100" },
+                  "status": { "type": "string", "enum": ["waiting", "running", "completed", "failed"] },
+                  "detail": { "type": "string", "description": "Optional one-line note." }
+                }
+              }
+            },
+            "replace": { "type": "boolean", "description": "true = remove all existing tasks first (default false)." }
           },
-          "required": ["taskId", "name"]
+          "required": ["tasks"]
         }
       },
       {
         "name": "updateTask",
-        "description": "Update a task's progress or status",
+        "description": "Change a task's status, progress, name or detail; only the fields you pass change. Args: taskId (required; a task name is accepted if it is unique); status (waiting | running | completed | failed); progress (0-100, '60%' or '3/5'); name; detail (use '' to clear). Setting status completed forces progress to 100; setting progress to 100 completes the task; progress above 0 on a waiting task starts it; failed keeps the progress where it stopped - put the reason in detail. Example: {\"taskId\":\"build\",\"status\":\"failed\",\"detail\":\"exit code 2\"}. Returns the new state of the task and of the whole list.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "taskId": { "type": "string", "description": "Task identifier to update" },
-            "name": { "type": "string", "description": "New display name" },
-            "progress": { "type": "number", "description": "New progress value 0-100" },
-            "status": { "type": "string", "enum": ["running", "completed", "waiting"], "description": "New status" }
+            "taskId": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Id returned by addTask/addTasks (or the unique task name)." },
+            "name": { "type": "string", "description": "New display name." },
+            "progress": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "New progress 0-100 (also '60%' or '3/5')." },
+            "status": { "type": "string", "enum": ["waiting", "running", "completed", "failed"], "description": "New status." },
+            "detail": { "type": "string", "description": "New detail line; empty string clears it." }
           },
           "required": ["taskId"]
         }
       },
       {
         "name": "removeTask",
-        "description": "Remove a task from the tracker",
+        "description": "Remove one task from the tracker. Args: taskId (required; a unique task name is accepted). Returns the remaining task ids. Example: {\"taskId\":\"build\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "taskId": { "type": "string", "description": "Task identifier to remove" }
+            "taskId": { "anyOf": [{ "type": "string" }, { "type": "integer" }], "description": "Id of the task to remove." }
           },
           "required": ["taskId"]
         }
       },
       {
         "name": "clearAll",
-        "description": "Remove all tasks from the tracker",
+        "description": "Remove every task and reset the tracker to its empty state. No arguments.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "getTasks",
-        "description": "Get all current tasks and their progress",
-        "inputSchema": { "type": "object", "properties": {} }
+        "description": "Read the tracker: every task in display order with taskId, name, status, progress and detail, plus counts per status and the overall percentage. Optional arg: status (waiting | running | completed | failed) to list only tasks in that status.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "status": { "type": "string", "enum": ["waiting", "running", "completed", "failed"], "description": "Only return tasks with this status." }
+          }
+        }
       }
     ]
   }
@@ -70,432 +102,587 @@
 
     :root {
       --bg: #FFFFFF;
-      --bg-card: #F8FAFC;
-      --bg-bar: #E2E8F0;
-      --text: #1E293B;
-      --text-secondary: #64748B;
-      --text-muted: #94A3B8;
+      --bg-subtle: #F8FAFC;
+      --bg-inset: #F1F5F9;
       --border: #E2E8F0;
-      --blue: #3B82F6;
-      --blue-light: #DBEAFE;
-      --green: #10B981;
-      --green-light: #D1FAE5;
-      --gray: #9CA3AF;
-      --gray-light: #F1F5F9;
-      --shadow: 0 1px 3px rgba(0,0,0,0.06);
+      --border-strong: #CBD5E1;
+      --text: #0F172A;
+      --text-2: #475569;
+      --text-muted: #94A3B8;
+      --accent: #2563EB;
+      --accent-hover: #1D4ED8;
+      --accent-soft: #DBEAFE;
+      --success: #10B981;
+      --success-soft: #D1FAE5;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --danger-soft: #FEE2E2;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+      --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
     }
 
     body.dark {
       --bg: #0F172A;
-      --bg-card: #1E293B;
-      --bg-bar: #334155;
-      --text: #F1F5F9;
-      --text-secondary: #94A3B8;
-      --text-muted: #64748B;
+      --bg-subtle: #1E293B;
+      --bg-inset: #0B1220;
       --border: #334155;
-      --blue-light: #1E3A5F;
-      --green-light: #1A3A2A;
-      --gray-light: #1E293B;
-      --shadow: 0 1px 3px rgba(0,0,0,0.3);
+      --border-strong: #475569;
+      --text: #F1F5F9;
+      --text-2: #94A3B8;
+      --text-muted: #64748B;
+      --accent: #60A5FA;
+      --accent-hover: #93C5FD;
+      --accent-soft: #1E3A5F;
+      --success: #34D399;
+      --success-soft: #12372B;
+      --danger: #F87171;
+      --danger-soft: #3F1D26;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     }
 
+    html, body { height: 100%; }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-family: var(--font);
+      font-size: 13px;
+      line-height: 1.5;
       background: var(--bg);
       color: var(--text);
-      height: 100vh;
       display: flex;
       flex-direction: column;
       overflow: hidden;
-      transition: background 0.3s, color 0.3s;
+      transition: background 160ms, color 160ms;
     }
 
-    .header {
+    button { font: inherit; color: inherit; }
+    button:focus-visible { outline: none; box-shadow: var(--focus); }
+
+    /* Toolbar: one 40px row */
+    .toolbar {
+      height: 40px;
+      flex-shrink: 0;
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 12px 16px 8px;
-      flex-shrink: 0;
+      padding: 0 12px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
     }
-
-    .header-icon {
-      width: 20px;
-      height: 20px;
-      color: var(--blue);
-    }
-
-    .header h1 {
-      font-size: 14px;
-      font-weight: 600;
-      flex: 1;
-    }
-
+    .toolbar-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
+    .toolbar h1 { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .badge {
-      background: var(--blue);
-      color: white;
+      background: var(--accent-soft);
+      color: var(--accent);
       font-size: 11px;
       font-weight: 600;
-      padding: 2px 8px;
-      border-radius: 10px;
-      min-width: 20px;
+      line-height: 18px;
+      padding: 0 8px;
+      border-radius: 9px;
+      min-width: 22px;
       text-align: center;
-    }
-
-    .task-list {
-      flex: 1;
-      overflow-y: auto;
-      padding: 4px 16px 8px;
-    }
-
-    .task-list::-webkit-scrollbar { width: 4px; }
-    .task-list::-webkit-scrollbar-track { background: transparent; }
-    .task-list::-webkit-scrollbar-thumb { background: var(--text-muted); border-radius: 2px; }
-
-    .task-item {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 6px;
-      box-shadow: var(--shadow);
-      animation: slideIn 0.3s ease-out;
-      transition: opacity 0.3s, transform 0.3s;
-      position: relative;
-    }
-
-    .task-delete {
-      position: absolute;
-      top: 6px;
-      right: 6px;
-      background: none;
-      border: none;
-      color: var(--text-muted);
-      font-size: 14px;
-      cursor: pointer;
-      opacity: 0;
-      transition: opacity 0.2s, color 0.2s;
-      line-height: 1;
-      padding: 2px 4px;
-    }
-    .task-item:hover .task-delete { opacity: 1; }
-    .task-delete:hover { color: #EF4444; }
-
-    .task-item.removing {
-      opacity: 0;
-      transform: translateX(20px);
-    }
-
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateY(-8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-
-    .task-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
-    }
-
-    .task-name {
-      font-size: 12.5px;
-      font-weight: 500;
-      flex: 1;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      margin-right: 8px;
-    }
-
-    .task-meta {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-shrink: 0;
-    }
-
-    .task-percent {
-      font-size: 12px;
-      font-weight: 600;
       font-variant-numeric: tabular-nums;
-      min-width: 36px;
-      text-align: right;
     }
-
-    .status-tag {
-      font-size: 10px;
-      font-weight: 600;
-      padding: 2px 6px;
-      border-radius: 4px;
-      text-transform: uppercase;
-      letter-spacing: 0.3px;
-    }
-
-    .status-running { background: var(--blue-light); color: var(--blue); }
-    .status-completed { background: var(--green-light); color: var(--green); }
-    .status-waiting { background: var(--gray-light); color: var(--gray); }
-
-    .bar-track {
-      width: 100%;
-      height: 6px;
-      background: var(--bg-bar);
-      border-radius: 3px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .bar-fill {
-      height: 100%;
-      border-radius: 3px;
-      transition: width 0.5s cubic-bezier(0.4, 0, 0.2, 1), background-color 0.3s;
-      position: relative;
-    }
-
-    .bar-fill.running {
-      background: var(--blue);
-    }
-
-    .bar-fill.running::after {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
-      animation: shimmer 1.5s infinite;
-    }
-
-    @keyframes shimmer {
-      0% { transform: translateX(-100%); }
-      100% { transform: translateX(100%); }
-    }
-
-    .bar-fill.completed { background: var(--green); }
-    .bar-fill.waiting { background: var(--gray); }
-
-    .empty-state {
-      display: flex;
-      flex-direction: column;
+    .btn {
+      height: 28px;
+      padding: 0 8px;
+      display: inline-flex;
       align-items: center;
-      justify-content: center;
-      height: 100%;
-      color: var(--text-muted);
+      gap: 4px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-2);
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms, color 140ms, border-color 140ms;
+    }
+    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .btn:hover { background: var(--bg-inset); color: var(--text); border-color: var(--border-strong); }
+    .btn[hidden] { display: none; }
+
+    /* List */
+    .task-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; position: relative; }
+    .task-list::-webkit-scrollbar { width: 6px; }
+    .task-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+
+    .task {
+      display: flex;
+      align-items: flex-start;
       gap: 8px;
+      padding: 8px 8px 8px 10px;
+      margin-bottom: 4px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border);
+      border-left-width: 3px;
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      transition: opacity 160ms, transform 160ms, background 160ms, border-color 160ms;
     }
+    .task.enter { animation: taskIn 160ms ease-out; }
+    .task.removing { opacity: 0; transform: translateX(16px); }
+    .task.waiting { border-left-color: var(--border-strong); }
+    .task.running { border-left-color: var(--accent); }
+    .task.completed { border-left-color: var(--success); }
+    .task.failed { border-left-color: var(--danger); background: var(--danger-soft); }
 
-    .empty-state svg { width: 32px; height: 32px; opacity: 0.5; }
-    .empty-state span { font-size: 13px; }
-
-    .footer {
-      padding: 8px 16px 12px;
-      border-top: 1px solid var(--border);
-      flex-shrink: 0;
+    .task.flash { animation: flash 1.6s ease-out; }
+    @keyframes flash {
+      0% { box-shadow: 0 0 0 0 var(--accent); background: var(--accent-soft); }
+      25% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); }
+      100% { box-shadow: 0 0 0 0 transparent; }
     }
+    @keyframes taskIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 
-    .footer-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 6px;
+    .t-icon { width: 20px; height: 20px; flex-shrink: 0; margin-top: 0; color: var(--text-muted); }
+    .t-icon svg { width: 20px; height: 20px; display: block; }
+    .task.running .t-icon { color: var(--accent); }
+    .task.running .t-icon svg { animation: spin 1s linear infinite; }
+    .task.completed .t-icon { color: var(--success); }
+    .task.failed .t-icon { color: var(--danger); }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .t-main { flex: 1; min-width: 0; }
+    .t-row { display: flex; align-items: baseline; gap: 8px; }
+    .t-name {
+      flex: 1; min-width: 0;
+      font-size: 13px; font-weight: 500; line-height: 20px;
+      overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+      word-break: break-word; overflow-wrap: anywhere;
     }
+    .task.waiting .t-name { color: var(--text-2); }
+    .t-pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); flex-shrink: 0; }
+    .task.running .t-pct { color: var(--accent); }
+    .task.completed .t-pct { color: var(--success); }
+    .task.failed .t-pct { color: var(--danger); }
 
-    .footer-label { font-size: 11px; color: var(--text-secondary); }
-    .footer-percent { font-size: 12px; font-weight: 600; color: var(--blue); font-variant-numeric: tabular-nums; }
+    .t-bar { height: 6px; margin-top: 4px; background: var(--bg-inset); border-radius: 3px; overflow: hidden; border: 1px solid transparent; }
+    body.dark .t-bar { background: var(--border); }
+    .t-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--border-strong); transition: width 400ms cubic-bezier(0.4, 0, 0.2, 1), background-color 160ms; position: relative; overflow: hidden; }
+    .task.running .t-bar i { background: var(--accent); }
+    .task.completed .t-bar i { background: var(--success); }
+    .task.failed .t-bar i { background: var(--danger); }
+    .task.running .t-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent); animation: shimmer 1.4s infinite; }
+    @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
 
-    .footer .bar-track { height: 4px; }
-    .footer .bar-fill { background: var(--blue); }
+    .t-detail { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-detail:empty { display: none; }
+    .task.failed .t-detail { color: var(--danger); font-weight: 500; }
+
+    .t-del {
+      width: 24px; height: 24px; flex-shrink: 0; margin: -2px -2px 0 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: none; background: transparent; border-radius: 6px;
+      color: var(--text-muted); cursor: pointer; opacity: 0;
+      transition: opacity 140ms, background 140ms, color 140ms;
+    }
+    .t-del svg { width: 14px; height: 14px; }
+    .task:hover .t-del, .t-del:focus-visible { opacity: 1; }
+    .t-del:hover { background: var(--danger-soft); color: var(--danger); }
+    @media (hover: none) { .t-del { opacity: 0.6; } }
+
+    /* Empty state */
+    .empty-state {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 4px; padding: 16px; text-align: center; color: var(--text-muted);
+    }
+    .empty-state svg { width: 32px; height: 32px; margin-bottom: 4px; color: var(--text-muted); }
+    .empty-state .e-title { font-size: 13px; color: var(--text-2); font-weight: 500; }
+    .empty-state .e-hint { font-size: 12px; line-height: 1.5; max-width: 220px; }
+    .empty-state .e-hint b { color: var(--text-2); font-weight: 500; }
+
+    /* Footer / overall */
+    .footer { flex-shrink: 0; padding: 8px 12px 10px; border-top: 1px solid var(--border); background: var(--bg); }
+    .footer-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+    .footer-label { font-size: 12px; color: var(--text-2); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .footer-count { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .footer-percent { font-size: 14px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
+    .footer.done .footer-percent { color: var(--success); }
+    .footer.has-failed .footer-percent { color: var(--danger); }
+    .footer .t-bar { height: 8px; border-radius: 4px; margin-top: 0; }
+    .footer .t-bar i { background: var(--accent); }
+    .footer.done .t-bar i { background: var(--success); }
+    .footer.has-failed .t-bar i { background: var(--danger); }
+
+    /* Compact (about 1x1): one-line rows, progress as a hairline under each row */
+    @media (max-height: 320px) {
+      .task-list { padding: 6px 8px; }
+      .task { position: relative; align-items: center; padding: 3px 4px 5px 8px; margin-bottom: 3px; border-radius: 8px; gap: 6px; }
+      .t-icon, .t-icon svg { width: 16px; height: 16px; }
+      .t-main { display: flex; align-items: center; min-width: 0; }
+      .t-row { flex: 1; min-width: 0; }
+      .t-name { -webkit-line-clamp: 1; font-size: 12px; line-height: 20px; }
+      .t-bar { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 3px; margin: 0; border: none; }
+      .t-detail { display: none; }
+      .t-del { width: 20px; height: 20px; margin: 0; }
+      .footer { padding: 4px 12px 6px; }
+      .footer-row { margin-bottom: 2px; }
+      .footer .t-bar { position: static; height: 4px; }
+      .empty-state .e-hint { font-size: 11px; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-  <div class="header">
-    <svg class="header-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
-    </svg>
+  <div class="toolbar">
+    <svg class="toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
     <h1>任務進度</h1>
     <div class="badge" id="taskCount">0</div>
+    <button class="btn" id="btnClear" hidden title="清除全部任務">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
+      清除
+    </button>
   </div>
 
   <div class="task-list" id="taskList">
     <div class="empty-state" id="emptyState">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-        <circle cx="12" cy="12" r="10"/>
-        <polyline points="12 6 12 12 16 14"/>
-      </svg>
-      <span>尚無任務</span>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <div class="e-title">尚無任務</div>
+      <div class="e-hint">試試對 AI 說：<b>「幫我追蹤部署的五個步驟」</b></div>
     </div>
   </div>
 
-  <div class="footer" id="footer" style="display:none">
+  <div class="footer" id="footer" hidden>
     <div class="footer-row">
       <span class="footer-label">整體進度</span>
+      <span class="footer-count" id="overallCount"></span>
       <span class="footer-percent" id="overallPercent">0%</span>
     </div>
-    <div class="bar-track">
-      <div class="bar-fill" id="overallBar" style="width:0%"></div>
-    </div>
+    <div class="t-bar"><i id="overallBar"></i></div>
   </div>
 
   <script>
-    const STATUS_LABELS = { running: '執行中', completed: '已完成', waiting: '等待中' };
-    let tasks = new Map();
+    const STATUSES = ['waiting', 'running', 'completed', 'failed'];
+    const STATUS_LABELS = { waiting: '等待中', running: '執行中', completed: '已完成', failed: '失敗' };
+    const STATUS_ALIASES = {
+      waiting: 'waiting', wait: 'waiting', pending: 'waiting', queued: 'waiting', todo: 'waiting', not_started: 'waiting', idle: 'waiting', planned: 'waiting',
+      running: 'running', run: 'running', in_progress: 'running', inprogress: 'running', active: 'running', started: 'running', doing: 'running', working: 'running', processing: 'running',
+      completed: 'completed', complete: 'completed', done: 'completed', finished: 'completed', success: 'completed', succeeded: 'completed', ok: 'completed',
+      failed: 'failed', fail: 'failed', failure: 'failed', error: 'failed', errored: 'failed', aborted: 'failed', cancelled: 'failed', canceled: 'failed'
+    };
+    const ICONS = {
+      waiting: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7.5" stroke-dasharray="3 3"/></svg>',
+      running: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7.5" opacity="0.25"/><path d="M10 2.5a7.5 7.5 0 0 1 7.5 7.5"/></svg>',
+      completed: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5" fill="currentColor" fill-opacity="0.15"/><polyline points="6.5 10.5 9 13 13.5 7.5"/></svg>',
+      failed: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5" fill="currentColor" fill-opacity="0.15"/><line x1="7.5" y1="7.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="7.5" x2="7.5" y2="12.5"/></svg>'
+    };
+    const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
 
+    const tasks = new Map();   // taskId -> { name, progress, status, detail }
+    let nextAuto = 1;
+
+    const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
+    const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
+    const $ = (id) => document.getElementById(id);
+
+    // ---------- normalisers ----------
+    function normStatus(s) {
+      if (s === undefined || s === null || s === '') return { value: undefined };
+      const key = String(s).trim().toLowerCase().replace(/[\s-]+/g, '_');
+      const v = STATUS_ALIASES[key];
+      return v ? { value: v } : { error: `status "${s}" is not valid. Use one of: waiting, running, completed, failed.` };
+    }
+    function normProgress(p) {
+      if (p === undefined || p === null || p === '') return { value: undefined };
+      let n;
+      if (typeof p === 'number') n = p;
+      else if (typeof p === 'string') {
+        const t = p.trim();
+        let m;
+        if ((m = t.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/))) n = Number(m[2]) > 0 ? (Number(m[1]) / Number(m[2])) * 100 : NaN;
+        else if ((m = t.match(/^(-?\d+(?:\.\d+)?)\s*%$/))) n = Number(m[1]);
+        else if (/^-?\d+(?:\.\d+)?$/.test(t)) n = Number(t);
+        else n = NaN;
+        if (m === null && /^0?\.\d+$/.test(t)) n = Number(t);
+      } else n = NaN;
+      if (!Number.isFinite(n)) return { error: `progress "${typeof p === 'object' ? JSON.stringify(p) : p}" is not a number. Use 0-100, e.g. 40 or "40%" or "2/5".` };
+      let note = '';
+      if (typeof p !== 'string' || !/%|\//.test(p)) { if (n > 0 && n < 1) { n *= 100; note = ' (read as a fraction)'; } }
+      const clamped = Math.min(100, Math.max(0, n));
+      if (clamped !== n) note = ` (clamped to ${clamped})`;
+      return { value: Math.round(clamped * 10) / 10, note };
+    }
+    function normId(v) {
+      if (v === undefined || v === null) return '';
+      if (typeof v === 'string' || typeof v === 'number') return String(v).trim();
+      return '';
+    }
+    function cleanText(v, max) {
+      if (v === undefined || v === null) return undefined;
+      return String(v).replace(/\s+/g, ' ').trim().slice(0, max);
+    }
+    function findTask(ref) {
+      const id = normId(ref);
+      if (!id) return null;
+      if (tasks.has(id)) return id;
+      const lower = id.toLowerCase();
+      const byName = [...tasks.entries()].filter(([, t]) => t.name.trim().toLowerCase() === lower);
+      return byName.length === 1 ? byName[0][0] : null;
+    }
+    function idList() { return [...tasks.keys()].join(', ') || '(none)'; }
+    function autoId() { while (tasks.has('t' + nextAuto)) nextAuto++; return 't' + nextAuto++; }
+
+    function counts() {
+      const c = { total: tasks.size, waiting: 0, running: 0, completed: 0, failed: 0, overall: 0 };
+      let sum = 0;
+      tasks.forEach(t => { c[t.status]++; sum += t.status === 'completed' ? 100 : t.progress; });
+      c.overall = c.total ? Math.round(sum / c.total) : 0;
+      return c;
+    }
+    function boardLine() {
+      const c = counts();
+      if (!c.total) return 'Board is empty.';
+      return `Board: ${c.total} tasks - ${c.completed} completed, ${c.running} running, ${c.failed} failed, ${c.waiting} waiting; overall ${c.overall}%.`;
+    }
+    function snapshot(id) { const t = tasks.get(id); return { taskId: id, name: t.name, status: t.status, progress: t.progress, detail: t.detail || '' }; }
+
+    // ---------- persistence + state ----------
     function save() {
-      const data = Array.from(tasks.entries()).map(([id, t]) => ({ ...t, taskId: id }));
-      localStorage.setItem('mup-progress-tasks', JSON.stringify(data));
+      try { localStorage.setItem('mup-progress-tasks', JSON.stringify([...tasks.entries()].map(([id, t]) => ({ ...t, taskId: id })))); } catch (e) {}
     }
-
-    function load() {
-      try {
-        const data = JSON.parse(localStorage.getItem('mup-progress-tasks') || '[]');
-        tasks.clear();
-        data.forEach(t => tasks.set(t.taskId, { name: t.name, progress: t.progress || 0, status: t.status || 'waiting' }));
-      } catch(e) { tasks.clear(); }
-    }
-
-    function render() {
-      const list = document.getElementById('taskList');
-      const empty = document.getElementById('emptyState');
-      const footer = document.getElementById('footer');
-      const badge = document.getElementById('taskCount');
-
-      badge.textContent = tasks.size;
-
-      if (tasks.size === 0) {
-        list.innerHTML = '';
-        list.appendChild(empty);
-        empty.style.display = 'flex';
-        footer.style.display = 'none';
-        return;
-      }
-
-      empty.style.display = 'none';
-      footer.style.display = 'block';
-
-      const existing = new Set();
-      tasks.forEach((t, id) => {
-        existing.add(id);
-        let el = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
-        if (!el) {
-          el = document.createElement('div');
-          el.className = 'task-item';
-          el.dataset.id = id;
-          el.innerHTML = `
-            <button class="task-delete" title="移除">&times;</button>
-            <div class="task-top">
-              <span class="task-name"></span>
-              <div class="task-meta">
-                <span class="status-tag"></span>
-                <span class="task-percent"></span>
-              </div>
-            </div>
-            <div class="bar-track">
-              <div class="bar-fill" style="width:0%"></div>
-            </div>`;
-          el.querySelector('.task-delete').addEventListener('click', () => {
-            tasks.delete(id);
-            save(); render();
-          });
-          list.appendChild(el);
-        }
-
-        el.querySelector('.task-name').textContent = t.status === 'completed' ? `\u2713 ${t.name}` : t.name;
-        el.querySelector('.task-percent').textContent = `${Math.round(t.progress)}%`;
-
-        const tag = el.querySelector('.status-tag');
-        tag.textContent = STATUS_LABELS[t.status] || t.status;
-        tag.className = `status-tag status-${t.status}`;
-
-        const fill = el.querySelector('.bar-fill');
-        fill.style.width = `${t.progress}%`;
-        fill.className = `bar-fill ${t.status}`;
-      });
-
-      list.querySelectorAll('.task-item').forEach(el => {
-        if (!existing.has(el.dataset.id) && !el.classList.contains('removing')) {
-          el.classList.add('removing');
-          setTimeout(() => el.remove(), 300);
-        }
-      });
-
-      // Overall
-      let total = 0, count = 0;
-      tasks.forEach(t => { total += t.progress; count++; });
-      const overall = count ? Math.round(total / count) : 0;
-      document.getElementById('overallPercent').textContent = `${overall}%`;
-      document.getElementById('overallBar').style.width = `${overall}%`;
-
-      updateMupState();
-    }
-
-    function updateMupState() {
-      const running = Array.from(tasks.values()).filter(t => t.status === 'running').length;
-      const completed = Array.from(tasks.values()).filter(t => t.status === 'completed').length;
-      const summary = `${tasks.size} 項任務 | ${running} 執行中 | ${completed} 已完成`;
-      mup.updateState(summary, { total: tasks.size, running, completed });
-    }
-
-    // Register MUP functions
-    mup.registerFunction('addTask', async (params) => {
-      const { taskId, name, progress = 0, status = 'waiting' } = params;
-      if (!taskId || !name) return { content: [{ type: 'text', text: 'taskId and name are required' }], isError: true };
-      const existing = tasks.get(taskId);
-      if (existing) {
-        if (name !== undefined) existing.name = name;
-        if (progress !== undefined) existing.progress = Math.min(100, Math.max(0, progress));
-        if (status !== undefined) existing.status = status;
-        save(); render();
-        return { content: [{ type: 'text', text: `Task "${taskId}" already exists — updated instead (${existing.status}, ${existing.progress}%)` }], isError: false };
-      }
-      tasks.set(taskId, { name, progress: Math.min(100, Math.max(0, progress)), status });
-      save(); render();
-      return { content: [{ type: 'text', text: `Task "${name}" added (${status}, ${progress}%)` }], isError: false };
-    });
-
-    mup.registerFunction('updateTask', async (params) => {
-      const { taskId, name, progress, status } = params;
-      const task = tasks.get(taskId);
-      if (!task) return { content: [{ type: 'text', text: `Task "${taskId}" not found` }], isError: true };
-      if (name !== undefined) task.name = name;
-      if (progress !== undefined) task.progress = Math.min(100, Math.max(0, progress));
-      if (status !== undefined) task.status = status;
-      if (status === 'completed') task.progress = 100;
-      save(); render();
-      return { content: [{ type: 'text', text: `Task "${task.name}" updated (${task.status}, ${task.progress}%)` }], isError: false };
-    });
-
-    mup.registerFunction('removeTask', async (params) => {
-      const { taskId } = params;
-      if (!tasks.has(taskId)) return { content: [{ type: 'text', text: `Task "${taskId}" not found` }], isError: true };
-      const name = tasks.get(taskId).name;
-      tasks.delete(taskId);
-      save(); render();
-      return { content: [{ type: 'text', text: `Task "${name}" removed` }], isError: false };
-    });
-
-    mup.registerFunction('clearAll', async () => {
+    function restore(list) {
       tasks.clear();
-      save(); render();
-      return { content: [{ type: 'text', text: 'All tasks cleared' }], isError: false };
+      if (!Array.isArray(list)) return;
+      list.forEach(t => {
+        if (!t || t.taskId === undefined) return;
+        const st = STATUS_ALIASES[String(t.status || 'waiting')] || 'waiting';
+        tasks.set(String(t.taskId), { name: String(t.name ?? t.taskId), progress: Number(t.progress) || 0, status: st, detail: t.detail ? String(t.detail) : '' });
+      });
+    }
+    function load() {
+      try { restore(JSON.parse(localStorage.getItem('mup-progress-tasks') || '[]')); } catch (e) { tasks.clear(); }
+    }
+    function pushState() {
+      const c = counts();
+      const summary = c.total
+        ? `${c.total} 項任務 | ${c.completed} 已完成 | ${c.running} 執行中 | ${c.failed} 失敗 | ${c.waiting} 等待中 | 整體 ${c.overall}%`
+        : '沒有任務';
+      mup.updateState(summary, { ...c, tasks: [...tasks.entries()].map(([id, t]) => ({ taskId: id, name: t.name, status: t.status, progress: t.progress })) });
+    }
+
+    // ---------- render ----------
+    function el(id) { return $('taskList').querySelector(`.task[data-id="${CSS.escape(id)}"]`); }
+
+    function render(flashIds) {
+      const list = $('taskList');
+      const c = counts();
+      $('taskCount').textContent = c.total;
+      $('emptyState').style.display = c.total ? 'none' : 'flex';
+      $('footer').hidden = !c.total;
+      $('btnClear').hidden = !c.total;
+
+      // remove stale rows
+      list.querySelectorAll('.task').forEach(row => {
+        if (!tasks.has(row.dataset.id) && !row.classList.contains('removing')) {
+          row.classList.add('removing');
+          setTimeout(() => row.remove(), 180);
+        }
+      });
+
+      let prev = null;
+      tasks.forEach((t, id) => {
+        let row = el(id);
+        if (!row) {
+          row = document.createElement('div');
+          row.className = 'task enter';
+          setTimeout(() => row.classList.remove('enter'), 220);
+          row.dataset.id = id;
+          row.innerHTML = `<div class="t-icon"></div>
+            <div class="t-main">
+              <div class="t-row"><span class="t-name"></span><span class="t-pct"></span></div>
+              <div class="t-bar"><i></i></div>
+              <div class="t-detail"></div>
+            </div>
+            <button class="t-del" title="移除" aria-label="移除">${X_ICON}</button>`;
+          row.querySelector('.t-del').addEventListener('click', () => userRemove(id));
+        }
+        // keep DOM order = Map order
+        const want = prev ? prev.nextElementSibling : list.querySelector('.task');
+        if (row !== want) list.insertBefore(row, want);
+        prev = row;
+
+        const wasStatus = row.dataset.status;
+        STATUSES.forEach(k => row.classList.toggle(k, k === t.status));
+        if (wasStatus !== t.status) { row.dataset.status = t.status; row.querySelector('.t-icon').innerHTML = ICONS[t.status]; }
+        row.querySelector('.t-name').textContent = t.name;
+        row.querySelector('.t-name').title = t.name;
+        row.querySelector('.t-pct').textContent = `${Math.round(t.progress)}%`;
+        row.querySelector('.t-bar i').style.width = `${t.progress}%`;
+        row.querySelector('.t-detail').textContent = t.detail || '';
+        row.querySelector('.t-detail').title = t.detail || '';
+        row.setAttribute('aria-label', `${t.name}: ${STATUS_LABELS[t.status]} ${Math.round(t.progress)}%`);
+      });
+
+      const footer = $('footer');
+      footer.classList.toggle('done', c.total > 0 && c.completed === c.total);
+      footer.classList.toggle('has-failed', c.failed > 0);
+      $('overallPercent').textContent = `${c.overall}%`;
+      $('overallBar').style.width = `${c.overall}%`;
+      $('overallCount').textContent = c.total ? `${c.completed}/${c.total}` : '';
+
+      if (flashIds && flashIds.length) flash(flashIds);
+      save();
+      pushState();
+    }
+
+    // model-driven changes: bring into view + brief highlight
+    function flash(ids) {
+      ids.forEach((id, i) => {
+        const row = el(id);
+        if (!row) return;
+        row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+        setTimeout(() => row.classList.remove('flash'), 1700);
+        if (i === ids.length - 1) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      });
+    }
+
+    // ---------- user actions ----------
+    function userRemove(id) {
+      const t = tasks.get(id);
+      if (!t) return;
+      tasks.delete(id);
+      render();
+      mup.notifyInteraction('remove-task', `User removed task "${t.name}" (${id}, was ${t.status} ${Math.round(t.progress)}%). ${tasks.size} tasks remain.`, { taskId: id, name: t.name, status: t.status, remaining: tasks.size });
+    }
+    $('btnClear').addEventListener('click', () => {
+      const n = tasks.size;
+      if (!n) return;
+      tasks.clear();
+      render();
+      mup.notifyInteraction('clear-all', `User cleared all ${n} tasks from the progress list.`, { removed: n });
     });
 
-    mup.registerFunction('getTasks', async () => {
-      const data = Array.from(tasks.entries()).map(([id, t]) => ({ taskId: id, ...t }));
-      return {
-        content: [
-          { type: 'text', text: `${tasks.size} tasks tracked` },
-          { type: 'data', data }
-        ],
-        isError: false
-      };
+    // ---------- functions ----------
+    function reg(name, usage, fn) {
+      mup.registerFunction(name, async (p, source) => {
+        try {
+          if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
+          if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
+          return await fn(p, source !== 'user');
+        } catch (e) {
+          return fail(`${name} could not be completed. Expected arguments: ${usage}`);
+        }
+      });
+    }
+
+    // Build a validated task spec from loose input; returns {error} or {spec}
+    function parseSpec(p, requireName) {
+      const name = cleanText(p.name ?? p.title ?? p.label ?? p.text, 120);
+      if (requireName && !name) return { error: 'name is required (the text shown for the task).' };
+      const st = normStatus(p.status ?? p.state);
+      if (st.error) return { error: st.error };
+      const pr = normProgress(p.progress ?? p.percent ?? p.percentage);
+      if (pr.error) return { error: pr.error };
+      const detail = cleanText(p.detail ?? p.message ?? p.reason ?? p.note ?? p.description, 200);
+      return { spec: { name, status: st.value, progress: pr.value, detail }, note: pr.note || '' };
+    }
+    function applyTo(t, s, isNew) {
+      const prevStatus = isNew ? null : t.status;
+      if (s.name !== undefined && s.name !== '') t.name = s.name;
+      if (s.detail !== undefined) t.detail = s.detail;
+      if (s.progress !== undefined) t.progress = s.progress;
+      if (s.status !== undefined) t.status = s.status;
+      else if (s.progress !== undefined && (isNew || t.status === 'waiting' || t.status === 'running')) {
+        t.status = s.progress >= 100 ? 'completed' : (s.progress > 0 ? 'running' : t.status);
+      }
+      if (t.status === 'completed') { t.progress = 100; if (s.detail === undefined && prevStatus !== null && prevStatus !== 'completed') t.detail = ''; }
+    }
+
+    reg('addTask', '{"name":"Build the app","taskId":"build"?,"status":"waiting|running|completed|failed"?,"progress":0-100?,"detail":"..."?}', async (p) => {
+      const r = parseSpec(p, true);
+      if (r.error) return fail(`${r.error} Example: {"taskId":"build","name":"Build the app","status":"running","progress":30}`);
+      let id = normId(p.taskId ?? p.id);
+      const existing = id && tasks.has(id);
+      if (!id) id = autoId();
+      const t = existing ? tasks.get(id) : { name: r.spec.name, progress: 0, status: 'waiting', detail: '' };
+      applyTo(t, r.spec, !existing);
+      tasks.set(id, t);
+      render([id]);
+      return ok(`${existing ? `Task "${id}" already existed - updated instead` : `Task "${t.name}" added`}: taskId "${id}", ${t.status}, ${Math.round(t.progress)}%${r.note}. ${boardLine()}`, { task: snapshot(id), counts: counts() });
     });
 
-    mup.onReady(({ theme }) => {
-      if (theme === 'dark') document.body.classList.add('dark');
-      load();
+    reg('addTasks', '{"tasks":[{"name":"Step 1","taskId":"s1"?},...],"replace":true?}', async (p) => {
+      let list = p.tasks ?? p.steps ?? p.items;
+      if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = list.split(/\r?\n|,/).map(s => s.trim()).filter(Boolean); } }
+      if (!Array.isArray(list) || !list.length) return fail('tasks must be a non-empty array. Example: {"replace":true,"tasks":[{"taskId":"fetch","name":"Fetch data"},{"name":"Clean data"}]}');
+      const specs = [];
+      for (let i = 0; i < list.length; i++) {
+        const item = typeof list[i] === 'string' ? { name: list[i] } : list[i];
+        if (!item || typeof item !== 'object') return fail(`tasks[${i}] must be an object like {"name":"Step"} or a plain string.`);
+        const r = parseSpec(item, true);
+        if (r.error) return fail(`tasks[${i}]: ${r.error}`);
+        specs.push({ item, spec: r.spec });
+      }
+      if (p.replace === true || p.replace === 'true') { tasks.clear(); nextAuto = 1; }
+      const ids = [];
+      specs.forEach(({ item, spec }) => {
+        let id = normId(item.taskId ?? item.id);
+        const existing = id && tasks.has(id);
+        if (!id) id = autoId();
+        const t = existing ? tasks.get(id) : { name: spec.name, progress: 0, status: 'waiting', detail: '' };
+        applyTo(t, spec, !existing);
+        tasks.set(id, t);
+        ids.push(id);
+      });
+      render(ids);
+      return ok(`Added ${ids.length} tasks: ${ids.join(', ')}. ${boardLine()}`, { taskIds: ids, counts: counts() });
+    });
+
+    reg('updateTask', '{"taskId":"build","status":"waiting|running|completed|failed"?,"progress":0-100?,"name":"..."?,"detail":"..."?}', async (p) => {
+      const ref = p.taskId ?? p.id;
+      if (normId(ref) === '') return fail(`taskId is required. Existing ids: ${idList()}. Example: {"taskId":"build","status":"running","progress":60}`);
+      const id = findTask(ref);
+      if (id === null) return fail(`Task "${normId(ref)}" not found (or its name matches several tasks). Existing ids: ${idList()}. Use addTask first, or pick one of these ids.`);
+      const r = parseSpec(p, false);
+      if (r.error) return fail(r.error);
+      const s = r.spec;
+      if (s.name === undefined && s.status === undefined && s.progress === undefined && s.detail === undefined) {
+        return fail(`Nothing to update for "${id}". Pass at least one of: status, progress, name, detail. Example: {"taskId":"${id}","status":"completed"}`);
+      }
+      applyTo(tasks.get(id), s, false);
+      render([id]);
+      const t = tasks.get(id);
+      return ok(`Task "${t.name}" (${id}) is now ${t.status} ${Math.round(t.progress)}%${r.note}. ${boardLine()}`, { task: snapshot(id), counts: counts() });
+    });
+
+    reg('removeTask', '{"taskId":"build"}', async (p) => {
+      const ref = p.taskId ?? p.id;
+      if (normId(ref) === '') return fail(`taskId is required. Existing ids: ${idList()}. Example: {"taskId":"build"}`);
+      const id = findTask(ref);
+      if (id === null) return fail(`Task "${normId(ref)}" not found. Existing ids: ${idList()}.`);
+      const name = tasks.get(id).name;
+      tasks.delete(id);
+      render();
+      return ok(`Task "${name}" (${id}) removed. Remaining ids: ${idList()}. ${boardLine()}`, { counts: counts() });
+    });
+
+    reg('clearAll', 'no arguments', async () => {
+      const n = tasks.size;
+      tasks.clear(); nextAuto = 1;
+      render();
+      return ok(n ? `Cleared ${n} tasks. The list is empty.` : 'The list was already empty.', { counts: counts() });
+    });
+
+    reg('getTasks', '{"status":"waiting|running|completed|failed"?}', async (p) => {
+      const st = normStatus(p.status);
+      if (st.error) return fail(st.error);
+      const all = [...tasks.keys()].map(snapshot);
+      const data = st.value ? all.filter(t => t.status === st.value) : all;
+      const lines = data.map(t => `${t.taskId}: ${t.name} [${t.status} ${Math.round(t.progress)}%]${t.detail ? ' - ' + t.detail : ''}`);
+      return ok(`${data.length}${st.value ? ` ${st.value}` : ''} tasks. ${boardLine()}${lines.length ? '\n' + lines.join('\n') : ''}`, { tasks: data, counts: counts() });
+    });
+
+    // ---------- theme / lifecycle ----------
+    mup.onReady((params) => {
+      if (params && params.theme === 'dark') document.body.classList.add('dark');
+      if (params && params.savedState && Array.isArray(params.savedState.tasks) && params.savedState.tasks.length && !localStorage.getItem('mup-progress-tasks')) {
+        restore(params.savedState.tasks);
+      } else load();
       render();
     });
-
-    mup.onThemeChange((theme) => {
-      document.body.classList.toggle('dark', theme === 'dark');
-    });
+    mup.onThemeChange((theme) => { document.body.classList.toggle('dark', theme === 'dark'); });
   </script>
 </body>
 </html>
