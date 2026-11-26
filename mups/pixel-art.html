@@ -2,131 +2,195 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Pixel Art</title>
 
   <script type="application/mup-manifest">
   {
     "name": "Pixel Art",
-    "description": "Pixel art canvas for LLM drawing. Key function: drawPattern() uses ASCII-art string arrays mapped to colors for efficient sprite/icon creation. Also supports shapes, flood fill, and batch pixels. Canvas sizes 4-64px. exportPNG for output.",
+    "description": "Pixel art canvas shared by a human and an AI. The user paints with pencil, eraser, fill and eyedropper and a 16-colour palette; you draw with the functions below; both act on the same grid. Canvas is 4-64 pixels per side (default 16x16). Coordinates are 0-based: (0,0) is the top-left pixel, x grows to the right, y grows down. COLOURS are accepted everywhere in any of these forms: hex ('#f00', '#ff0000'), CSS names ('red', 'skyblue', 'darkorange'), rgb()/hsl() strings, or a palette index 0-15 as a number or digit string. Palette: 0 black #000000, 1 dark blue #1d2b53, 2 dark purple #7e2553, 3 dark green #008751, 4 brown #ab5236, 5 dark gray #5f574f, 6 light gray #c2c3c7, 7 white #fff1e8, 8 red #ff004d, 9 orange #ffa300, 10 yellow #ffec27, 11 green #00e436, 12 blue #29adff, 13 lavender #83769c, 14 pink #ff77a8, 15 peach #ffccaa (setPalette changes it). null, '' or 'transparent' means transparent/erase. Fastest way to draw a whole sprite: drawGrid with one string per row (one character per pixel) plus a colorMap. Typical flow: setCanvas -> drawGrid or drawPattern (both return a preview image) -> drawRect / drawLine / drawCircle / fill for details -> preview to check your work -> getCanvas to read the canvas back as text -> edit. Pixels you draw are highlighted in blue for a few seconds; when the user paints you are told what they painted.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true },
     "functions": [
       {
         "name": "setCanvas",
-        "description": "Create or resize the pixel canvas. Existing content is preserved when possible.",
+        "description": "Create or resize the pixel canvas (4-64 pixels per side). Existing content is kept (anchored at the top-left; cropped if the canvas shrinks). If only one of width/height is given the canvas is square; if neither is given it becomes 16x16. bgColor fills the transparent pixels with a colour. Returns the new size.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "width": { "type": "integer", "description": "Canvas width in pixels (4-64, default 16)" },
-            "height": { "type": "integer", "description": "Canvas height in pixels (4-64, default 16)" },
-            "bgColor": { "type": "string", "description": "Background color hex (default: null = transparent)" }
+            "width": { "type": "integer", "minimum": 4, "maximum": 64, "description": "Canvas width in pixels (4-64). If omitted, equals height (or 16)." },
+            "height": { "type": "integer", "minimum": 4, "maximum": 64, "description": "Canvas height in pixels (4-64). If omitted, equals width (or 16)." },
+            "bgColor": { "type": "string", "description": "Optional background colour (hex, CSS name or palette index) painted into every transparent pixel. Default: leave transparent." }
+          }
+        }
+      },
+      {
+        "name": "drawGrid",
+        "description": "Write a WHOLE image in one call. Give `rows`: an array of strings, one string per row, one character per pixel, mapped to colours by `colorMap` (example rows ['..RR..','.RRRR.','RRRRRR'] with colorMap {'R':'red','.':null}). Without colorMap, characters are palette indices: '0'-'9' = 0-9, 'a'-'f' = 10-15 (and 'g'-'v' up to 31 when setPalette added colours), '.' ' ' '_' = transparent. Alternatively give `grid`: a 2-D array of colours (rows of hex / name / palette index / null). The whole canvas is REPLACED by the image (transparent cells clear the pixel; anything not covered by the image is cleared); the canvas grows if the image is larger than it (never shrinks; resize:true makes it exactly the image size, minimum 4x4; resize:false crops to the current size). With x/y given, only the rectangle covered by the image is replaced. Returns a preview image of the result. Use drawPattern instead to stamp a small sprite onto existing content.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "rows": { "type": "array", "items": { "type": "string" }, "description": "One string per row; equal-length rows recommended (short rows are padded with transparent). Example: ['..XX..', '.XBBX.', 'XBBBBX']" },
+            "grid": { "type": "array", "items": { "type": "array", "items": {} }, "description": "Alternative to rows: 2-D array [row][column] of colours (hex, CSS name, palette index or null). Example: [['#f00', null], [null, 'blue']]" },
+            "colorMap": { "type": "object", "description": "Map of single character -> colour for `rows`. Values: hex, CSS name, palette index or null (transparent). Example: {'X': '#000', 'B': 'skyblue', '.': null}" },
+            "resize": { "type": "boolean", "description": "Default: grow the canvas only if the image is larger. true = resize the canvas to exactly the image size (min 4x4). false = never change the canvas size (the image is cropped)." },
+            "x": { "type": "integer", "description": "Optional column offset for the image's top-left corner (default 0). When given, only the covered rectangle is replaced and the rest of the canvas is kept." },
+            "y": { "type": "integer", "description": "Optional row offset (default 0); implies resize=false." }
           }
         }
       },
       {
         "name": "drawPattern",
-        "description": "Draw using ASCII-art string arrays. Each character maps to a color. This is the most efficient way to draw complex pixel art. Example: drawPattern(0, 0, ['..XX..', '.XBBX.', 'XBBBBX'], {'X': '#000', 'B': '#48f', '.': null}) — null or missing char = transparent/skip.",
+        "description": "Stamp an ASCII-art sprite onto the canvas at (x, y) WITHOUT clearing what is already there: characters mapped to null/transparent (or missing from colorMap, '.' ' ' '_') leave the existing pixel untouched. `pattern` is an array of strings (or one string with newlines), one row per string. colorMap maps each character to a colour (hex, CSS name or palette index); if colorMap is omitted, characters are palette indices ('0'-'9', 'a'-'f'). Example: drawPattern({x:2,y:1,pattern:['.XX.','XBBX','.XX.'],colorMap:{'X':'#000','B':'#48f','.':null}}). Returns a preview image. For replacing the whole canvas use drawGrid.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "x": { "type": "integer", "description": "Top-left X position" },
-            "y": { "type": "integer", "description": "Top-left Y position" },
-            "pattern": { "type": "array", "description": "Array of strings, each string is one row of pixels. Each character maps to a color via colorMap." },
-            "colorMap": { "type": "object", "description": "Map of character → hex color string. null or missing = skip/transparent. Example: {'X': '#000', 'R': '#f00', '.': null}" }
+            "x": { "type": "integer", "description": "Column of the pattern's top-left corner (0 = left edge)." },
+            "y": { "type": "integer", "description": "Row of the pattern's top-left corner (0 = top edge)." },
+            "pattern": { "type": "array", "items": { "type": "string" }, "description": "One string per row, one character per pixel. Example: ['..XX..', '.XBBX.', 'XBBBBX']" },
+            "colorMap": { "type": "object", "description": "Map of single character -> colour (hex, CSS name, palette index) or null for transparent/skip. Example: {'X': '#000', 'B': '#48f', '.': null}. Optional: if omitted, characters are palette indices." }
           },
-          "required": ["x", "y", "pattern", "colorMap"]
+          "required": ["x", "y", "pattern"]
         }
       },
       {
         "name": "setPixels",
-        "description": "Batch set individual pixels. Use drawPattern for structured art; use this for scattered pixels.",
+        "description": "Set individual pixels, e.g. scattered details. `pixels` is a list of {x, y, color} (color may be omitted when the top-level `color` is given; null erases). Also accepted: [x, y, color] arrays and 'x,y,color' strings. Pixels outside the canvas are skipped and counted in the result. Use drawGrid/drawPattern for structured art.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "pixels": { "type": "array", "description": "Array of {x, y, color} objects. color is hex string or null to clear." }
+            "pixels": { "type": "array", "items": { "type": "object", "properties": { "x": { "type": "integer" }, "y": { "type": "integer" }, "color": { "type": "string", "description": "Hex, CSS name, palette index, or null to erase." } } }, "description": "List of pixels. Example: [{'x':3,'y':4,'color':'#ff0000'},{'x':4,'y':4,'color':8}]" },
+            "color": { "type": "string", "description": "Default colour for pixels in the list that have none (so pixels may be just {x,y} or [x,y])." }
           },
           "required": ["pixels"]
         }
       },
       {
         "name": "drawRect",
-        "description": "Draw a rectangle (filled or outline).",
+        "description": "Draw a rectangle, filled (default) or as a 1-pixel outline. Give the top-left corner (x, y) and size (w, h) in pixels; alternatively x2/y2 as the opposite corner (inclusive). Parts outside the canvas are clipped.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "x": { "type": "integer", "description": "Top-left X" },
-            "y": { "type": "integer", "description": "Top-left Y" },
-            "w": { "type": "integer", "description": "Width" },
-            "h": { "type": "integer", "description": "Height" },
-            "color": { "type": "string", "description": "Hex color" },
-            "fill": { "type": "boolean", "description": "Fill the rectangle (default: true)" }
+            "x": { "type": "integer", "description": "Top-left column." },
+            "y": { "type": "integer", "description": "Top-left row." },
+            "w": { "type": "integer", "minimum": 1, "description": "Width in pixels (>= 1)." },
+            "h": { "type": "integer", "minimum": 1, "description": "Height in pixels (>= 1)." },
+            "x2": { "type": "integer", "description": "Alternative to w: opposite corner column (inclusive)." },
+            "y2": { "type": "integer", "description": "Alternative to h: opposite corner row (inclusive)." },
+            "color": { "type": "string", "description": "Hex, CSS name or palette index; null/'transparent' erases." },
+            "fill": { "type": "boolean", "description": "true (default) = filled, false = outline only." }
           },
-          "required": ["x", "y", "w", "h", "color"]
+          "required": ["x", "y", "color"]
         }
       },
       {
         "name": "drawCircle",
-        "description": "Draw a circle (filled or outline) using midpoint algorithm.",
+        "description": "Draw a circle (filled by default, or a 1-pixel outline) with the midpoint algorithm. Centre (cx, cy) and radius r in pixels (0-64; r=0 is a single pixel). Parts outside the canvas are clipped.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "cx": { "type": "integer", "description": "Center X" },
-            "cy": { "type": "integer", "description": "Center Y" },
-            "r": { "type": "integer", "description": "Radius" },
-            "color": { "type": "string", "description": "Hex color" },
-            "fill": { "type": "boolean", "description": "Fill the circle (default: true)" }
+            "cx": { "type": "integer", "description": "Centre column." },
+            "cy": { "type": "integer", "description": "Centre row." },
+            "r": { "type": "integer", "minimum": 0, "maximum": 64, "description": "Radius in pixels." },
+            "color": { "type": "string", "description": "Hex, CSS name or palette index; null/'transparent' erases." },
+            "fill": { "type": "boolean", "description": "true (default) = filled, false = outline only." }
           },
           "required": ["cx", "cy", "r", "color"]
         }
       },
       {
         "name": "drawLine",
-        "description": "Draw a line using Bresenham's algorithm.",
+        "description": "Draw a 1-pixel line from (x1, y1) to (x2, y2) with Bresenham's algorithm. Both end points are included; parts outside the canvas are clipped.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "x1": { "type": "integer", "description": "Start X" },
-            "y1": { "type": "integer", "description": "Start Y" },
-            "x2": { "type": "integer", "description": "End X" },
-            "y2": { "type": "integer", "description": "End Y" },
-            "color": { "type": "string", "description": "Hex color" }
+            "x1": { "type": "integer", "description": "Start column." },
+            "y1": { "type": "integer", "description": "Start row." },
+            "x2": { "type": "integer", "description": "End column." },
+            "y2": { "type": "integer", "description": "End row." },
+            "color": { "type": "string", "description": "Hex, CSS name or palette index; null/'transparent' erases." }
           },
           "required": ["x1", "y1", "x2", "y2", "color"]
         }
       },
       {
         "name": "fill",
-        "description": "Flood fill from a point, replacing connected same-color pixels.",
+        "description": "Flood fill (paint bucket): starting at (x, y), replace the connected region of identical colour (4-neighbour; transparent counts as a colour) with the new colour. Reports how many pixels changed.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "x": { "type": "integer", "description": "Start X" },
-            "y": { "type": "integer", "description": "Start Y" },
-            "color": { "type": "string", "description": "Fill color hex" }
+            "x": { "type": "integer", "description": "Start column (inside the canvas)." },
+            "y": { "type": "integer", "description": "Start row (inside the canvas)." },
+            "color": { "type": "string", "description": "Fill colour: hex, CSS name or palette index; null/'transparent' erases the region." }
           },
           "required": ["x", "y", "color"]
         }
       },
       {
         "name": "clear",
-        "description": "Clear the entire canvas.",
+        "description": "Clear the entire canvas to transparent, or to a colour if `color` is given. The canvas size is kept. Can be undone with undo.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "color": { "type": "string", "description": "Fill color hex (default: null = transparent)" }
+            "color": { "type": "string", "description": "Optional fill colour (hex, CSS name or palette index). Default: transparent." }
+          }
+        }
+      },
+      {
+        "name": "getCanvas",
+        "description": "Read the canvas back as TEXT so you can edit it precisely: returns one string per row, one character per pixel ('.' = transparent), plus a legend mapping each character to its hex colour and how many pixels use it. The rows can be passed straight back to drawGrid with the legend as colorMap. Optionally restrict to a region (x, y, w, h). Does not return an image; use preview for that.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "integer", "description": "Region left column (default 0)." },
+            "y": { "type": "integer", "description": "Region top row (default 0)." },
+            "w": { "type": "integer", "minimum": 1, "description": "Region width (default: to the right edge)." },
+            "h": { "type": "integer", "minimum": 1, "description": "Region height (default: to the bottom edge)." }
+          }
+        }
+      },
+      {
+        "name": "setPalette",
+        "description": "Replace the palette shown under the canvas and used by palette indices (2 to 32 colours; index = position in the list). Pixels already drawn keep their colours. Example: setPalette({colors:['#000000','#ffffff','#ff0000','#00aa00']}).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "colors": { "type": "array", "items": { "type": "string" }, "minItems": 2, "maxItems": 32, "description": "List of colours (hex or CSS names), index 0 first. Example: ['#000000','#ffffff','#ff0000']" }
+          },
+          "required": ["colors"]
+        }
+      },
+      {
+        "name": "undo",
+        "description": "Undo the last change(s) to the canvas (made by you or the user). `count` is how many steps (default 1). Up to 80 steps are remembered. `redo: true` redoes instead.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "count": { "type": "integer", "minimum": 1, "maximum": 80, "description": "Number of steps (default 1)." },
+            "redo": { "type": "boolean", "description": "true = redo undone steps instead of undoing." }
           }
         }
       },
       {
         "name": "exportPNG",
-        "description": "Export the canvas as a base64 PNG data URL.",
-        "inputSchema": { "type": "object", "properties": {} }
+        "description": "Export the canvas as a PNG image (transparent pixels stay transparent). Returns the image. `scale` enlarges it by an integer factor (1-32, default 1 = one image pixel per canvas pixel).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "scale": { "type": "integer", "minimum": 1, "maximum": 32, "description": "Integer enlargement factor (default 1)." }
+          }
+        }
       },
       {
         "name": "preview",
-        "description": "Get a scaled-up preview image of the current canvas to review your work. Returns the image so you can see it and make adjustments.",
-        "inputSchema": { "type": "object", "properties": {} }
+        "description": "Get a scaled-up preview image of the current canvas so you can see your work, with a pixel grid and coordinate numbers along the top and left edges to help you locate pixels (transparent areas show as a checkerboard). Returns the image.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "labels": { "type": "boolean", "description": "Draw the coordinate numbers and grid (default true). false = plain scaled image." }
+          }
+        }
       }
     ]
   }
@@ -136,164 +200,134 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #E2E8F0;
-      --bg-card: #F1F5F9;
-      --text: #1E293B;
-      --text-secondary: #64748B;
-      --text-muted: #94A3B8;
-      --border: #CBD5E1;
-      --accent: #8B5CF6;
-      --accent-light: #EDE9FE;
-      --checker-a: #ffffff;
-      --checker-b: #d4d4d4;
-      --grid-line: rgba(0,0,0,0.2);
-      --canvas-shadow: rgba(0,0,0,0.12);
+      --bg: #FFFFFF; --subtle: #F8FAFC; --inset: #F1F5F9;
+      --border: #E2E8F0; --border-strong: #CBD5E1;
+      --text: #0F172A; --text-2: #475569; --muted: #94A3B8;
+      --accent: #2563EB; --accent-hover: #1D4ED8; --accent-soft: #DBEAFE;
+      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
+      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --checker-a: #ffffff; --checker-b: #dcdcdc;
+      --shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 6px 18px -6px rgba(15, 23, 42, .22);
     }
-
     body.dark {
-      --bg: #0B1120;
-      --bg-card: #1A2332;
-      --text: #F1F5F9;
-      --text-secondary: #94A3B8;
-      --text-muted: #64748B;
-      --border: #2D3B4E;
-      --accent: #A78BFA;
-      --accent-light: #2E1065;
-      --checker-a: #1e1e1e;
-      --checker-b: #282828;
-      --grid-line: rgba(255,255,255,0.12);
-      --canvas-shadow: rgba(0,0,0,0.3);
+      --bg: #0F172A; --subtle: #1E293B; --inset: #0B1220;
+      --border: #334155; --border-strong: #475569;
+      --text: #F1F5F9; --text-2: #94A3B8; --muted: #64748B;
+      --accent: #60A5FA; --accent-hover: #93C5FD; --accent-soft: #1E3A5F;
+      --checker-a: #2a2f3a; --checker-b: #1d212b;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px -6px rgba(0, 0, 0, .7);
     }
 
-    html, body {
-      width: 100%; height: 100%;
-      background: var(--bg);
-      color: var(--text);
-      transition: background 0.3s, color 0.3s;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-      font-size: 13px;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
+    html, body { width: 100%; height: 100%; }
+    body {
+      display: flex; flex-direction: column; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font: 13px/1.4 var(--font);
+      transition: background 140ms, color 140ms;
     }
+    svg { display: block; flex: none; }
+    button { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+    /* ---- Toolbar (single 40px row) ---- */
     .toolbar {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 6px 10px;
-      background: var(--bg-card);
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
-      flex-wrap: wrap;
+      flex: none; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 12px;
+      background: var(--bg); border-bottom: 1px solid var(--border); overflow: hidden; white-space: nowrap;
     }
-
-    .toolbar-group {
-      display: flex;
-      align-items: center;
-      gap: 4px;
+    .tb-title { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-right: 8px; }
+    .tb-title svg { color: var(--accent); }
+    .group { display: flex; align-items: center; gap: 4px; }
+    .tb-label { color: var(--muted); font-size: 12px; user-select: none; margin-right: 2px; }
+    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; flex: none; }
+    .spacer { flex: 1; min-width: 0; }
+    .btn {
+      flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid transparent; background: transparent; color: var(--text-2); border-radius: 8px; cursor: pointer;
+      transition: background 140ms, border-color 140ms, color 140ms;
     }
-
-    .toolbar-label {
-      color: var(--text-muted);
-      font-size: 11px;
-      user-select: none;
+    .btn:hover:not(:disabled) { background: var(--inset); color: var(--text); }
+    .btn:disabled { opacity: .4; cursor: default; }
+    .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+    .zoom-val { min-width: 34px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); font-size: 12px; }
+    select.select {
+      height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
+      font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms;
     }
+    select.select:hover { border-color: var(--border-strong); }
 
-    .toolbar-value {
-      color: var(--text);
-      font-size: 12px;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      min-width: 44px;
-    }
-
-    .toolbar-btn {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 4px;
-      color: var(--text);
-      width: 26px; height: 26px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-      font-size: 14px;
-      transition: background 0.15s;
-    }
-    .toolbar-btn:hover { background: var(--accent-light); }
-    .toolbar-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-
-    .toolbar-sep {
-      width: 1px; height: 18px;
-      background: var(--border);
-      margin: 0 4px;
-    }
-
-    .coord-display {
-      color: var(--text-secondary);
-      font-size: 11px;
-      font-variant-numeric: tabular-nums;
-      min-width: 50px;
-      text-align: right;
-      margin-left: auto;
-    }
-
-    .canvas-area {
-      flex: 1;
-      overflow: hidden;
-      position: relative;
-    }
-
+    /* ---- Canvas area ---- */
+    .canvas-area { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--inset); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; transition: background 140ms; }
+    .canvas-area.hand { cursor: grab; }
+    .canvas-area.panning { cursor: grabbing; }
+    .canvas-area.pick { cursor: copy; }
     .canvas-wrap {
-      position: absolute;
-      image-rendering: pixelated;
-      border-radius: 4px;
-      box-shadow: 0 2px 12px var(--canvas-shadow);
-      cursor: grab;
-    }
-    .canvas-wrap.dragging { cursor: grabbing; }
-
-    #pixelCanvas {
-      image-rendering: pixelated;
-      display: block;
-    }
-
-    #gridOverlay {
-      position: absolute;
-      top: 0; left: 0;
-      pointer-events: none;
-    }
-
-    .status-bar {
-      display: flex;
-      align-items: center;
-      padding: 4px 10px;
-      background: var(--bg-card);
-      border-top: 1px solid var(--border);
-      flex-shrink: 0;
-    }
-
-    .status-text {
-      color: var(--text-muted);
-      font-size: 11px;
-    }
-
-    .checkerboard {
+      position: absolute; box-shadow: var(--shadow); border-radius: 2px;
+      background-color: var(--checker-b);
       background-image:
         linear-gradient(45deg, var(--checker-a) 25%, transparent 25%),
         linear-gradient(-45deg, var(--checker-a) 25%, transparent 25%),
         linear-gradient(45deg, transparent 75%, var(--checker-a) 75%),
         linear-gradient(-45deg, transparent 75%, var(--checker-a) 75%);
-      background-color: var(--checker-b);
+    }
+    #pixelCanvas, #gridOverlay { display: block; image-rendering: pixelated; }
+    #gridOverlay { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+    /* ---- Bottom bar: palette + status ---- */
+    .bottombar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg); border-top: 1px solid var(--border); min-height: 36px; }
+    .palette { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+    .swatch {
+      width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(15, 23, 42, .25); cursor: pointer; padding: 0;
+      transition: transform 120ms, box-shadow 140ms;
+    }
+    body.dark .swatch { border-color: rgba(255, 255, 255, .25); }
+    .swatch:hover { transform: scale(1.12); }
+    .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+    .custom { position: relative; width: 20px; height: 20px; border-radius: 6px; border: 1px dashed var(--border-strong); overflow: hidden; cursor: pointer; flex: none; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
+    .custom input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
+    .status { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .status .msg { overflow: hidden; text-overflow: ellipsis; }
+    .status .msg.ai { background: var(--accent); color: #fff; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
+    .status .coord { color: var(--muted); min-width: 52px; text-align: right; }
+    .cur { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--text); box-shadow: 0 0 0 2px var(--bg); }
+
+    @media (max-width: 719px) { .tb-title span, .tb-label { display: none; } .tb-title { margin-right: 4px; } }
+    @media (max-width: 599px) { .hide-md { display: none !important; } }
+    @media (max-width: 519px) { .status .msg { display: none; } }
+    @media (max-width: 479px) { .hide-sm { display: none !important; } .toolbar { padding: 0 8px; } .bottombar { padding: 6px 8px; } }
+    @media (max-width: 339px) {
+      .hide-xs, .tb-title { display: none !important; }
+      .toolbar { gap: 2px; padding: 0 6px; }
+      .btn { width: 26px; height: 26px; }
+      .status, .cur { display: none; }
+      .bottombar { padding: 5px 6px; min-height: 0; }
+      .palette { gap: 3px; }
+      .swatch, .custom { width: 16px; height: 16px; border-radius: 5px; }
     }
   </style>
 </head>
 <body>
   <div class="toolbar">
-    <div class="toolbar-group">
-      <span class="toolbar-label">Canvas</span>
-      <select id="sizeSelect" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:2px 4px;font-size:12px;cursor:pointer;">
+    <div class="tb-title">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1" opacity=".45"/><rect x="9" y="9" width="6" height="6" rx="1" opacity=".7"/><rect x="3" y="15" width="6" height="6" rx="1" opacity=".45"/><rect x="15" y="15" width="6" height="6" rx="1"/></svg>
+      <span>Pixel Art</span>
+    </div>
+    <div class="group" role="toolbar" aria-label="Tools">
+      <button class="btn" id="toolPencil" data-tool="pencil" type="button" title="Pencil (B)" aria-label="Pencil" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
+      <button class="btn" id="toolEraser" data-tool="eraser" type="button" title="Eraser (E)" aria-label="Eraser" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>
+      <button class="btn" id="toolFill" data-tool="fill" type="button" title="Fill (G)" aria-label="Fill" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg></button>
+      <button class="btn" id="toolPick" data-tool="pick" type="button" title="Pick colour (I)" aria-label="Pick colour" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.400-3.400a2.100 2.100 0 1 1 3 3L18 9l.4.4a2.100 2.100 0 1 1-3 3l-3.800-3.800a2.100 2.100 0 1 1 3-3l.4.4Z"/></svg></button>
+      <button class="btn hide-xs" id="toolHand" data-tool="hand" type="button" title="Move the view (H; or hold Space, or use the middle/right mouse button)" aria-label="Move view" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.500V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.86-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15"/></svg></button>
+    </div>
+    <div class="sep hide-xs"></div>
+    <div class="group">
+      <button class="btn" id="btnUndo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button>
+      <button class="btn hide-xs" id="btnRedo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.500a5.500 5.500 0 0 0 0 11H13"/></svg></button>
+      <button class="btn hide-sm" id="btnClear" type="button" title="Clear the canvas" aria-label="Clear canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
+    </div>
+    <div class="spacer"></div>
+    <div class="group hide-sm">
+      <span class="tb-label">Canvas</span>
+      <select class="select" id="sizeSelect" aria-label="Canvas size">
         <option value="8">8x8</option>
         <option value="16" selected>16x16</option>
         <option value="32">32x32</option>
@@ -301,16 +335,17 @@
         <option value="64">64x64</option>
       </select>
     </div>
-    <div class="toolbar-sep"></div>
-    <div class="toolbar-group">
-      <span class="toolbar-label">Zoom</span>
-      <button class="toolbar-btn" id="zoomOut" title="Zoom Out">-</button>
-      <span class="toolbar-value" id="zoomDisplay" style="text-align:center;min-width:36px">x8</span>
-      <button class="toolbar-btn" id="zoomIn" title="Zoom In">+</button>
-      <button class="toolbar-btn" id="zoomFit" title="Fit">F</button>
+    <div class="sep hide-sm"></div>
+    <div class="group hide-md">
+      <span class="tb-label">Zoom</span>
+      <button class="btn" id="zoomOut" type="button" title="Zoom out" aria-label="Zoom out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <span class="zoom-val" id="zoomDisplay">x8</span>
+      <button class="btn" id="zoomIn" type="button" title="Zoom in" aria-label="Zoom in"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
     </div>
-    <div class="toolbar-sep"></div>
-    <button class="toolbar-btn active" id="gridToggle" title="Toggle Grid">#</button>
+    <div class="group">
+      <button class="btn hide-xs" id="zoomFit" type="button" title="Fit to panel" aria-label="Fit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+      <button class="btn" id="gridToggle" type="button" title="Toggle grid" aria-label="Toggle grid" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+    </div>
   </div>
 
   <div class="canvas-area" id="canvasArea">
@@ -320,396 +355,747 @@
     </div>
   </div>
 
-  <div class="status-bar">
-    <span class="status-text" id="statusText">Ready</span>
+  <div class="bottombar">
+    <span class="cur" id="curColor" title="Current colour"></span>
+    <div class="palette" id="palette" role="group" aria-label="Palette"></div>
+    <div class="status"><span class="msg" id="statusText">Ready</span><span class="coord" id="coordText"></span></div>
   </div>
 
   <script>
-  (function() {
-    // --- State ---
+  (function () {
+    'use strict';
+    const $ = (id) => document.getElementById(id);
+
+    // =====================================================================
+    // State
+    // =====================================================================
+    const DEFAULT_PALETTE = ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa'];
+    const MIN_SIZE = 4, MAX_SIZE = 64, HIST_MAX = 80, FRESH_MS = 3200;
+    const INDEX_CHARS = '0123456789abcdefghijklmnopqrstuv';
+    const LEGEND_CHARS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let W = 16, H = 16;
-    let pixels = []; // 2D: pixels[y][x] = '#hex' | null
-    let zoom = 8;
-    let showGrid = true;
+    let pixels = [];                      // pixels[y][x] = '#rrggbb' | null
+    let palette = DEFAULT_PALETTE.slice();
+    let zoom = 8, showGrid = true, fitMode = true, panX = 0, panY = 0;
+    let tool = 'pencil', color = '#ff004d';
+    let hover = null;                      // { x, y } under the cursor
+    let fresh = null;                      // { cells: Set<number>, start: number, x0, y0, x1, y1 }
+    const hist = [], redoStack = [];
 
-    const canvas = document.getElementById('pixelCanvas');
-    const ctx = canvas.getContext('2d');
-    const gridCanvas = document.getElementById('gridOverlay');
-    const gridCtx = gridCanvas.getContext('2d');
-    const canvasWrap = document.getElementById('canvasWrap');
-    const canvasArea = document.getElementById('canvasArea');
+    const canvas = $('pixelCanvas'), ctx = canvas.getContext('2d');
+    const gridCanvas = $('gridOverlay'), gctx = gridCanvas.getContext('2d');
+    const wrap = $('canvasWrap'), area = $('canvasArea');
 
-    // --- Init pixels ---
-    function initPixels(w, h, preserve) {
-      const old = pixels;
-      pixels = [];
-      for (let y = 0; y < h; y++) {
-        pixels[y] = [];
-        for (let x = 0; x < w; x++) {
-          pixels[y][x] = (preserve && old[y] && old[y][x] !== undefined) ? old[y][x] : null;
-        }
+    // =====================================================================
+    // Errors and results
+    // =====================================================================
+    class UserError extends Error {}
+    const bad = (m) => { throw new UserError(m); };
+    const ok = (text, data, image) => ({ content: [{ type: 'text', text }].concat(data ? [{ type: 'data', data }] : []).concat(image ? [{ type: 'image', data: image, mimeType: 'image/png' }] : []), isError: false });
+    const fail = (text) => ({ content: [{ type: 'text', text: 'Error: ' + text }], isError: true });
+    const argsOf = (raw) => (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : (typeof raw === 'string' ? (() => { try { const v = JSON.parse(raw); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } })() : {});
+    const pick = (a, keys) => { for (const k of keys) if (a[k] !== undefined) return a[k]; return undefined; };
+    const has = (a, keys) => keys.some((k) => a[k] !== undefined && a[k] !== null);
+
+    // =====================================================================
+    // Colours
+    // =====================================================================
+    const cctx = document.createElement('canvas').getContext('2d');
+    const CN = { '紅': 'red', '紅色': 'red', '橙': 'orange', '橘': 'orange', '橙色': 'orange', '橘色': 'orange', '黃': 'yellow', '黃色': 'yellow', '綠': 'green', '綠色': 'green', '藍': 'blue', '藍色': 'blue', '紫': 'purple', '紫色': 'purple', '粉': 'pink', '粉紅': 'pink', '粉紅色': 'pink', '黑': 'black', '黑色': 'black', '白': 'white', '白色': 'white', '灰': 'gray', '灰色': 'gray', '棕': 'saddlebrown', '棕色': 'saddlebrown', '咖啡色': 'saddlebrown', '褐色': 'saddlebrown', '青': 'cyan', '青色': 'cyan', '金': 'gold', '金色': 'gold', '銀': 'silver', '銀色': 'silver', '天藍': 'skyblue', '天藍色': 'skyblue', '膚色': 'peachpuff' };
+    const PAL_NAMES = ['black', 'dark blue', 'dark purple', 'dark green', 'brown', 'dark gray', 'light gray', 'white', 'red', 'orange', 'yellow', 'green', 'blue', 'lavender', 'pink', 'peach'];
+    const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, '0');
+    function cssToHex(str) {
+      cctx.fillStyle = '#010203'; cctx.fillStyle = str;
+      let a = cctx.fillStyle;
+      if (a === '#010203') { cctx.fillStyle = '#040506'; cctx.fillStyle = str; a = cctx.fillStyle; if (a === '#040506') return undefined; }
+      if (a.charAt(0) === '#') return a.toLowerCase();
+      const m = /^rgba\((\d+),\s*(\d+),\s*(\d+),\s*([\d.]+)\)$/.exec(a);
+      if (!m) return undefined;
+      return parseFloat(m[4]) < 0.5 ? null : '#' + hex2(+m[1]) + hex2(+m[2]) + hex2(+m[3]);
+    }
+    // Returns '#rrggbb', null (transparent) or undefined (not a colour).
+    function parseColor(v) {
+      if (v === null || v === undefined) return null;
+      if (typeof v === 'number') { if (Number.isInteger(v) && v >= 0 && v < palette.length) return palette[v]; return undefined; }
+      if (Array.isArray(v) && v.length >= 3 && v.every((n) => typeof n === 'number')) return '#' + hex2(v[0]) + hex2(v[1]) + hex2(v[2]);
+      if (v && typeof v === 'object' && typeof v.r === 'number' && typeof v.g === 'number' && typeof v.b === 'number') return '#' + hex2(v.r) + hex2(v.g) + hex2(v.b);
+      if (typeof v !== 'string') return undefined;
+      let s = v.trim();
+      if (s === '' || /^(transparent|none|clear|null|erase|eraser)$/i.test(s)) return null;
+      if (CN[s]) s = CN[s];
+      const norm = s.toLowerCase().replace(/[s_-]+/g, ' ');
+      if (/ /.test(norm)) { const pi = PAL_NAMES.indexOf(norm.replace('grey', 'gray')); if (pi >= 0 && pi < DEFAULT_PALETTE.length) return DEFAULT_PALETTE[pi]; const sq = norm.replace(/ /g, ''); const c2 = cssToHex(sq); if (c2 !== undefined) return c2; }
+      if (/^\d{1,2}$/.test(s)) { const i = parseInt(s, 10); return i < palette.length ? palette[i] : undefined; }
+      let m = /^#?([0-9a-f]{3})$/i.exec(s);
+      if (m) { const t = m[1]; return ('#' + t[0] + t[0] + t[1] + t[1] + t[2] + t[2]).toLowerCase(); }
+      m = /^#?([0-9a-f]{6})$/i.exec(s);
+      if (m) return ('#' + m[1]).toLowerCase();
+      m = /^#?([0-9a-f]{6})([0-9a-f]{2})$/i.exec(s) || /^#?([0-9a-f]{3})([0-9a-f])$/i.exec(s);
+      if (m) {
+        let rgb = m[1], al = m[2];
+        if (rgb.length === 3) rgb = rgb[0] + rgb[0] + rgb[1] + rgb[1] + rgb[2] + rgb[2];
+        if (al.length === 1) al = al + al;
+        return parseInt(al, 16) < 128 ? null : ('#' + rgb).toLowerCase();
       }
-      W = w; H = h;
+      return cssToHex(s);
     }
-
-    function setPixel(x, y, color) {
-      if (x < 0 || x >= W || y < 0 || y >= H) return;
-      pixels[y][x] = color;
-    }
-
-    function getPixel(x, y) {
-      if (x < 0 || x >= W || y < 0 || y >= H) return null;
-      return pixels[y][x];
-    }
-
-    // --- Render ---
-    function render() {
-      const pw = W * zoom, ph = H * zoom;
-      canvas.width = pw; canvas.height = ph;
-      gridCanvas.width = pw; gridCanvas.height = ph;
-      canvasWrap.style.width = pw + 'px';
-      canvasWrap.style.height = ph + 'px';
-
-      const cs = zoom;
-      canvasWrap.style.backgroundSize = (cs * 2) + 'px ' + (cs * 2) + 'px';
-      canvasWrap.style.backgroundPosition = `0 0, 0 ${cs}px, ${cs}px -${cs}px, -${cs}px 0px`;
-
-      ctx.clearRect(0, 0, pw, ph);
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          if (pixels[y][x]) {
-            ctx.fillStyle = pixels[y][x];
-            ctx.fillRect(x * zoom, y * zoom, zoom, zoom);
-          }
-        }
+    const COLOR_HELP = 'a hex colour like "#ff0000" or "#f00", a CSS colour name like "red", an rgb()/hsl() string, a palette index 0-15, or null to erase';
+    function asColor(v, label) {
+      const c = parseColor(v);
+      if (c === undefined) {
+        if (typeof v === 'number' || (typeof v === 'string' && /^\d{1,2}$/.test(v.trim()))) bad(`${label || 'color'} ${JSON.stringify(v)} is not a valid palette index; the palette has ${palette.length} colours (indices 0-${palette.length - 1}). Use ${COLOR_HELP}.`);
+        bad(`${label || 'color'} ${JSON.stringify(v)} is not a recognised colour. Use ${COLOR_HELP}.`);
       }
-
-      renderGrid();
-      updateInfo();
+      return c;
+    }
+    const reqColor = (a, label) => { const v = pick(a, ['color', 'colour', 'c', 'fillColor']); if (v === undefined) bad('color is required: ' + COLOR_HELP + '.'); return asColor(v, label || 'color'); };
+    const colorLabel = (c) => c === null ? 'transparent' : c;
+    function asInt(v, label, min, max) {
+      if (v === undefined || v === null) bad(`${label} is required (a whole number).`);
+      let n = v;
+      if (typeof n === 'string' && n.trim() !== '' && !isNaN(Number(n))) n = Number(n);
+      if (typeof n !== 'number' || !isFinite(n)) bad(`${label} must be a whole number, but got ${JSON.stringify(v)}.`);
+      n = Math.round(n);
+      if (min !== undefined && n < min) bad(`${label} must be at least ${min}, but got ${n}.`);
+      if (max !== undefined && n > max) bad(`${label} must be at most ${max}, but got ${n}.`);
+      return n;
     }
 
-    function renderGrid() {
-      gridCtx.clearRect(0, 0, gridCanvas.width, gridCanvas.height);
-      if (!showGrid || zoom < 4) return;
-      // Draw subtle dots at grid intersections instead of full lines
-      const dotColor = getComputedStyle(document.documentElement).getPropertyValue('--grid-line').trim();
-      gridCtx.fillStyle = dotColor;
-      const dotR = Math.max(0.8, zoom * 0.06);
-      for (let x = 0; x <= W; x++) {
-        for (let y = 0; y <= H; y++) {
-          gridCtx.beginPath();
-          gridCtx.arc(x * zoom, y * zoom, dotR, 0, Math.PI * 2);
-          gridCtx.fill();
-        }
-      }
+    // =====================================================================
+    // Canvas model, history
+    // =====================================================================
+    const newPixels = (w, h) => Array.from({ length: h }, () => new Array(w).fill(null));
+    const snapshot = () => ({ W, H, px: pixels.map((r) => r.slice()) });
+    function restoreSnap(s) { W = s.W; H = s.H; pixels = s.px.map((r) => r.slice()); }
+    function pushHist(before) { hist.push(before); if (hist.length > HIST_MAX) hist.shift(); redoStack.length = 0; }
+    const countFilled = () => { let n = 0; for (const r of pixels) for (const c of r) if (c) n++; return n; };
+    const canvasLine = () => `Canvas ${W}x${H}, ${countFilled()} of ${W * H} pixels painted.`;
+
+    // An operation collects the pixels it actually changes.
+    let cur = null;
+    function put(x, y, c) {
+      if (x < 0 || y < 0 || x >= W || y >= H) { if (cur) cur.oob++; return; }
+      if (pixels[y][x] === c) return;
+      pixels[y][x] = c;
+      if (cur) cur.cells.add(y * W + x);
+    }
+    // Runs fn as one undoable step. Returns { changed, oob, cells }.
+    function operate(fn) {
+      const before = snapshot();
+      cur = { cells: new Set(), oob: 0 };
+      let res;
+      try { fn(); } finally { res = cur; cur = null; }
+      if (res.cells.size) pushHist(before);
+      return { changed: res.cells.size, oob: res.oob, cells: res.cells };
     }
 
-    function updateInfo() {
-      document.getElementById('zoomDisplay').textContent = 'x' + zoom;
+    function markFresh(cells, w) {
+      if (!cells || !cells.size) return;
+      const now = performance.now();
+      if (!fresh || now - fresh.start > FRESH_MS) fresh = { cells: new Set(), start: now, x0: 1e9, y0: 1e9, x1: -1, y1: -1 };
+      fresh.start = now;
+      cells.forEach((k) => { fresh.cells.add(k); const x = k % w, y = (k / w) | 0; fresh.x0 = Math.min(fresh.x0, x); fresh.y0 = Math.min(fresh.y0, y); fresh.x1 = Math.max(fresh.x1, x); fresh.y1 = Math.max(fresh.y1, y); });
+      wake();
     }
 
-    // --- Zoom ---
-    function autoFitZoom() {
-      const area = canvasArea.getBoundingClientRect();
-      const maxW = Math.floor((area.width - 20) / W);
-      const maxH = Math.floor((area.height - 20) / H);
-      zoom = Math.max(2, Math.min(maxW, maxH, 64));
-      render();
-      centerCanvas();
-    }
-
-    function zoomStep(dir) {
-      const step = zoom < 8 ? 1 : zoom < 16 ? 2 : 4;
-      zoom = dir > 0 ? Math.min(64, zoom + step) : Math.max(2, zoom - step);
-      render();
-    }
-
-    document.getElementById('zoomIn').onclick = () => { zoomStep(1); centerCanvas(); };
-    document.getElementById('zoomOut').onclick = () => { zoomStep(-1); centerCanvas(); };
-    document.getElementById('zoomFit').onclick = autoFitZoom;
-    document.getElementById('gridToggle').onclick = function() {
-      showGrid = !showGrid;
-      this.classList.toggle('active', showGrid);
-      renderGrid();
-    };
-
-    // Canvas size selector
-    document.getElementById('sizeSelect').onchange = function() {
-      const s = parseInt(this.value);
-      initPixels(s, s, true);
-      autoFitZoom();
-      setStatus('Canvas: ' + W + 'x' + H);
-    };
-
-    // --- Pan & Zoom state ---
-    let panX = 0, panY = 0;
-
-    function centerCanvas() {
-      const area = canvasArea.getBoundingClientRect();
-      const pw = W * zoom, ph = H * zoom;
-      panX = (area.width - pw) / 2;
-      panY = (area.height - ph) / 2;
-      applyTransform();
-    }
-
-    function applyTransform() {
-      canvasWrap.style.left = panX + 'px';
-      canvasWrap.style.top = panY + 'px';
-    }
-
-    // Scroll wheel zoom (zoom toward cursor)
-    canvasArea.addEventListener('wheel', (e) => {
-      e.preventDefault();
-      const rect = canvasArea.getBoundingClientRect();
-      const mx = e.clientX - rect.left;
-      const my = e.clientY - rect.top;
-      // Position relative to canvas before zoom
-      const relX = (mx - panX) / (W * zoom);
-      const relY = (my - panY) / (H * zoom);
-      zoomStep(e.deltaY < 0 ? 1 : -1);
-      // Adjust pan so same pixel stays under cursor
-      panX = mx - relX * W * zoom;
-      panY = my - relY * H * zoom;
-      applyTransform();
-    }, { passive: false });
-
-    // Mouse drag to pan
-    let isPanning = false, panStartX = 0, panStartY = 0, panOriginX = 0, panOriginY = 0;
-    canvasArea.addEventListener('mousedown', (e) => {
-      isPanning = true;
-      panStartX = e.clientX; panStartY = e.clientY;
-      panOriginX = panX; panOriginY = panY;
-      canvasWrap.classList.add('dragging');
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!isPanning) return;
-      panX = panOriginX + (e.clientX - panStartX);
-      panY = panOriginY + (e.clientY - panStartY);
-      applyTransform();
-    });
-    window.addEventListener('mouseup', () => {
-      isPanning = false;
-      canvasWrap.classList.remove('dragging');
-    });
-
-    // --- Drawing algorithms ---
-    function bresenhamLine(x1, y1, x2, y2, color) {
-      let dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
-      let sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
+    // =====================================================================
+    // Drawing algorithms (all go through put)
+    // =====================================================================
+    function line(x1, y1, x2, y2, c) {
+      const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1), sx = x1 < x2 ? 1 : -1, sy = y1 < y2 ? 1 : -1;
       let err = dx - dy;
-      while (true) {
-        setPixel(x1, y1, color);
+      for (;;) {
+        put(x1, y1, c);
         if (x1 === x2 && y1 === y2) break;
-        let e2 = 2 * err;
+        const e2 = 2 * err;
         if (e2 > -dy) { err -= dy; x1 += sx; }
         if (e2 < dx) { err += dx; y1 += sy; }
       }
     }
-
-    function midpointCircle(cx, cy, r, color, filled) {
+    function circle(cx, cy, r, c, filled) {
+      if (r === 0) { put(cx, cy, c); return; }
       let x = r, y = 0, d = 1 - r;
-      function plot(px, py) { setPixel(px, py, color); }
-      function hline(y, x1, x2) {
-        for (let i = Math.min(x1, x2); i <= Math.max(x1, x2); i++) setPixel(i, y, color);
-      }
+      const hline = (yy, a, b) => { for (let i = Math.min(a, b); i <= Math.max(a, b); i++) put(i, yy, c); };
       while (x >= y) {
-        if (filled) {
-          hline(cy + y, cx - x, cx + x);
-          hline(cy - y, cx - x, cx + x);
-          hline(cy + x, cx - y, cx + y);
-          hline(cy - x, cx - y, cx + y);
-        } else {
-          plot(cx+x,cy+y); plot(cx-x,cy+y); plot(cx+x,cy-y); plot(cx-x,cy-y);
-          plot(cx+y,cy+x); plot(cx-y,cy+x); plot(cx+y,cy-x); plot(cx-y,cy-x);
-        }
+        if (filled) { hline(cy + y, cx - x, cx + x); hline(cy - y, cx - x, cx + x); hline(cy + x, cx - y, cx + y); hline(cy - x, cx - y, cx + y); }
+        else { put(cx + x, cy + y, c); put(cx - x, cy + y, c); put(cx + x, cy - y, c); put(cx - x, cy - y, c); put(cx + y, cy + x, c); put(cx - y, cy + x, c); put(cx + y, cy - x, c); put(cx - y, cy - x, c); }
         y++;
-        if (d <= 0) { d += 2*y+1; }
-        else { x--; d += 2*y-2*x+1; }
+        if (d <= 0) d += 2 * y + 1; else { x--; d += 2 * y - 2 * x + 1; }
       }
     }
-
-    function floodFill(sx, sy, newColor) {
-      const target = getPixel(sx, sy);
-      if (target === newColor) return;
+    function floodFill(sx, sy, c) {
+      const target = pixels[sy][sx];
+      if (target === c) return;
       const stack = [[sx, sy]];
-      const visited = new Set();
       while (stack.length) {
         const [x, y] = stack.pop();
-        const key = x + ',' + y;
-        if (visited.has(key)) continue;
-        if (x < 0 || x >= W || y < 0 || y >= H) continue;
-        if (getPixel(x, y) !== target) continue;
-        visited.add(key);
-        setPixel(x, y, newColor);
-        stack.push([x+1,y],[x-1,y],[x,y+1],[x,y-1]);
+        if (x < 0 || y < 0 || x >= W || y >= H || pixels[y][x] !== target) continue;
+        put(x, y, c);
+        stack.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
       }
     }
 
-    // --- Helper: wrap return value in MUP result format ---
-    function ok(msg) { return { content: [{ type: 'text', text: msg }], isError: false }; }
-
-    // --- MUP Functions ---
-    mup.registerFunction('setCanvas', (args) => {
-      const w = Math.max(4, Math.min(64, args.width || 16));
-      const h = Math.max(4, Math.min(64, args.height || 16));
-      initPixels(w, h, true);
-      if (args.bgColor) {
-        for (let y = 0; y < H; y++)
-          for (let x = 0; x < W; x++)
-            if (!pixels[y][x]) pixels[y][x] = args.bgColor;
+    // =====================================================================
+    // Rendering
+    // =====================================================================
+    function render() {
+      const pw = W * zoom, ph = H * zoom;
+      if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; gridCanvas.width = pw; gridCanvas.height = ph; }
+      wrap.style.width = pw + 'px'; wrap.style.height = ph + 'px';
+      const cs = Math.max(2, Math.min(zoom, 8));
+      wrap.style.backgroundSize = (cs * 2) + 'px ' + (cs * 2) + 'px';
+      wrap.style.backgroundPosition = `0 0, 0 ${cs}px, ${cs}px -${cs}px, -${cs}px 0px`;
+      ctx.clearRect(0, 0, pw, ph);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = pixels[y][x]; if (c) { ctx.fillStyle = c; ctx.fillRect(x * zoom, y * zoom, zoom, zoom); } }
+      $('zoomDisplay').textContent = 'x' + zoom;
+      drawOverlay();
+    }
+    let gridColor = 'rgba(0,0,0,0.2)';
+    function drawOverlay() {
+      const pw = W * zoom, ph = H * zoom;
+      gctx.clearRect(0, 0, pw, ph);
+      if (showGrid && zoom >= 5) {
+        gctx.strokeStyle = gridColor; gctx.lineWidth = 1; gctx.beginPath();
+        for (let x = 1; x < W; x++) { gctx.moveTo(x * zoom + 0.5, 0); gctx.lineTo(x * zoom + 0.5, ph); }
+        for (let y = 1; y < H; y++) { gctx.moveTo(0, y * zoom + 0.5); gctx.lineTo(pw, y * zoom + 0.5); }
+        gctx.stroke();
+      } else if (showGrid && zoom >= 3) {
+        gctx.fillStyle = gridColor;
+        for (let x = 0; x <= W; x++) for (let y = 0; y <= H; y++) gctx.fillRect(x * zoom - 0.5, y * zoom - 0.5, 1, 1);
       }
-      // Sync dropdown if size matches a preset
-      const sel = document.getElementById('sizeSelect');
-      const opt = [...sel.options].find(o => o.value === String(w));
-      if (opt && w === h) sel.value = String(w);
-      autoFitZoom();
-      setStatus('Canvas: ' + W + 'x' + H);
-      return ok('Canvas: ' + W + 'x' + H);
-    });
-
-    mup.registerFunction('drawPattern', (args) => {
-      const { x: ox, y: oy, pattern, colorMap } = args;
-      let count = 0;
-      for (let r = 0; r < pattern.length; r++) {
-        const row = pattern[r];
-        for (let c = 0; c < row.length; c++) {
-          const ch = row[c];
-          const color = colorMap[ch];
-          if (color !== null && color !== undefined) {
-            setPixel(ox + c, oy + r, color);
-            count++;
-          }
+      if (fresh) {
+        const t = performance.now() - fresh.start;
+        if (t > FRESH_MS) fresh = null;
+        else {
+          const fade = Math.min(1, (FRESH_MS - t) / 900);
+          const pulse = 0.5 + 0.5 * Math.sin(t / 130);
+          gctx.fillStyle = `rgba(37, 99, 235, ${(0.10 + 0.20 * pulse) * fade})`;
+          fresh.cells.forEach((k) => { const x = k % W, y = (k / W) | 0; if (y < H) gctx.fillRect(x * zoom, y * zoom, zoom, zoom); });
+          gctx.strokeStyle = `rgba(37, 99, 235, ${0.95 * fade})`; gctx.lineWidth = Math.max(2, zoom / 6);
+          const lw = gctx.lineWidth / 2;
+          gctx.strokeRect(fresh.x0 * zoom - lw, fresh.y0 * zoom - lw, (fresh.x1 - fresh.x0 + 1) * zoom + 2 * lw, (fresh.y1 - fresh.y0 + 1) * zoom + 2 * lw);
         }
       }
-      render();
-      setStatus('Pattern: ' + count + ' pixels');
-      return ok('Pattern: ' + count + ' pixels drawn');
-    });
-
-    mup.registerFunction('setPixels', (args) => {
-      const list = args.pixels || [];
-      list.forEach(p => setPixel(p.x, p.y, p.color || null));
-      render();
-      setStatus('Set ' + list.length + ' pixels');
-      return ok('Set ' + list.length + ' pixels');
-    });
-
-    mup.registerFunction('drawRect', (args) => {
-      const { x, y, w, h, color, fill } = args;
-      const filled = fill !== false;
-      if (filled) {
-        for (let dy = 0; dy < h; dy++)
-          for (let dx = 0; dx < w; dx++)
-            setPixel(x + dx, y + dy, color);
-      } else {
-        for (let dx = 0; dx < w; dx++) { setPixel(x+dx, y, color); setPixel(x+dx, y+h-1, color); }
-        for (let dy = 0; dy < h; dy++) { setPixel(x, y+dy, color); setPixel(x+w-1, y+dy, color); }
+      if (hover && hover.x >= 0 && hover.y >= 0 && hover.x < W && hover.y < H && tool !== 'hand') {
+        gctx.strokeStyle = 'rgba(15, 23, 42, 0.9)'; gctx.lineWidth = 1;
+        gctx.strokeRect(hover.x * zoom + 0.5, hover.y * zoom + 0.5, zoom - 1, zoom - 1);
+        gctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        if (zoom >= 6) gctx.strokeRect(hover.x * zoom + 1.5, hover.y * zoom + 1.5, zoom - 3, zoom - 3);
       }
-      render();
-      setStatus('Rect ' + w + 'x' + h);
-      return ok('Rect ' + w + 'x' + h + (filled ? ' filled' : ' outline'));
-    });
+    }
+    let raf = 0;
+    function wake() { if (!raf) raf = requestAnimationFrame(loop); }
+    function loop() { raf = 0; drawOverlay(); if (fresh) wake(); }
 
-    mup.registerFunction('drawCircle', (args) => {
-      const filled = args.fill !== false;
-      midpointCircle(args.cx, args.cy, args.r, args.color, filled);
-      render();
-      setStatus('Circle r=' + args.r);
-      return ok('Circle r=' + args.r + (filled ? ' filled' : ' outline'));
-    });
+    // ---- zoom / pan ----
+    function applyTransform() { wrap.style.left = Math.round(panX) + 'px'; wrap.style.top = Math.round(panY) + 'px'; }
+    function centerCanvas() { const r = area.getBoundingClientRect(); panX = (r.width - W * zoom) / 2; panY = (r.height - H * zoom) / 2; applyTransform(); }
+    function autoFit() {
+      const r = area.getBoundingClientRect();
+      const pad = r.height < 170 || r.width < 200 ? 6 : 16;
+      zoom = Math.max(2, Math.min(Math.floor((r.width - pad * 2) / W), Math.floor((r.height - pad * 2) / H), 64));
+      fitMode = true;
+      render(); centerCanvas();
+    }
+    function zoomStep(dir) { const step = zoom < 8 ? 1 : zoom < 16 ? 2 : 4; zoom = dir > 0 ? Math.min(64, zoom + step) : Math.max(2, zoom - step); fitMode = false; render(); }
+    $('zoomIn').onclick = () => { zoomStep(1); centerCanvas(); };
+    $('zoomOut').onclick = () => { zoomStep(-1); centerCanvas(); };
+    $('zoomFit').onclick = autoFit;
+    $('gridToggle').onclick = function () { showGrid = !showGrid; this.setAttribute('aria-pressed', String(showGrid)); drawOverlay(); };
+    area.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const r = area.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+      const relX = (mx - panX) / (W * zoom), relY = (my - panY) / (H * zoom);
+      zoomStep(e.deltaY < 0 ? 1 : -1);
+      panX = mx - relX * W * zoom; panY = my - relY * H * zoom; applyTransform();
+    }, { passive: false });
+    new ResizeObserver(() => { if (fitMode) autoFit(); else { render(); applyTransform(); } }).observe(area);
 
-    mup.registerFunction('drawLine', (args) => {
-      bresenhamLine(args.x1, args.y1, args.x2, args.y2, args.color);
-      render();
-      setStatus('Line');
-      return ok('Line drawn');
-    });
+    // =====================================================================
+    // Palette, tools, status
+    // =====================================================================
+    function renderPalette() {
+      const p = $('palette'); p.innerHTML = '';
+      palette.forEach((c, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'swatch'; b.style.background = c; b.title = `${i}: ${c}`; b.setAttribute('aria-label', `Colour ${i} ${c}`);
+        b.setAttribute('aria-pressed', String(c === color));
+        b.addEventListener('click', () => { setColor(c); if (tool === 'eraser' || tool === 'pick') setTool('pencil'); });
+        p.appendChild(b);
+      });
+      const cu = document.createElement('label');
+      cu.className = 'custom'; cu.title = 'Custom colour';
+      const inp = document.createElement('input'); inp.type = 'color'; inp.value = color; inp.setAttribute('aria-label', 'Custom colour');
+      inp.addEventListener('input', () => { setColor(inp.value.toLowerCase()); if (tool === 'eraser' || tool === 'pick') setTool('pencil'); });
+      cu.appendChild(inp); p.appendChild(cu);
+      $('curColor').style.background = color;
+    }
+    function setColor(c) {
+      color = c; $('curColor').style.background = c;
+      document.querySelectorAll('.swatch').forEach((b, i) => b.setAttribute('aria-pressed', String(palette[i] === c)));
+      const inp = document.querySelector('.custom input'); if (inp) inp.value = c;
+      queueState();
+    }
+    function setTool(t) {
+      tool = t;
+      document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+      area.classList.toggle('hand', t === 'hand'); area.classList.toggle('pick', t === 'pick');
+      drawOverlay(); queueState();
+    }
+    document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+    function updateButtons() { $('btnUndo').disabled = !hist.length; $('btnRedo').disabled = !redoStack.length; }
+    function setStatus(msg, ai) { const s = $('statusText'); s.textContent = msg; s.classList.toggle('ai', !!ai); s.title = msg; }
 
-    mup.registerFunction('fill', (args) => {
-      floodFill(args.x, args.y, args.color);
-      render();
-      setStatus('Flood fill');
-      return ok('Flood fill at (' + args.x + ',' + args.y + ')');
-    });
-
-    mup.registerFunction('clear', (args) => {
-      const c = args?.color || null;
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++)
-          pixels[y][x] = c;
-      render();
-      setStatus('Cleared');
-      return ok('Cleared' + (c ? ' with ' + c : ''));
-    });
-
-    mup.registerFunction('exportPNG', () => {
-      // Render a clean 1:1 canvas
-      const ex = document.createElement('canvas');
-      ex.width = W; ex.height = H;
-      const ectx = ex.getContext('2d');
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++)
-          if (pixels[y][x]) { ectx.fillStyle = pixels[y][x]; ectx.fillRect(x, y, 1, 1); }
-      const dataUrl = ex.toDataURL('image/png');
-      setStatus('Exported PNG');
-      return { content: [{ type: 'image', data: dataUrl.split(',')[1], mimeType: 'image/png' }], isError: false };
-    });
-
-    mup.registerFunction('preview', () => {
-      // Render a scaled-up preview (8x) so pixels are visible
-      const scale = Math.max(4, Math.min(8, Math.floor(512 / Math.max(W, H))));
-      const ex = document.createElement('canvas');
-      ex.width = W * scale; ex.height = H * scale;
-      const ectx = ex.getContext('2d');
-      // Draw checkerboard background for transparency
-      for (let y = 0; y < H; y++) {
-        for (let x = 0; x < W; x++) {
-          ectx.fillStyle = (x + y) % 2 === 0 ? '#e0e0e0' : '#c0c0c0';
-          ectx.fillRect(x * scale, y * scale, scale, scale);
-        }
-      }
-      // Draw pixels
-      for (let y = 0; y < H; y++)
-        for (let x = 0; x < W; x++)
-          if (pixels[y][x]) { ectx.fillStyle = pixels[y][x]; ectx.fillRect(x * scale, y * scale, scale, scale); }
-      const dataUrl = ex.toDataURL('image/png');
-      setStatus('Preview ' + W + 'x' + H + ' @' + scale + 'x');
-      return { content: [{ type: 'image', data: dataUrl.split(',')[1], mimeType: 'image/png' }], isError: false };
-    });
-
-    function setStatus(msg) {
-      document.getElementById('statusText').textContent = msg;
-      mup.updateState(msg, { width: W, height: H });
+    // =====================================================================
+    // State reporting
+    // =====================================================================
+    function rowsAndLegend(x0, y0, w, h) {
+      const count = new Map();
+      for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const c = pixels[y][x]; if (c) count.set(c, (count.get(c) || 0) + 1); }
+      const order = [...count.entries()].sort((a, b) => b[1] - a[1]);
+      const charOf = new Map(), legend = {};
+      order.forEach(([c, n], i) => { const ch = i < LEGEND_CHARS.length ? LEGEND_CHARS[i] : '?'; charOf.set(c, ch); legend[ch] = { color: c, pixels: n }; });
+      const rows = [];
+      for (let y = y0; y < y0 + h; y++) { let s = ''; for (let x = x0; x < x0 + w; x++) { const c = pixels[y][x]; s += c ? charOf.get(c) : '.'; } rows.push(s); }
+      return { rows, legend, colors: order.length };
+    }
+    function stateData(withRows) {
+      const d = { width: W, height: H, filled: countFilled() };
+      if (withRows) { d.tool = tool; d.color = color; d.palette = palette.slice(); const rl = rowsAndLegend(0, 0, W, H); d.rows = rl.rows; d.legend = {}; Object.keys(rl.legend).forEach((k) => { d.legend[k] = rl.legend[k].color; }); }
+      return d;
+    }
+    let stateTimer = null;
+    function queueState() { clearTimeout(stateTimer); stateTimer = setTimeout(pushState, 250); }
+    function pushState() {
+      const rl = rowsAndLegend(0, 0, W, H);
+      const top = Object.keys(rl.legend).slice(0, 4).map((k) => `${rl.legend[k].color} x${rl.legend[k].pixels}`).join(', ');
+      mup.updateState(`${canvasLine().replace(/\.$/, '')}${top ? '; main colours ' + top : ''}. Tool ${tool}, colour ${color}.`, stateData(true));
     }
 
-    // --- Init ---
-    initPixels(16, 16, false);
+    // User actions are reported in batches: strokes within a short idle window merge into one message.
+    let pend = null, pendTimer = null;
+    function noteUser(kind, cells, c) {
+      if (!cells || !cells.size) return;
+      if (!pend) pend = { kind, count: 0, colors: new Set(), x0: 1e9, y0: 1e9, x1: -1, y1: -1, strokes: 0, kinds: new Set() };
+      pend.strokes++; pend.kinds.add(kind); pend.count += cells.size; pend.colors.add(colorLabel(c));
+      cells.forEach((k) => { const x = k % W, y = (k / W) | 0; pend.x0 = Math.min(pend.x0, x); pend.y0 = Math.min(pend.y0, y); pend.x1 = Math.max(pend.x1, x); pend.y1 = Math.max(pend.y1, y); });
+      clearTimeout(pendTimer); pendTimer = setTimeout(flushUser, 900);
+    }
+    function flushUser() {
+      clearTimeout(pendTimer);
+      if (!pend) return;
+      const p = pend; pend = null;
+      const cols = [...p.colors].join(', ');
+      const verb = p.kinds.size === 1 ? ({ pencil: 'painted', eraser: 'erased', fill: 'flood-filled' }[[...p.kinds][0]] || 'edited') : 'edited';
+      const text = `User ${verb} ${p.count} pixel${p.count === 1 ? '' : 's'} (${cols}) in ${p.strokes} stroke${p.strokes === 1 ? '' : 's'}, covering x ${p.x0}-${p.x1}, y ${p.y0}-${p.y1}. ${canvasLine()}`;
+      mup.notifyInteraction('paint', text, { pixels: p.count, strokes: p.strokes, colors: [...p.colors], bbox: { x0: p.x0, y0: p.y0, x1: p.x1, y1: p.y1 }, width: W, height: H, filled: countFilled() });
+    }
+    function afterChange(ai, label, cells) {
+      render(); updateButtons();
+      if (ai) { markFresh(cells, W); setStatus(label, true); }
+      queueState();
+    }
 
-    // Ensure layout is ready before centering
-    function initLayout() {
-      requestAnimationFrame(() => {
-        autoFitZoom();
-        centerCanvas();
+    // =====================================================================
+    // User painting
+    // =====================================================================
+    let stroke = null, panning = null, spaceDown = false;
+    function pixelAt(e) {
+      const r = wrap.getBoundingClientRect();
+      const px = (e.clientX - r.left) / zoom, py = (e.clientY - r.top) / zoom;
+      return { x: Math.floor(px), y: Math.floor(py), inside: px >= 0 && py >= 0 && px < W && py < H };
+    }
+    function startPan(e) { panning = { x: e.clientX, y: e.clientY, px: panX, py: panY, id: e.pointerId }; area.classList.add('panning'); try { area.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
+    area.addEventListener('contextmenu', (e) => e.preventDefault());
+    area.addEventListener('pointerdown', (e) => {
+      const p = pixelAt(e);
+      const wantPan = tool === 'hand' || e.button === 1 || e.button === 2 || spaceDown || !p.inside;
+      if (wantPan) { e.preventDefault(); startPan(e); return; }
+      if (e.button !== 0) return;
+      try { area.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+      if (tool === 'pick') {
+        const c = pixels[p.y][p.x];
+        if (c) { setColor(c); setTool('pencil'); setStatus(`Picked ${c}`); } else setStatus('That pixel is transparent');
+        return;
+      }
+      const c = tool === 'eraser' ? null : color;
+      stroke = { before: snapshot(), last: p, c, tool, cells: new Set(), id: e.pointerId };
+      strokePut(() => { if (tool === 'fill') floodFill(p.x, p.y, c); else put(p.x, p.y, c); });
+      if (tool === 'fill') { endStroke(); return; }
+      render();
+    });
+    area.addEventListener('pointermove', (e) => {
+      if (panning && e.pointerId === panning.id) { panX = panning.px + e.clientX - panning.x; panY = panning.py + e.clientY - panning.y; fitMode = false; applyTransform(); return; }
+      const p = pixelAt(e);
+      hover = p.inside ? p : null;
+      $('coordText').textContent = p.inside ? `${p.x}, ${p.y}` : '';
+      if (stroke && e.pointerId === stroke.id && p.inside && (p.x !== stroke.last.x || p.y !== stroke.last.y)) { strokePut(() => line(stroke.last.x, stroke.last.y, p.x, p.y, stroke.c)); stroke.last = p; render(); }
+      else drawOverlay();
+    });
+    function strokePut(fn) { cur = { cells: stroke.cells, oob: 0 }; try { fn(); } finally { cur = null; } }
+    function endStroke() {
+      if (!stroke) return;
+      const s = stroke; stroke = null;
+      if (s.cells.size) { pushHist(s.before); render(); updateButtons(); noteUser(s.tool, s.cells, s.c); queueState(); setStatus(`${s.tool === 'fill' ? 'Filled' : s.tool === 'eraser' ? 'Erased' : 'Painted'} ${s.cells.size} pixel${s.cells.size === 1 ? '' : 's'}`); }
+      else render();
+    }
+    function endPointer(e) {
+      if (panning && e.pointerId === panning.id) { panning = null; area.classList.remove('panning'); return; }
+      if (stroke && e.pointerId === stroke.id) endStroke();
+    }
+    area.addEventListener('pointerup', endPointer);
+    area.addEventListener('pointercancel', endPointer);
+    area.addEventListener('pointerleave', () => { hover = null; $('coordText').textContent = ''; drawOverlay(); });
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+      if (e.code === 'Space') { spaceDown = true; e.preventDefault(); return; }
+      const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); userUndo(e.shiftKey); return; }
+      if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); userUndo(true); return; }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const map = { b: 'pencil', e: 'eraser', g: 'fill', i: 'pick', h: 'hand' };
+      if (map[k]) setTool(map[k]);
+    });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Space') spaceDown = false; });
+
+    function doUndo(redo, n) {
+      let done = 0;
+      for (let i = 0; i < n; i++) {
+        const from = redo ? redoStack : hist, to = redo ? hist : redoStack;
+        if (!from.length) break;
+        to.push(snapshot()); restoreSnap(from.pop()); done++;
+      }
+      return done;
+    }
+    function userUndo(redo) {
+      flushUser();
+      if (!doUndo(redo, 1)) return;
+      fresh = null; syncSelect(); fitIfNeeded(); render(); updateButtons(); queueState();
+      mup.notifyInteraction(redo ? 'redo' : 'undo', `User ${redo ? 'redid' : 'undid'} a step. ${canvasLine()}`, { width: W, height: H, filled: countFilled() });
+    }
+    $('btnUndo').onclick = () => userUndo(false);
+    $('btnRedo').onclick = () => userUndo(true);
+    $('btnClear').onclick = () => {
+      flushUser();
+      const before = snapshot();
+      if (!countFilled()) return;
+      pixels = newPixels(W, H); pushHist(before); render(); updateButtons(); queueState(); setStatus('Cleared');
+      mup.notifyInteraction('clear', `User cleared the canvas. ${canvasLine()}`, { width: W, height: H, filled: 0 });
+    };
+    function syncSelect() {
+      const sel = $('sizeSelect');
+      [...sel.options].forEach((o) => { if (o.dataset.dyn) o.remove(); });
+      const o = W === H ? [...sel.options].find((x) => x.value === String(W)) : null;
+      if (o) sel.value = String(W);
+      else { const d = document.createElement('option'); d.dataset.dyn = '1'; d.value = 'custom'; d.textContent = W + 'x' + H; sel.appendChild(d); sel.value = 'custom'; }
+    }
+    function fitIfNeeded() { if (fitMode) autoFit(); else { centerCanvas(); } }
+    $('sizeSelect').onchange = function () {
+      flushUser();
+      const s = parseInt(this.value, 10);
+      if (!(s >= MIN_SIZE)) return;
+      const before = snapshot();
+      resizeTo(s, s, null);
+      pushHist(before); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`Canvas: ${W}x${H}`);
+      mup.notifyInteraction('resize', `User changed the canvas size to ${W}x${H}. ${canvasLine()}`, { width: W, height: H, filled: countFilled() });
+    };
+    function resizeTo(w, h, bg) {
+      const old = pixels;
+      pixels = newPixels(w, h);
+      for (let y = 0; y < Math.min(h, old.length); y++) for (let x = 0; x < Math.min(w, old[y].length); x++) pixels[y][x] = old[y][x];
+      W = w; H = h;
+      if (bg) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!pixels[y][x]) pixels[y][x] = bg;
+    }
+
+    // =====================================================================
+    // Preview / export images
+    // =====================================================================
+    function paintInto(c2, scale, ox, oy) {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const c = pixels[y][x];
+        if (c) { c2.fillStyle = c; c2.fillRect(ox + x * scale, oy + y * scale, scale, scale); }
+      }
+    }
+    function previewImage(labels) {
+      const s = Math.max(4, Math.min(24, Math.floor(400 / Math.max(W, H))));
+      const m = labels ? 22 : 0;
+      const ex = document.createElement('canvas'); ex.width = W * s + m; ex.height = H * s + m;
+      const e = ex.getContext('2d');
+      e.fillStyle = '#ffffff'; e.fillRect(0, 0, ex.width, ex.height);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { e.fillStyle = (x + y) % 2 === 0 ? '#ececec' : '#cfcfcf'; e.fillRect(m + x * s, m + y * s, s, s); }
+      paintInto(e, s, m, m);
+      if (labels) {
+        if (s >= 8) { e.strokeStyle = 'rgba(0,0,0,0.22)'; e.lineWidth = 1; e.beginPath(); for (let x = 0; x <= W; x++) { e.moveTo(m + x * s + 0.5, m); e.lineTo(m + x * s + 0.5, m + H * s); } for (let y = 0; y <= H; y++) { e.moveTo(m, m + y * s + 0.5); e.lineTo(m + W * s, m + y * s + 0.5); } e.stroke(); }
+        const every = Math.max(1, Math.ceil(16 / s)) * (W > 32 ? 2 : 1);
+        e.fillStyle = '#334155'; e.font = `${Math.min(11, Math.max(8, s - 1))}px sans-serif`; e.textAlign = 'center'; e.textBaseline = 'middle';
+        for (let x = 0; x < W; x += every) e.fillText(String(x), m + x * s + s / 2, m / 2);
+        e.textAlign = 'right';
+        for (let y = 0; y < H; y += every) e.fillText(String(y), m - 4, m + y * s + s / 2);
+      }
+      return ex.toDataURL('image/png').split(',')[1];
+    }
+    function exportImage(scale) {
+      const ex = document.createElement('canvas'); ex.width = W * scale; ex.height = H * scale;
+      paintInto(ex.getContext('2d'), scale, 0, 0);
+      return ex.toDataURL('image/png');
+    }
+
+    // =====================================================================
+    // MUP functions
+    // =====================================================================
+    function reg(name, example, handler) {
+      mup.registerFunction(name, async (raw, source) => {
+        const ai = source !== 'user';
+        try { return await handler(argsOf(raw), ai); }
+        catch (e) {
+          cur = null;
+          if (e instanceof UserError) return fail(e.message + (e.plain || !example ? '' : ' Example: ' + example));
+          console.warn('pixel-art: unexpected failure in ' + name, e);
+          return fail(`${name} could not be completed because of an unexpected problem; the canvas was left as it was. Check the arguments against the schema. Example: ${example}`);
+        }
       });
     }
+    function oobNote(r) { return r.oob ? ` ${r.oob} pixel${r.oob === 1 ? '' : 's'} fell outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}) and ${r.oob === 1 ? 'was' : 'were'} skipped.` : ''; }
+    function summary(verb, r) { return `${verb}: ${r.changed} pixel${r.changed === 1 ? '' : 's'} changed${r.changed ? '' : ' (they already had that colour, or all fell outside the canvas)'}.${oobNote(r)} ${canvasLine()}`; }
+    function finish(ai, r, label) { afterChange(ai, label, r.cells); }
 
-    mup.onReady((ctx) => {
-      if (ctx?.theme === 'dark') document.body.classList.add('dark');
-      canvasWrap.classList.add('checkerboard');
-      initLayout();
-      // Double-check after a short delay for iframe sizing
-      setTimeout(initLayout, 100);
+    // character grids: strings per row -> cells of colours (undefined = skip, null = transparent)
+    function gridFromRows(rows, cmap, label) {
+      const out = [], unknown = new Set();
+      if (cmap !== undefined && cmap !== null && (typeof cmap !== 'object' || Array.isArray(cmap))) bad(`colorMap must be an object mapping single characters to colours, for example {"X":"#000",".":null}, but got ${JSON.stringify(cmap)}.`);
+      const hasMap = cmap && typeof cmap === 'object' && !Array.isArray(cmap) && Object.keys(cmap).length > 0;
+      const map = {};
+      if (hasMap) for (const k of Object.keys(cmap)) { if (k.length !== 1) bad(`colorMap keys must be single characters, but got ${JSON.stringify(k)}.`); map[k] = asColor(cmap[k], `colorMap["${k}"]`); }
+      rows.forEach((row) => {
+        const line = [];
+        for (const ch of String(row)) {
+          if (hasMap && Object.prototype.hasOwnProperty.call(map, ch)) line.push(map[ch]);
+          else if (ch === '.' || ch === ' ' || ch === '_') line.push(null);
+          else if (!hasMap) { const i = INDEX_CHARS.indexOf(ch.toLowerCase()); if (i >= 0 && i < palette.length) line.push(palette[i]); else { unknown.add(ch); line.push(null); } }
+          else { unknown.add(ch); line.push(null); }
+        }
+        out.push(line);
+      });
+      return { cells: out, unknown: [...unknown] };
+    }
+    function asRows(v, label) {
+      if (typeof v === 'string') return v.split(/\r?\n/).filter((l, i, a) => !(l === '' && (i === 0 || i === a.length - 1)));
+      if (Array.isArray(v) && v.length && v.every((r) => typeof r === 'string')) return v;
+      if (Array.isArray(v) && v.length && v.every((r) => Array.isArray(r))) return v.map((r) => r.map(String).join(''));
+      bad(`${label} must be an array of strings, one per row (for example ["..XX..", ".XBBX."]), but got ${Array.isArray(v) ? (v.length ? 'a mixed array' : 'an empty array') : typeof v}.`);
+    }
+    const unknownNote = (u) => u.length ? ` Characters with no colorMap entry were left transparent: ${u.map((c) => JSON.stringify(c)).join(', ')}.` : '';
+
+    reg('setCanvas', '{"width":16,"height":16,"bgColor":"#87ceeb"}', (a, ai) => {
+      const wv = pick(a, ['width', 'w', 'cols', 'size']), hv = pick(a, ['height', 'h', 'rows', 'size']);
+      let w = wv !== undefined && wv !== null ? asInt(wv, 'width', MIN_SIZE, MAX_SIZE) : null, h = hv !== undefined && hv !== null ? asInt(hv, 'height', MIN_SIZE, MAX_SIZE) : null;
+      if (w === null && h === null) { w = 16; h = 16; } else if (w === null) w = h; else if (h === null) h = w;
+      const bgv = pick(a, ['bgColor', 'background', 'bg', 'color']);
+      const bg = bgv !== undefined && bgv !== null ? asColor(bgv, 'bgColor') : null;
+      const before = snapshot(), oldW = W, oldH = H;
+      resizeTo(w, h, bg); fresh = null;
+      pushHist(before);
+      fitIfNeeded(); syncSelect(); render(); updateButtons(); queueState(); setStatus(`Canvas: ${W}x${H}`, ai);
+      return ok(`Canvas is now ${W}x${H}${oldW !== W || oldH !== H ? ` (was ${oldW}x${oldH}; existing pixels kept from the top-left)` : ''}${bg ? `, transparent pixels filled with ${bg}` : ''}. ${canvasLine()} Coordinates run x 0-${W - 1} (left to right), y 0-${H - 1} (top to bottom).`, stateData(false));
     });
 
-    mup.onThemeChange((theme) => {
-      document.body.classList.toggle('dark', theme === 'dark');
-      render();
+    function gridHandler(a, ai, mode) {
+      const rowsIn = pick(a, mode === 'grid' ? ['rows', 'grid', 'pattern', 'image', 'pixels'] : ['pattern', 'rows', 'grid', 'lines']);
+      if (rowsIn === undefined) bad(mode === 'grid' ? 'Provide `rows` (array of strings, one per row) or `grid` (2-D array of colours).' : 'Provide `pattern`: an array of strings, one per row, e.g. ["..XX..", ".XBBX."].');
+      let cells, unknown = [];
+      const cm = pick(a, ['colorMap', 'colormap', 'colors', 'legend', 'palette', 'map']);
+      if (Array.isArray(rowsIn) && rowsIn.length && rowsIn.every((r) => Array.isArray(r))) {
+        cells = rowsIn.map((r, yy) => r.map((v, xx) => { const c = parseColor(v); if (c === undefined) bad(`grid[${yy}][${xx}] = ${JSON.stringify(v)} is not a recognised colour. Use ${COLOR_HELP}.`); return c; }));
+      } else {
+        const g = gridFromRows(asRows(rowsIn, mode === 'grid' ? 'rows' : 'pattern'), cm); cells = g.cells; unknown = g.unknown;
+      }
+      const gh = cells.length, gw = Math.max(0, ...cells.map((r) => r.length));
+      if (!gh || !gw) bad('The image is empty: give at least one row with at least one character.');
+      return { cells, unknown, gw, gh };
+    }
+
+    reg('drawGrid', '{"rows":["..RR..",".RRRR.","RRRRRR"],"colorMap":{"R":"red",".":null}}', (a, ai) => {
+      const g = gridHandler(a, ai, 'grid');
+      const offset = has(a, ['x', 'y']);
+      const ox = has(a, ['x']) ? asInt(a.x, 'x') : 0, oy = has(a, ['y']) ? asInt(a.y, 'y') : 0;
+      const rs = pick(a, ['resize']);
+      if (g.gw > MAX_SIZE || g.gh > MAX_SIZE) bad(`The image is ${g.gw}x${g.gh} but the canvas can be at most ${MAX_SIZE}x${MAX_SIZE}. Draw a smaller image.`);
+      if (ox < 0 || oy < 0) bad('x and y must be 0 or more (the top-left corner of the image on the canvas).');
+      let nW = W, nH = H;
+      if (rs === true) { nW = Math.max(MIN_SIZE, ox + g.gw); nH = Math.max(MIN_SIZE, oy + g.gh); }
+      else if (rs !== false) { nW = Math.min(MAX_SIZE, Math.max(W, ox + g.gw)); nH = Math.min(MAX_SIZE, Math.max(H, oy + g.gh)); }
+      const before = snapshot();
+      const resize = nW !== W || nH !== H;
+      if (resize) { resizeTo(nW, nH, null); fresh = null; }
+      cur = { cells: new Set(), oob: 0 };
+      if (!offset) { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, null); }
+      // whole-image write: the covered rectangle is replaced (transparent cells clear the pixel)
+      for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.gw; x++) { const c = g.cells[y][x]; put(ox + x, oy + y, c === undefined ? null : c); }
+      const res = cur; cur = null;
+      if (resize || res.cells.size) pushHist(before);
+      // cells that were cleared are not 'fresh'; highlight only painted pixels
+      res.cells.forEach((k) => { const x = k % W, y = (k / W) | 0; if (!pixels[y][x]) res.cells.delete(k); });
+      fitIfNeeded(); syncSelect(); render(); updateButtons(); markFreshIf(ai, res.cells); setStatus(`Image ${g.gw}x${g.gh} drawn`, ai); queueState();
+      return ok(`Drew the ${g.gw}x${g.gh} image${resize ? `; canvas is now ${W}x${H}` : ` at (${ox},${oy})`}.${oobNote(res)}${unknownNote(g.unknown)} ${canvasLine()} A preview image is attached (coordinates along the top and left edges).`, stateData(false), previewImage(true));
+    });
+    function markFreshIf(ai, cells) { if (ai) markFresh(cells, W); }
+
+    reg('drawPattern', '{"x":2,"y":1,"pattern":[".XX.","XBBX",".XX."],"colorMap":{"X":"#000","B":"#48f",".":null}}', (a, ai) => {
+      const x0 = asInt(pick(a, ['x', 'left', 'col']) ?? 0, 'x'), y0 = asInt(pick(a, ['y', 'top', 'row']) ?? 0, 'y');
+      const g = gridHandler(a, ai, 'pattern');
+      const r = operate(() => { for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.cells[y].length; x++) { const c = g.cells[y][x]; if (c !== null && c !== undefined) put(x0 + x, y0 + y, c); } });
+      afterChange(ai, `Pattern: ${r.changed} pixels`, r.cells);
+      return ok(`${summary(`Stamped the ${g.gw}x${g.gh} pattern at (${x0},${y0})`, r)}${unknownNote(g.unknown)} A preview image is attached (coordinates along the top and left edges).`, stateData(false), previewImage(true));
     });
 
-    new ResizeObserver(() => {
-      autoFitZoom();
-      centerCanvas();
-    }).observe(canvasArea);
+    reg('setPixels', '{"pixels":[{"x":3,"y":4,"color":"#ff0000"},{"x":4,"y":4,"color":8}]}', (a, ai) => {
+      let list = pick(a, ['pixels', 'points', 'cells', 'list']);
+      const def = pick(a, ['color', 'colour', 'c']);
+      const defColor = def !== undefined ? asColor(def, 'color') : undefined;
+      if (list && typeof list === 'object' && !Array.isArray(list)) list = Object.keys(list).map((k) => { const m = /^\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*$/.exec(k); if (!m) bad(`pixels object keys must look like "3,4", but got ${JSON.stringify(k)}.`); return { x: +m[1], y: +m[2], color: list[k] }; });
+      if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = list.split(/\s*;\s*/).filter(Boolean); } }
+      if (!Array.isArray(list)) bad('pixels must be an array such as [{"x":3,"y":4,"color":"#ff0000"}].');
+      if (!list.length) bad('pixels is empty: give at least one {x, y, color}.');
+      if (list.length > 5000) bad(`pixels has ${list.length} entries; send at most 5000 per call (use drawGrid for whole images).`);
+      const items = list.map((p, i) => {
+        let x, y, c;
+        if (Array.isArray(p)) { [x, y, c] = p; }
+        else if (typeof p === 'string') { const m = /^\s*(-?\d+)\s*[, ]\s*(-?\d+)\s*(?:[, ]\s*(.+?))?\s*$/.exec(p); if (!m) bad(`pixels[${i}] ${JSON.stringify(p)} is not understood. Use {"x":3,"y":4,"color":"#f00"}.`); x = +m[1]; y = +m[2]; c = m[3]; }
+        else if (p && typeof p === 'object') { x = p.x ?? p.col ?? p.column; y = p.y ?? p.row; c = p.color ?? p.colour ?? p.c ?? p.fill; if (p.color === null || p.colour === null) c = null; }
+        else bad(`pixels[${i}] must be an object like {"x":3,"y":4,"color":"#f00"}, but got ${JSON.stringify(p)}.`);
+        let cc;
+        if (c === undefined) { if (defColor === undefined) bad(`pixels[${i}] has no colour; add "color" to the pixel or a top-level "color".`); cc = defColor; } else cc = asColor(c, `pixels[${i}].color`);
+        return [asInt(x, `pixels[${i}].x`), asInt(y, `pixels[${i}].y`), cc];
+      });
+      const r = operate(() => items.forEach(([x, y, c]) => put(x, y, c)));
+      afterChange(ai, `Set ${items.length} pixel${items.length === 1 ? '' : 's'}`, r.cells);
+      return ok(summary(`Set ${items.length} pixel${items.length === 1 ? '' : 's'}`, r), stateData(false));
+    });
+
+    reg('drawRect', '{"x":2,"y":3,"w":6,"h":4,"color":"#ff0000","fill":true}', (a, ai) => {
+      const x = asInt(a.x, 'x'), y = asInt(a.y, 'y');
+      let w, h;
+      if (has(a, ['w', 'width'])) w = asInt(pick(a, ['w', 'width']), 'w', 1); else if (has(a, ['x2'])) w = asInt(a.x2, 'x2') - x + 1; else bad('Give the rectangle size as w and h (or the opposite corner as x2 and y2).');
+      if (has(a, ['h', 'height'])) h = asInt(pick(a, ['h', 'height']), 'h', 1); else if (has(a, ['y2'])) h = asInt(a.y2, 'y2') - y + 1; else bad('Give the rectangle size as w and h (or the opposite corner as x2 and y2).');
+      let rx = x, ry = y;
+      if (w < 1) { rx = x + w - 1; w = 2 - w; } if (h < 1) { ry = y + h - 1; h = 2 - h; }
+      if (w > 4 * MAX_SIZE || h > 4 * MAX_SIZE) bad('The rectangle is far larger than the canvas; use a size of at most 64x64.');
+      const c = reqColor(a);
+      if (rx >= W || ry >= H || rx + w <= 0 || ry + h <= 0) bad(`The rectangle (x ${rx}-${rx + w - 1}, y ${ry}-${ry + h - 1}) lies entirely outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}).`);
+      const filled = pick(a, ['fill', 'filled']) !== false;
+      const r = operate(() => {
+        if (filled) for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) put(rx + dx, ry + dy, c);
+        else { for (let dx = 0; dx < w; dx++) { put(rx + dx, ry, c); put(rx + dx, ry + h - 1, c); } for (let dy = 0; dy < h; dy++) { put(rx, ry + dy, c); put(rx + w - 1, ry + dy, c); } }
+      });
+      afterChange(ai, `Rect ${w}x${h}`, r.cells);
+      return ok(summary(`Drew ${filled ? 'a filled' : 'an outline'} ${w}x${h} rectangle at (${rx},${ry}) in ${colorLabel(c)}`, r), stateData(false));
+    });
+
+    reg('drawCircle', '{"cx":8,"cy":8,"r":5,"color":"#ffec27","fill":true}', (a, ai) => {
+      const cx = asInt(pick(a, ['cx', 'x']), 'cx'), cy = asInt(pick(a, ['cy', 'y']), 'cy'), rad = asInt(pick(a, ['r', 'radius']), 'r', 0, MAX_SIZE);
+      const c = reqColor(a);
+      if (cx + rad < 0 || cy + rad < 0 || cx - rad >= W || cy - rad >= H) bad(`The circle (centre ${cx},${cy}, radius ${rad}) lies entirely outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}).`);
+      const filled = pick(a, ['fill', 'filled']) !== false;
+      const r = operate(() => circle(cx, cy, rad, c, filled));
+      afterChange(ai, `Circle r=${rad}`, r.cells);
+      return ok(summary(`Drew ${filled ? 'a filled' : 'an outline'} circle of radius ${rad} at (${cx},${cy}) in ${colorLabel(c)}`, r), stateData(false));
+    });
+
+    reg('drawLine', '{"x1":0,"y1":0,"x2":15,"y2":15,"color":"#00e436"}', (a, ai) => {
+      const x1 = asInt(a.x1, 'x1'), y1 = asInt(a.y1, 'y1'), x2 = asInt(a.x2, 'x2'), y2 = asInt(a.y2, 'y2');
+      const c = reqColor(a);
+      if (Math.abs(x2 - x1) > 4 * MAX_SIZE || Math.abs(y2 - y1) > 4 * MAX_SIZE) bad('The line is far longer than the canvas; keep end points within a few pixels of it.');
+      const r = operate(() => line(x1, y1, x2, y2, c));
+      afterChange(ai, 'Line', r.cells);
+      return ok(summary(`Drew a line from (${x1},${y1}) to (${x2},${y2}) in ${colorLabel(c)}`, r), stateData(false));
+    });
+
+    reg('fill', '{"x":3,"y":3,"color":"#29adff"}', (a, ai) => {
+      const x = asInt(a.x, 'x'), y = asInt(a.y, 'y');
+      const c = reqColor(a);
+      if (x < 0 || y < 0 || x >= W || y >= H) bad(`The start point (${x},${y}) is outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}).`);
+      const was = pixels[y][x];
+      const r = operate(() => floodFill(x, y, c));
+      afterChange(ai, `Fill ${r.changed} pixels`, r.cells);
+      return ok(summary(`Flood-filled from (${x},${y}) (was ${colorLabel(was)}) with ${colorLabel(c)}`, r), stateData(false));
+    });
+
+    reg('clear', '{"color":"#000000"}', (a, ai) => {
+      const cv = pick(a, ['color', 'colour', 'bgColor']);
+      const c = cv !== undefined && cv !== null ? asColor(cv, 'color') : null;
+      const r = operate(() => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, c); });
+      afterChange(ai, 'Cleared', r.cells);
+      return ok(`Cleared the canvas${c ? ` to ${c}` : ' to transparent'}. ${canvasLine()}`, stateData(false));
+    });
+
+    reg('getCanvas', '{"x":0,"y":0,"w":8,"h":8}', (a) => {
+      const x0 = has(a, ['x']) ? asInt(a.x, 'x', 0, W - 1) : 0, y0 = has(a, ['y']) ? asInt(a.y, 'y', 0, H - 1) : 0;
+      const w = Math.min(W - x0, has(a, ['w', 'width']) ? asInt(pick(a, ['w', 'width']), 'w', 1) : W), h = Math.min(H - y0, has(a, ['h', 'height']) ? asInt(pick(a, ['h', 'height']), 'h', 1) : H);
+      const rl = rowsAndLegend(x0, y0, w, h);
+      const lg = Object.keys(rl.legend).map((k) => `'${k}' = ${rl.legend[k].color} (${rl.legend[k].pixels} px)`).join(', ');
+      const colorMap = { '.': null }; Object.keys(rl.legend).forEach((k) => { colorMap[k] = rl.legend[k].color; });
+      return ok(`Canvas ${W}x${H}${x0 || y0 || w !== W || h !== H ? `, region x ${x0}-${x0 + w - 1}, y ${y0}-${y0 + h - 1}` : ''}. Rows (top to bottom, '.' = transparent):\n${rl.rows.map((r, i) => `${String(y0 + i).padStart(2, ' ')} ${r}`).join('\n')}\nLegend: ${lg || 'no painted pixels'}. Pass the rows (without the leading row numbers) with this colorMap to drawGrid to rewrite it.`, { width: W, height: H, x: x0, y: y0, colorMap });
+    });
+
+    reg('setPalette', '{"colors":["#000000","#ffffff","#ff0000","#00aa00"]}', (a, ai) => {
+      const list = pick(a, ['colors', 'colours', 'palette']);
+      if (!Array.isArray(list)) bad('colors must be an array of 2 to 32 colours, e.g. ["#000000","#ffffff","#ff0000"].');
+      if (list.length < 2 || list.length > 32) bad(`colors must contain between 2 and 32 colours, but has ${list.length}.`);
+      const out = list.map((v, i) => { const c = typeof v === 'number' ? undefined : parseColor(v); if (!c) bad(`colors[${i}] = ${JSON.stringify(v)} is not an opaque colour. Use hex like "#ff0000" or a CSS colour name.`); return c; });
+      palette = out;
+      if (!palette.includes(color)) color = palette[0];
+      renderPalette(); setStatus('Palette updated', ai); queueState();
+      return ok(`Palette replaced: ${palette.map((c, i) => `${i}=${c}`).join(', ')}. Existing pixels keep their colours.`, { palette: palette.slice() });
+    });
+
+    reg('undo', '{"count":1}', (a, ai) => {
+      const redo = pick(a, ['redo']) === true;
+      const nv = pick(a, ['count', 'n', 'steps']);
+      const n = nv !== undefined ? asInt(nv, 'count', 1, HIST_MAX) : 1;
+      if (!(redo ? redoStack : hist).length) bad(redo ? 'Nothing to redo.' : 'Nothing to undo: no changes have been made yet.');
+      flushUser();
+      const done = doUndo(redo, n);
+      fresh = null; syncSelect(); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`${redo ? 'Redid' : 'Undid'} ${done} step${done === 1 ? '' : 's'}`, ai);
+      return ok(`${redo ? 'Redid' : 'Undid'} ${done} step${done === 1 ? '' : 's'}. ${canvasLine()} (${hist.length} undo step${hist.length === 1 ? '' : 's'} and ${redoStack.length} redo step${redoStack.length === 1 ? '' : 's'} left)`, stateData(false));
+    });
+
+    reg('exportPNG', '{"scale":8}', (a) => {
+      const sv = pick(a, ['scale', 'zoom']);
+      const scale = sv !== undefined ? asInt(sv, 'scale', 1, 32) : 1;
+      const url = exportImage(scale);
+      setStatus(`Exported PNG ${W * scale}x${H * scale}`);
+      return { content: [{ type: 'text', text: `PNG export of the ${W}x${H} canvas at ${scale}x (${W * scale}x${H * scale} px), transparent pixels preserved. ${canvasLine()} The image is attached.` }, { type: 'data', data: { width: W * scale, height: H * scale } }, { type: 'image', data: url.split(',')[1], mimeType: 'image/png' }], isError: false };
+    });
+
+    reg('preview', '{"labels":true}', (a) => {
+      const lv = pick(a, ['labels', 'grid']);
+      const labels = lv === undefined ? true : lv !== false;
+      setStatus(`Preview ${W}x${H}`);
+      return ok(`Preview of the ${W}x${H} canvas${labels ? ' (x numbers along the top, y numbers down the left; checkerboard = transparent)' : ''}. ${canvasLine()}`, stateData(false), previewImage(labels));
+    });
+
+    // =====================================================================
+    // Boot
+    // =====================================================================
+    function readGridColor() { gridColor = document.body.classList.contains('dark') ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.2)'; }
+    pixels = newPixels(W, H);
+    readGridColor(); renderPalette(); updateButtons();
+    mup.onReady((params) => {
+      const ss = params && params.savedState;
+      if (ss && Array.isArray(ss.rows) && ss.legend && typeof ss.width === 'number' && ss.width <= MAX_SIZE && ss.height <= MAX_SIZE) {
+        try {
+          if (Array.isArray(ss.palette) && ss.palette.length >= 2) palette = ss.palette.slice(0, 32);
+          const px = newPixels(ss.width, ss.height);
+          ss.rows.forEach((row, y) => { for (let x = 0; x < row.length && x < ss.width; x++) { const c = ss.legend[row[x]]; if (c && /^#[0-9a-f]{6}$/i.test(c)) px[y][x] = c.toLowerCase(); } });
+          pixels = px; W = ss.width; H = ss.height;
+          if (typeof ss.color === 'string' && /^#[0-9a-f]{6}$/i.test(ss.color)) color = ss.color;
+          renderPalette(); syncSelect();
+        } catch (e) { console.warn('pixel-art: could not restore saved state', e); }
+      }
+      requestAnimationFrame(() => { autoFit(); setTimeout(autoFit, 120); pushState(); });
+    });
+    mup.onThemeChange((theme) => { document.body.classList.toggle('dark', theme === 'dark'); readGridColor(); drawOverlay(); });
+    requestAnimationFrame(autoFit);
   })();
   </script>
 </body>

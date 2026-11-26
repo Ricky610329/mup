@@ -2,11 +2,11 @@
 // Star Map — projection.js — Spherical projection math
 // ============================================================
 // Depends on globals (defined in app.js, loaded after this file):
-//   view, canvas
-// These are function declarations, so they capture globals lazily
-// at call-time, not at parse-time.
+//   view, canvas, horizonLock, observer
+// Sphere coordinates: x = cos(dec) cos(ra), y = sin(dec), z = cos(dec) sin(ra).
+// The view looks at the sky from the inside: with north up, east (larger RA) is on the LEFT.
 
-// ---- RA/Dec → unit sphere ----
+// ---- RA/Dec -> unit sphere ----
 function raDecToSphere(ra_h, dec_deg) {
   const ra = ra_h * (2 * Math.PI / 24);
   const dec = dec_deg * (Math.PI / 180);
@@ -19,9 +19,8 @@ function getProjectionScale() {
   return Math.min(canvas.clientWidth, canvas.clientHeight) / (2 * Math.tan(fovRad / 2));
 }
 
-// ---- Celestial → Local horizon frame (for horizon-lock mode) ----
-// Maps celestial unit sphere to local Alt/Az frame:
-//   +X = East, +Y = Zenith (up), +Z = North
+// ---- Celestial -> local horizon frame (used in horizon-lock mode) ----
+// Local frame: x = East, y = Zenith (up), z = North.
 function celestialToLocal(px, py, pz) {
   const lstRad = computeLST() * Math.PI / 180;
   const latRad = observer.lat * Math.PI / 180;
@@ -33,17 +32,16 @@ function celestialToLocal(px, py, pz) {
     -sinLat * cosLST * px + cosLat * py - sinLat * sinLST * pz
   ];
 }
+// View (lon, lat) in horizon-lock mode for a given altitude/azimuth (degrees)
+function localViewFromAltAz(alt, az) { return { lon: Math.PI / 2 - az * Math.PI / 180, lat: alt * Math.PI / 180 }; }
 
-// ---- Sphere coordinates → screen pixel coordinates ----
+// ---- Sphere coordinates -> screen pixel coordinates ----
 function sphereToScreen(px, py, pz) {
-  // In horizon-lock mode, transform celestial → local frame first
-  if (typeof horizonLock !== 'undefined' && horizonLock) {
-    [px, py, pz] = celestialToLocal(px, py, pz);
-  }
+  if (typeof horizonLock !== 'undefined' && horizonLock) [px, py, pz] = celestialToLocal(px, py, pz);
   const cosLon = Math.cos(view.lon), sinLon = Math.sin(view.lon);
   const cosLat = Math.cos(view.lat), sinLat = Math.sin(view.lat);
-  // Look-at rotation matrix: maps view direction (lon,lat) → +Z
-  const x2 = -sinLon * px + cosLon * pz;
+  // Look-at rotation: maps the view direction (lon, lat) to +Z; x grows to the RIGHT as lon grows (so RA grows to the left)
+  const x2 =  sinLon * px - cosLon * pz;
   const y2 = -sinLat * cosLon * px + cosLat * py - sinLat * sinLon * pz;
   const z2 =  cosLat * cosLon * px + sinLat * py + cosLat * sinLon * pz;
   if (z2 <= 0.01) return null; // behind camera
@@ -55,10 +53,7 @@ function sphereToScreen(px, py, pz) {
   ];
 }
 
-// ---- Sphere coordinates → longitude/latitude ----
+// ---- Sphere coordinates -> longitude/latitude ----
 function sphereToLonLat(sx, sy, sz) {
-  return {
-    lon: Math.atan2(sz, sx),
-    lat: Math.atan2(sy, Math.sqrt(sx * sx + sz * sz))
-  };
+  return { lon: Math.atan2(sz, sx), lat: Math.atan2(sy, Math.sqrt(sx * sx + sz * sz)) };
 }

@@ -1,102 +1,138 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Star Map</title>
   <script type="application/mup-manifest">
   {
     "name": "Star Map",
-    "description": "Location-based interactive star map (default: Taiwan 25°N). Shows ~150 stars, 20+ constellations, horizon, Sun, ecliptic, and Milky Way. AI can highlight constellations, navigate, toggle overlays (ecliptic/milkyway/horizon), set observer location, and display info cards. Users drag to rotate sky, scroll to zoom, click stars.",
+    "description": "Interactive planetarium shared by a human and an AI: a real-time sky for an observer location and a clock time (default: Taipei, 25.0 N 121.6 E, live clock), with 325 named stars, 39 constellations with line figures, 17 deep-sky objects (Messier etc.), the Sun, horizon with compass directions, ecliptic and Milky Way. The Moon and the planets are NOT in the data. The user drags to look around, scrolls to zoom and clicks objects; you steer with the functions below and both see the same sky. Objects can be named in English or Chinese (e.g. 'Betelgeuse' / '參宿四', 'Orion' / '獵戶座', 'M31', 'Pleiades', 'Big Dipper', 'alpha Orionis'). Places by city name ('Tokyo', '高雄') or latitude/longitude. Times as ISO strings ('2026-01-15T21:00', local time at the observer unless it has an offset or Z) or phrases ('now', 'tonight', 'tomorrow 9pm', '今晚', 'sunset'); setting a time freezes the clock, 'now' returns to the live sky. Typical flow: setLocation -> setTime -> findObject (alt/az, above/below the horizon, rise/set) or navigate / showConstellation (centres it and marks it) -> whatsVisible for a tour -> getView to read the state back. Every result states what is shown and gives facts you can relay (constellation, altitude and azimuth, above or below the horizon).",
     "grid": { "minWidth": 2, "minHeight": 2 },
     "darkMode": true,
     "functions": [
       {
         "name": "showConstellation",
-        "description": "Highlight a constellation with lines and labels, and auto-navigate to center on it. Use the English name (e.g. 'Orion', 'Ursa Major').",
+        "description": "Draw a constellation's line figure (bright, labelled) and turn the view to centre it, replacing any previously shown constellation. `name` may be the English or Latin name ('Orion', 'Ursa Major', 'Scorpius'), the IAU abbreviation ('Ori'), a Chinese name ('獵戶座', '大熊座'), a nickname ('Big Dipper', 'Southern Cross') or an asterism ('Summer Triangle', \"Orion's Belt\"). Line figures exist for 39 constellations (Orion, Ursa Major, Ursa Minor, Cassiopeia, Leo, Scorpius, Gemini, Taurus, Canis Major, Cygnus, Lyra, Aquila, Virgo, Sagittarius, Andromeda, Perseus, Pegasus, Crux, Centaurus, Aries, Bootes, Ophiuchus, Corona Borealis, Draco, Cepheus, Corvus, Triangulum, Lepus, Columba, Canis Minor, Auriga, Libra, Cancer, Pisces, Lupus, Puppis, Vela, Hydra, Serpens). The result says where it is for the current place and time (altitude, azimuth, above or below the horizon, rise/set times) and lists its brightest stars. Unknown names are rejected with suggestions.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "name": { "type": "string", "description": "Constellation name (case-insensitive). e.g. Orion, Ursa Major, Scorpius" }
+            "name": { "type": "string", "description": "Constellation name in English or Chinese, an abbreviation, or an asterism name. Examples: 'Orion', '獵戶座', 'Ursa Major', 'Big Dipper', 'Summer Triangle'" }
           },
           "required": ["name"]
         }
       },
       {
         "name": "navigate",
-        "description": "Smoothly pan and zoom to a constellation or star.",
+        "description": "Smoothly turn and zoom the view to a target and mark it with a labelled ring. `target` may be a star ('Sirius', '天狼星', 'alpha Centauri'), a constellation or asterism, a deep-sky object ('M42', 'Pleiades', 'Andromeda Galaxy'), the Sun, or a direction: 'north', 'northeast', 'east', ..., 'south', 'west', 'zenith' (straight up). The result gives the object's constellation, altitude and azimuth for the current place and time, and whether it is above the horizon (if it is below, it also says when it rises). In the default equatorial view the horizon is a line across the sky; the sky does not rotate when the time changes.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "target": { "type": "string", "description": "Name of constellation or star to navigate to" },
-            "zoom": { "type": "number", "description": "Zoom level (1=full sky, higher=closer). Default: auto" }
+            "target": { "type": "string", "description": "What to look at: object or constellation name (English or Chinese), or a direction such as 'south' or 'zenith'. Examples: 'Betelgeuse', 'M31', '獵戶座', 'south'" },
+            "zoom": { "type": "number", "minimum": 0.5, "maximum": 6, "description": "Optional zoom factor: field of view = 60 degrees / zoom, limited to 10-120 degrees (zoom 1 = 60 degrees, 3 = 20 degrees). Default: chosen to fit the target." }
           },
           "required": ["target"]
         }
       },
       {
-        "name": "setInfo",
-        "description": "Show or hide the info card overlay. Use for narration, storytelling, or explaining what the user sees. Pass empty title and text to hide.",
+        "name": "findObject",
+        "description": "Look an object up without moving the view and return facts you can relay: type, constellation (English and Chinese), magnitude, position (RA/Dec J2000), and for the current place and time its altitude and azimuth, whether it is above the horizon, and its rise, transit and set times in local time. Accepts stars (common name, Chinese name, Bayer designation such as 'alpha Orionis'), constellations, deep-sky objects (Messier / NGC numbers, common names), asterisms and the Sun. For things not in the data (the Moon, planets, other catalogue numbers) it says so and suggests alternatives.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "title": { "type": "string", "description": "Info card title" },
-            "text": { "type": "string", "description": "Info card body text (supports plain text)" }
+            "query": { "type": "string", "description": "Name or designation to look up (English or Chinese). Examples: 'Vega', '織女星', 'M13', 'NGC 869', 'Orion Nebula', 'Southern Cross'" }
+          },
+          "required": ["query"]
+        }
+      },
+      {
+        "name": "whatsVisible",
+        "description": "List what is above the horizon right now for the current place and time: the Sun's state (day / twilight / night), the brightest stars and deep-sky objects with altitude and azimuth, and the constellations with their figures mostly above the horizon. Read-only. Use it for 'what can I see tonight?' after setLocation and setTime; narrow it with `limit`, `minAltitude` or `constellation`.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "limit": { "type": "integer", "minimum": 1, "maximum": 50, "description": "Maximum number of stars to list (default 12)." },
+            "minAltitude": { "type": "number", "minimum": 0, "maximum": 90, "description": "Only objects at least this many degrees above the horizon (default 5)." },
+            "constellation": { "type": "string", "description": "Optional: only list stars of this constellation (English or Chinese name)." }
+          }
+        }
+      },
+      {
+        "name": "setLocation",
+        "description": "Set the observer's place on Earth: this fixes the horizon, which stars are up and the local time zone. Give `place` (a city or site name such as 'Taipei', 'Tokyo', 'London', 'Sydney', 'Mauna Kea', '高雄', 'North Pole') OR `latitude` and `longitude`. Ranges: latitude -90 (south) to 90 (north), longitude -180 (west) to 180 (east). Unknown place names are rejected with the list of known places. The view turns to the local southern or northern sky. The result gives the place, coordinates, time zone and the local time.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "place": { "type": "string", "description": "City or site name, English or Chinese. Examples: 'Taipei', '東京', 'Cape Town', 'Atacama'" },
+            "latitude": { "type": "number", "minimum": -90, "maximum": 90, "description": "Latitude in degrees, positive north. Example: 25.03" },
+            "longitude": { "type": "number", "minimum": -180, "maximum": 180, "description": "Longitude in degrees, positive east. Example: 121.56" }
+          }
+        }
+      },
+      {
+        "name": "setTime",
+        "description": "Set the sky's clock. `time` is an ISO date-time ('2026-01-15T21:00' or '2026-01-15 21:00' = local time at the observer's place; '2026-01-15T13:00:00Z' or '+08:00' = absolute; a bare date means 21:00 that day) or a phrase: 'now' (live clock again), 'tonight', 'this evening', 'tomorrow night', 'tomorrow 9pm', 'midnight', 'sunset', 'sunrise', 'in 3 hours', '今晚', '明晚九點'. Any time other than 'now' freezes the sky at that instant (the Sun and stars are computed for it). Local time uses the observer's time zone including daylight saving for known cities, otherwise longitude/15 hours. The result states the local time, UTC time, the Sun's altitude and whether it is day, twilight or night.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "time": { "type": "string", "description": "ISO date-time or phrase. Examples: '2026-12-21T21:00', 'tonight', 'tomorrow 9pm', 'sunset', 'now'" }
+          },
+          "required": ["time"]
+        }
+      },
+      {
+        "name": "setInfo",
+        "description": "Show or hide a text card on the sky for narration, storytelling or explaining what the user sees. Pass an empty title and an empty text to hide it. Plain text only; keep it short (a title and 1-3 sentences).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "title": { "type": "string", "description": "Card title. Example: 'Orion the Hunter'" },
+            "text": { "type": "string", "description": "Card body (plain text)." }
           },
           "required": ["title", "text"]
         }
       },
       {
         "name": "reset",
-        "description": "Reset the view to default: clear all highlighted constellations, reset zoom/pan, hide info card.",
+        "description": "Reset the map: Taipei, live clock, default overlays (horizon on; ecliptic, Milky Way off; constellation figures on), equatorial view mode, no highlighted constellations or markers, no info card, view turned to the local sky.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "getView",
-        "description": "Get the current view state: center position, zoom level, active constellations, and recently tapped star.",
+        "description": "Read back the whole state: observer place and coordinates, local time and UTC, whether the clock is live or frozen, the Sun's altitude and phase, where the view is centred (altitude/azimuth and RA/Dec), field of view, which constellation is nearest the centre, the brightest named objects in view, overlays, highlighted constellations and markers, and the object the user last selected. Read-only.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
-        "name": "setLocation",
-        "description": "Set observer location on Earth. Affects horizon, visible stars, and initial view. Default: Taiwan (25°N, 121.5°E).",
-        "inputSchema": {
-          "type": "object",
-          "properties": {
-            "latitude": { "type": "number", "description": "Latitude in degrees, -90 to 90" },
-            "longitude": { "type": "number", "description": "Longitude in degrees, -180 to 180" }
-          },
-          "required": ["latitude", "longitude"]
-        }
-      },
-      {
         "name": "toggleOverlay",
-        "description": "Toggle sky overlays: 'ecliptic' (Sun's annual path, yellow), 'milkyway' (Milky Way band), 'horizon' (horizon line + dim below-horizon stars). All default off except horizon.",
+        "description": "Show, hide or toggle a sky overlay. `overlay` is one of: 'horizon' (horizon line, compass letters, and dimming of stars below it; default on), 'ecliptic' (the Sun's yearly path, dashed gold; default off), 'milkyway' (the Milky Way band; default off), 'constellations' (faint line figures and names for all constellations; default on), 'labels' (names of the brighter stars; default on), 'horizonlock' (horizon-lock view: the horizon stays at the bottom and the sky turns with the time; default off). `visible` true/false sets it; omit to toggle.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "overlay": { "type": "string", "description": "Overlay name: ecliptic, milkyway, or horizon" },
-            "visible": { "type": "boolean", "description": "true=show, false=hide. Omit to toggle." }
+            "overlay": { "type": "string", "enum": ["horizon", "ecliptic", "milkyway", "constellations", "labels", "horizonlock"], "description": "Overlay name." },
+            "visible": { "type": "boolean", "description": "true = show, false = hide. Omit to toggle." }
           },
           "required": ["overlay"]
         }
       },
       {
         "name": "highlightStar",
-        "description": "Highlight a star with a pulsing ring indicator. Auto-expires after duration.",
+        "description": "Mark an object with a pulsing ring and a label so the user sees what you are talking about (the view does not move; use navigate to turn to it). Works for stars ('Antares', '心宿二', 'alpha Scorpii'), deep-sky objects ('M13') and the Sun. The mark fades after `duration` seconds. The result gives the object's constellation, altitude and azimuth, and whether it is above the horizon.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "name": { "type": "string", "description": "Star name to highlight" },
-            "duration": { "type": "number", "description": "Duration in seconds (default 5)" }
+            "name": { "type": "string", "description": "Star or object name (English or Chinese). Examples: 'Polaris', '北極星', 'M45'" },
+            "duration": { "type": "number", "minimum": 1, "maximum": 120, "description": "Seconds the mark stays (default 5)." }
           },
           "required": ["name"]
         }
       },
       {
         "name": "hideConstellation",
-        "description": "Fade out a constellation smoothly. Use 'all' to fade out all visible constellations.",
+        "description": "Fade out one highlighted constellation (by name, English or Chinese) or all of them with 'all'. The faint background figures stay (use toggleOverlay 'constellations' to hide those).",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "name": { "type": "string", "description": "Constellation name, or 'all' to hide all" }
+            "name": { "type": "string", "description": "Constellation name, or 'all' to hide every highlighted constellation." }
           },
           "required": ["name"]
         }
@@ -107,58 +143,69 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <canvas id="starCanvas"></canvas>
-  <div id="infoCard" class="info-card hidden">
-    <div class="info-title" id="infoTitle"></div>
-    <div class="info-text" id="infoText"></div>
-    <div class="info-actions" id="infoActions"></div>
-  </div>
+  <header class="toolbar">
+    <div class="tb-title">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.4 6.2L21 10l-5 4.300L17.500 21 12 17.400 6.500 21 8 14.300 3 10l6.600-.8z"/></svg>
+      <span>Star Map</span>
+    </div>
+    <div class="caption" id="caption" aria-live="polite">
+      <div class="cap-place" id="capPlace"></div>
+      <div class="cap-time" id="capTime"></div>
+    </div>
+    <span class="ai-chip" id="aiChip"></span>
+    <div class="tb-time" id="tbTime">
+      <button class="btn" id="timeBack" type="button" title="One hour earlier" aria-label="One hour earlier"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+      <button class="btn" id="timeFwd" type="button" title="One hour later" aria-label="One hour later"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+      <button class="btn text" id="timeNow" type="button" title="Back to the live clock">Now</button>
+    </div>
+    <button class="btn icon" id="settingsBtn" type="button" aria-label="Settings" title="Settings" aria-expanded="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+    </button>
+  </header>
 
-  <!-- Settings button -->
-  <button id="settingsBtn" class="settings-btn" aria-label="Settings">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-    </svg>
-  </button>
-
-  <!-- Settings panel -->
-  <div id="settingsPanel" class="settings-panel hidden">
-    <div class="sp-header">
-      <span class="sp-title">Settings</span>
-      <button id="settingsClose" class="sp-close">&times;</button>
+  <div class="sky" id="sky">
+    <canvas id="starCanvas"></canvas>
+    <div id="infoCard" class="info-card hidden">
+      <div class="info-title" id="infoTitle"></div>
+      <div class="info-text" id="infoText"></div>
+      <div class="info-actions" id="infoActions"></div>
     </div>
 
-    <div class="sp-section">
-      <div class="sp-label">Location</div>
-      <select id="locationPreset" class="sp-select">
-        <option value="25.03,121.56">Taiwan</option>
-        <option value="35.68,139.69">Tokyo</option>
-        <option value="37.77,-122.42">San Francisco</option>
-        <option value="40.71,-74.01">New York</option>
-        <option value="51.51,-0.13">London</option>
-        <option value="48.86,2.35">Paris</option>
-        <option value="-33.87,151.21">Sydney</option>
-        <option value="-23.55,-46.63">Sao Paulo</option>
-        <option value="90,0">North Pole</option>
-        <option value="custom">Custom...</option>
-      </select>
-      <div id="customLatLon" class="sp-custom hidden">
-        <input id="inputLat" type="number" class="sp-input" placeholder="Lat" min="-90" max="90" step="0.1">
-        <input id="inputLon" type="number" class="sp-input" placeholder="Lon" min="-180" max="180" step="0.1">
-        <button id="applyLocation" class="sp-apply">Apply</button>
+    <div id="settingsPanel" class="settings-panel hidden" role="dialog" aria-label="Settings">
+      <div class="sp-header">
+        <span class="sp-title">Settings</span>
+        <button id="settingsClose" class="btn icon sm" type="button" aria-label="Close settings">&times;</button>
       </div>
-    </div>
-
-    <div class="sp-section">
-      <div class="sp-label">View Mode</div>
-      <label class="sp-toggle"><input type="checkbox" id="togHorizonLock"><span>Horizon Lock</span></label>
-    </div>
-
-    <div class="sp-section">
-      <div class="sp-label">Overlays</div>
-      <label class="sp-toggle"><input type="checkbox" id="togHorizon" checked><span>Horizon</span></label>
-      <label class="sp-toggle"><input type="checkbox" id="togEcliptic"><span>Ecliptic</span></label>
-      <label class="sp-toggle"><input type="checkbox" id="togMilkyway"><span>Milky Way</span></label>
+      <div class="sp-section">
+        <div class="sp-label">Location</div>
+        <select id="locationPreset" class="sp-select" aria-label="Location"></select>
+        <div id="customLatLon" class="sp-custom hidden">
+          <input id="inputLat" type="number" class="sp-input" placeholder="Lat" min="-90" max="90" step="0.1" aria-label="Latitude">
+          <input id="inputLon" type="number" class="sp-input" placeholder="Lon" min="-180" max="180" step="0.1" aria-label="Longitude">
+          <button id="applyLocation" class="btn text sm" type="button">Apply</button>
+        </div>
+      </div>
+      <div class="sp-section">
+        <div class="sp-label">Time</div>
+        <div class="sp-row">
+          <button class="btn text sm" id="spBack" type="button">-1 h</button>
+          <button class="btn text sm" id="spFwd" type="button">+1 h</button>
+          <button class="btn text sm" id="spTonight" type="button">Tonight</button>
+          <button class="btn text sm" id="spNow" type="button">Now</button>
+        </div>
+      </div>
+      <div class="sp-section">
+        <div class="sp-label">View Mode</div>
+        <label class="sp-toggle"><input type="checkbox" id="togHorizonLock"><span>Horizon Lock</span></label>
+      </div>
+      <div class="sp-section">
+        <div class="sp-label">Overlays</div>
+        <label class="sp-toggle"><input type="checkbox" id="togHorizon" checked><span>Horizon</span></label>
+        <label class="sp-toggle"><input type="checkbox" id="togConstellations" checked><span>Constellations</span></label>
+        <label class="sp-toggle"><input type="checkbox" id="togLabels" checked><span>Star names</span></label>
+        <label class="sp-toggle"><input type="checkbox" id="togEcliptic"><span>Ecliptic</span></label>
+        <label class="sp-toggle"><input type="checkbox" id="togMilkyway"><span>Milky Way</span></label>
+      </div>
     </div>
   </div>
 
@@ -166,7 +213,9 @@
   <script src="./data/stars.js"></script>
   <script src="./data/constellations.js"></script>
   <script src="./data/deep-sky.js"></script>
+  <script src="./data/catalog.js"></script>
   <!-- Engine -->
+  <script src="./astro.js"></script>
   <script src="./projection.js"></script>
   <script src="./overlays.js"></script>
   <script src="./render.js"></script>

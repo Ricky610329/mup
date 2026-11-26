@@ -1,0 +1,13 @@
+[
+  { "fn": "setLocation", "args": { "place": "Taipei" }, "waitMs": 300 },
+  { "fn": "setTime", "args": { "time": "2026-01-15T21:00" } },
+  { "fn": "findObject", "args": { "query": "Sirius" } },
+  { "fn": "navigate", "args": { "target": "Sirius", "zoom": 2 }, "waitMs": 1100 },
+  { "fn": "findObject", "args": { "query": "獵戶座" } },
+  { "fn": "showConstellation", "args": { "name": "Orion" }, "waitMs": 1100 },
+  { "fn": "highlightStar", "args": { "name": "betelgeuse", "duration": 20 } },
+  { "fn": "whatsVisible", "args": { "limit": 8, "minAltitude": 20 } },
+  { "fn": "navigate", "args": { "target": "M42", "zoom": 2.5 }, "waitMs": 1100 },
+  { "fn": "navigate", "args": { "target": "Orion" }, "waitMs": 1100 },
+  { "fn": "getView", "args": {} }
+]

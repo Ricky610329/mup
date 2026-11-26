@@ -1,0 +1,281 @@
+[
+  {
+    "fn": "reset",
+    "args": {}
+  },
+  {
+    "fn": "showMascot",
+    "args": {
+      "speech": "Let's play: the Opera Game, Morphy vs the Duke and the Count, Paris 1858."
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "e4"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "e7e5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "g1",
+      "to": "f3"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "d6"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "d2d4"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "c8",
+      "to": "g4"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "dxe5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "g4f3"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "d1",
+      "to": "f3"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "dxe5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "f1c4"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "g8",
+      "to": "f6"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Qb3"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "d8e7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "b1",
+      "to": "c3"
+    },
+    "waitMs": 500
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "c6"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "c1g5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "b7",
+      "to": "b5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Nxb5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "c6b5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "c4",
+      "to": "b5"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Nbd7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "e1c1"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "a8",
+      "to": "d8"
+    },
+    "waitMs": 500
+  },
+  {
+    "fn": "getLegalMoves",
+    "args": {
+      "square": "d1"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Rxd7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "d8d7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "h1",
+      "to": "d1"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Qe6"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "b5d7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "f6",
+      "to": "d7"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "Qb8"
+    }
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "d7b8"
+    },
+    "waitMs": 500
+  },
+  {
+    "fn": "getPosition",
+    "args": {}
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "d1",
+      "to": "d8"
+    }
+  },
+  {
+    "fn": "speak",
+    "args": {
+      "text": "Checkmate in 17 moves. Setting up an en passant and promotion test next."
+    }
+  },
+  {
+    "fn": "loadFen",
+    "args": {
+      "fen": "6k1/P7/8/3pP3/8/8/8/4K3 w - d6 0 1"
+    },
+    "waitMs": 400
+  },
+  {
+    "fn": "getLegalMoves",
+    "args": {}
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "exd6"
+    },
+    "waitMs": 600
+  },
+  {
+    "fn": "move",
+    "args": {
+      "from": "g8",
+      "to": "f7"
+    },
+    "waitMs": 600
+  },
+  {
+    "fn": "move",
+    "args": {
+      "move": "a8=N"
+    },
+    "waitMs": 700
+  },
+  {
+    "fn": "getPosition",
+    "args": {}
+  },
+  {
+    "fn": "getBoard",
+    "args": {}
+  }
+]
