@@ -104,7 +104,7 @@ async function runOnce(task, runIndex, opts) {
     if (hostExit !== null) throw new Error(`host exited early (${hostExit}): ${hostLog.join("").slice(0, 400)}`);
     result.model = (hostLog.join("").match(/\(model ([^)]+)\)/) || [])[1] ?? null;
 
-    chrome = spawn(findChrome(), ["--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required",
+    chrome = spawn(findChrome(), ["--headless=new", "--mute-audio", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required",
       "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--window-size=${opts.viewport[0]},${opts.viewport[1]}`,
       `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`, `http://127.0.0.1:${opts.port}/`], { stdio: "ignore" });
 

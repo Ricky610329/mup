@@ -151,6 +151,42 @@ export function convertFunctionResult(result: FunctionResult, opts: ConvertOptio
   return parts;
 }
 
+// ---- Arguments a model sends as JSON text ----
+
+function schemaAllows(schema: Record<string, unknown> | undefined, kind: "array" | "object"): boolean {
+  if (!schema || typeof schema !== "object") return false;
+  if (schema.type === kind || (Array.isArray(schema.type) && (schema.type as unknown[]).includes(kind))) return true;
+  for (const key of ["anyOf", "oneOf"] as const) {
+    const options = schema[key];
+    if (Array.isArray(options) && options.some((o) => schemaAllows(o as Record<string, unknown>, kind))) return true;
+  }
+  return false;
+}
+
+/**
+ * Models sometimes send a list or object argument as its JSON text ("[\"n1\",\"n2\"]" instead of ["n1","n2"]).
+ * Where the declared schema allows an array or object for that field and the string parses as one, pass the parsed
+ * value on. Strings in fields declared only as strings are left alone, so text that happens to be JSON is not touched.
+ */
+export function coerceJsonArgs(schema: Record<string, unknown> | undefined, args: Record<string, unknown>): Record<string, unknown> {
+  const properties = (schema?.properties && typeof schema.properties === "object" ? schema.properties : {}) as Record<string, Record<string, unknown>>;
+  let out = args;
+  for (const [key, val] of Object.entries(args)) {
+    if (typeof val !== "string") continue;
+    const text = val.trim();
+    const kind = text.startsWith("[") ? "array" : text.startsWith("{") ? "object" : null;
+    if (!kind || !schemaAllows(properties[key], kind)) continue;
+    try {
+      const parsed: unknown = JSON.parse(text);
+      if (kind === "array" ? Array.isArray(parsed) : parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+        if (out === args) out = { ...args };
+        out[key] = parsed;
+      }
+    } catch { /* not JSON: leave the string for the panel to interpret */ }
+  }
+  return out;
+}
+
 // ---- Argument validation (same rules as the MCP path: required fields + basic types) ----
 
 export function validateArgs(schema: Record<string, unknown> | undefined, args: Record<string, unknown>): string | null {
@@ -294,7 +330,7 @@ export class ToolHost {
     const fnDef = mup.manifest.functions.find((f) => f.name === functionName);
     if (!fnDef) return errorResult(`Function "${functionName}" is not declared by panel "${mupId}".`, mupId);
 
-    const args = rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {};
+    const args = coerceJsonArgs(fnDef.inputSchema, rawArgs && typeof rawArgs === "object" && !Array.isArray(rawArgs) ? rawArgs : {});
     const invalid = validateArgs(fnDef.inputSchema, args);
     if (invalid) return errorResult(invalid, mupId);
 

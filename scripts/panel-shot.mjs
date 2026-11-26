@@ -94,7 +94,7 @@ async function main() {
   await bridge.start();
   const cdpPort = opts.port + 1000;
   const chrome = spawn(findChrome(), [
-    "--headless=new", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
+    "--headless=new", "--mute-audio", "--disable-gpu", "--no-first-run", "--hide-scrollbars",
     "--autoplay-policy=no-user-gesture-required", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
     `--window-size=${opts.viewport[0]},${opts.viewport[1]}`, `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`,
     `http://127.0.0.1:${opts.port}/`,
