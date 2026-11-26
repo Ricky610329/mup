@@ -1,6 +1,7 @@
 import type { MupManager } from "../manager.js";
 import type { ToolExecution } from "./tools.js";
 import type { Message, Provider, ToolCall, ToolDef, ToolResult, ToolResultPart } from "./types.js";
+import { EchoGuard } from "./routing.js";
 
 export const MAX_ITERATIONS = 25;
 /** Rough budget for the replayed history (chars/4 estimate). Pruning only ever drops whole old turns. */
@@ -8,10 +9,19 @@ export const DEFAULT_MAX_CONTEXT_TOKENS = 100_000;
 /** Panels whose interactions are handled by the host itself and never reported as "panel activity". */
 const HOST_HANDLED_PANELS = new Set(["mup-chat", "mup-voice"]);
 
+/** What the user did on a panel to start a turn (shown in chat as a compact line). */
+export interface PanelTrigger {
+  mupId: string;
+  mupName: string;
+  events: Array<{ action: string; summary: string }>;
+}
+
 export interface TurnInput {
   /** Text handed to the model as the user message. */
   text: string;
   source: "chat" | "voice" | "panel";
+  /** Set for source "panel": the interactions that started this turn. */
+  trigger?: PanelTrigger;
 }
 
 export interface TurnOutcome {
@@ -58,9 +68,13 @@ export interface AgentDeps {
   provider: Provider;
   tools: { buildTools(): ToolDef[]; execute(call: ToolCall): Promise<ToolExecution>; describe?(call: ToolCall): { mupId?: string; fn?: string } };
   manager: Pick<MupManager, "drainEvents" | "getNotificationLevel">;
+  /** Actions a panel lists in notifications.immediate: they start their own turn, so they are not repeated as panel activity. */
+  immediate?: { has(mupId: string, action: string): boolean };
   systemPrompt: () => string;
   maxIterations?: number;
   maxContextTokens?: number;
+  /** How long after a model call on a panel its reports still count as echoes of that call (default: ECHO_GRACE_MS). */
+  echoGraceMs?: number;
   log?: (message: string) => void;
 }
 
@@ -119,6 +133,8 @@ const errText = (e: unknown): string => {
 export class Agent {
   readonly history: Message[] = [];
   hooks: AgentHooks = {};
+  /** When the model called which panel: what a panel reports during or just after such a call is not something the user did. */
+  readonly echo: EchoGuard;
 
   private queue: Array<{ input: TurnInput; resolve: (o: TurnOutcome) => void }> = [];
   private running = false;
@@ -129,6 +145,7 @@ export class Agent {
   constructor(private deps: AgentDeps) {
     this.maxIterations = deps.maxIterations ?? MAX_ITERATIONS;
     this.maxContextTokens = deps.maxContextTokens ?? DEFAULT_MAX_CONTEXT_TOKENS;
+    this.echo = new EchoGuard(deps.echoGraceMs);
   }
 
   get busy(): boolean { return this.running; }
@@ -178,13 +195,17 @@ export class Agent {
   /**
    * Move queued panel interactions into the note buffer. Only `notify`-level panels are reported
    * (immediate ones start their own turn, silent ones are ignored, chat/voice are handled by the host),
-   * and interactions that the call on `excludeMupId` itself caused (timestamp >= echoSince) are suppressed.
+   * actions a panel lists in notifications.immediate are left out (they start their own turn),
+   * and interactions that a model call itself caused are suppressed: those of the call on `excludeMupId`
+   * (timestamp >= echoSince), and any that arrive within the echo grace period after a call returned.
    */
   collectEvents(excludeMupId?: string, echoSince = 0): void {
     for (const e of this.deps.manager.drainEvents()) {
       if (HOST_HANDLED_PANELS.has(e.mupId)) continue;
       if (excludeMupId && e.mupId === excludeMupId && e.timestamp >= echoSince) continue;
+      if (this.echo.isEcho(e.mupId, e.timestamp)) continue;
       if (this.deps.manager.getNotificationLevel(e.mupId) !== "notify") continue;
+      if (this.deps.immediate?.has(e.mupId, e.action)) continue;
       this.notes.push({ mupName: e.mupName, action: e.action, summary: e.summary });
     }
   }
@@ -206,7 +227,7 @@ export class Agent {
       // Defensive: nothing in the loop is expected to throw (provider and tool errors are handled inside).
       outcome.error = errText(err);
       this.log(`Turn failed unexpectedly: ${outcome.error}`);
-      await this.emit(`Something went wrong: ${outcome.error}`, input, true, outcome);
+      await this.emit(`發生未預期的錯誤：${outcome.error}`, input, true, outcome);
     }
     try { await this.hooks.onTurnEnd?.(input, outcome); } catch (err) { this.log(`onTurnEnd hook failed: ${errText(err)}`); }
     return outcome;
@@ -247,7 +268,7 @@ export class Agent {
         if (streamed) this.safely(() => this.hooks.onTextDiscard?.());
         outcome.error = errText(err);
         this.log(`Provider error: ${outcome.error}`);
-        await this.emit(`The model request failed: ${outcome.error}`, input, true, outcome);
+        await this.emit(`模型請求失敗：${outcome.error}`, input, true, outcome);
         return;
       }
       // Streamed text that is not going to be delivered (nothing to say alongside the tool calls) must not stay on screen.
@@ -257,7 +278,7 @@ export class Agent {
 
       if (response.stopReason === "refusal") {
         // Discard the declined response (its tool calls were never run).
-        await this.emit(response.text || "The model declined to continue with this request.", input, true, outcome);
+        await this.emit(response.text || "模型拒絕繼續處理這個要求。", input, true, outcome);
         return;
       }
 
@@ -267,10 +288,10 @@ export class Agent {
       }
 
       if (calls.length === 0) {
-        const cut = response.stopReason === "max_tokens" ? "\n\n(The reply was cut off by the output limit.)" : "";
+        const cut = response.stopReason === "max_tokens" ? "\n\n（回覆因長度上限被截斷。）" : "";
         // A voice utterance the model chose not to answer yields no reply at all.
         if (response.text || input.source !== "voice") {
-          await this.emit(response.text ? response.text + cut : "(The model returned an empty reply.)", input, true, outcome);
+          await this.emit(response.text ? response.text + cut : "（模型沒有回覆內容。）", input, true, outcome);
         }
         return;
       }
@@ -287,7 +308,7 @@ export class Agent {
 
     outcome.hitCap = true;
     await this.emit(
-      `已達單次回合的步數上限（${this.maxIterations} 步），先停在這裡；需要的話請告訴我繼續。\n(Stopped after ${this.maxIterations} steps in one turn; tell me to continue if you want me to go on.)`,
+      `已達單次回合的步數上限（${this.maxIterations} 步），先停在這裡；需要的話請告訴我繼續。`,
       input, true, outcome);
   }
 
@@ -306,8 +327,11 @@ export class Agent {
     } catch (err) {
       exec = { isError: true, content: [{ type: "text", text: `Tool "${call.name}" failed: ${errText(err)}` }] };
     }
-    this.activity({ phase: "end", callId: call.id, tool: call.name, ...target, mupId: exec.mupId ?? target.mupId, ok: !exec.isError, ms: Date.now() - startedAt });
-    // The panel we just called echoes our own action back as an interaction; do not tell the model about that.
+    const endedAt = Date.now();
+    this.activity({ phase: "end", callId: call.id, tool: call.name, ...target, mupId: exec.mupId ?? target.mupId, ok: !exec.isError, ms: endedAt - startedAt });
+    // The panel we just called echoes our own action back as an interaction (up to a moment after the call returned); do not tell the model about that.
+    const calledPanel = exec.mupId ?? target.mupId;
+    if (calledPanel) this.echo.record(calledPanel, startedAt, endedAt);
     this.collectEvents(exec.mupId, startedAt);
     return { ...base, isError: exec.isError, content: exec.content.length > 0 ? exec.content : [{ type: "text", text: "(no output)" }] };
   }

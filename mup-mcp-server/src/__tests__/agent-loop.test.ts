@@ -194,7 +194,7 @@ describe("agent loop with the fake provider", () => {
     });
     const outcome = await agent.submit(chat("x"));
     assert.match(outcome.error!, /503 overloaded/);
-    assert.match(texts[0].text, /request failed.*503/);
+    assert.match(texts[0].text, /模型請求失敗.*503/);
     assertToolPairing(agent.history);
   });
 
@@ -203,7 +203,7 @@ describe("agent loop with the fake provider", () => {
     await agent.submit(chat("x"));
     assert.equal(bridge.calls.length, 0);
     assert.deepEqual(agent.history.map((m) => m.role), ["user"]);
-    assert.match(texts[0].text, /declined/);
+    assert.match(texts[0].text, /模型拒絕/);
   });
 
   it("answers tool calls cut off by max_tokens with errors instead of running them", async () => {
@@ -224,7 +224,7 @@ describe("agent loop with the fake provider", () => {
     await agent.submit({ text: "[Voice] hmm", source: "voice" });
     assert.equal(texts.length, 0);
     await agent.submit(chat("typed"));
-    assert.match(texts[0].text, /empty reply/);
+    assert.match(texts[0].text, /模型沒有回覆內容/);
   });
 });
 
@@ -338,7 +338,7 @@ describe("interaction routing", () => {
   });
 
   it("only immediate-level panels start turns; notify and silent do not", () => {
-    assert.deepEqual(routeInteraction({ mupId: "mup-board", action: "click", summary: "B2" }, ctx("immediate")), { type: "panel", summary: "B2" });
+    assert.deepEqual(routeInteraction({ mupId: "mup-board", action: "click", summary: "B2" }, ctx("immediate")), { type: "panel", action: "click", summary: "B2" });
     assert.equal(routeInteraction({ mupId: "mup-board", action: "click", summary: "B2" }, ctx("notify")).type, "ignore");
     assert.equal(routeInteraction({ mupId: "mup-board", action: "click", summary: "B2" }, ctx("silent")).type, "ignore");
   });

@@ -27,9 +27,10 @@ function initSettings() {
   PRESET_NAMES.forEach((n) => {
     const i = PLACES.findIndex((p) => p[0][0] === n);
     if (i < 0) return;
-    const o = document.createElement('option'); o.value = String(i); o.textContent = `${n} (${hemi(PLACES[i][1], 'N', 'S')}, ${hemi(PLACES[i][2], 'E', 'W')})`; locationSelect.appendChild(o);
+    const zh = PLACES[i][0].find((x) => /[㐀-鿿]/.test(x));
+    const o = document.createElement('option'); o.value = String(i); o.textContent = `${zh || n}（${hemiZh(PLACES[i][1], '北緯', '南緯')}，${hemiZh(PLACES[i][2], '東經', '西經')}）`; locationSelect.appendChild(o);
   });
-  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = 'Custom...'; locationSelect.appendChild(oc);
+  const oc = document.createElement('option'); oc.value = 'custom'; oc.textContent = '自訂座標…'; locationSelect.appendChild(oc);
 
   function userLocation(name, lat, lon, tz) {
     applyPlace(name, lat, lon, tz);
@@ -48,7 +49,7 @@ function initSettings() {
   });
   applyBtn.addEventListener('click', () => {
     const lat = parseFloat(inputLat.value), lon = parseFloat(inputLon.value);
-    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) { inputLat.setCustomValidity('Latitude -90..90, longitude -180..180'); inputLat.reportValidity(); return; }
+    if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) { inputLat.setCustomValidity('緯度需介於 -90 到 90，經度需介於 -180 到 180'); inputLat.reportValidity(); return; }
     inputLat.setCustomValidity('');
     userLocation('', lat, lon, null);
   });

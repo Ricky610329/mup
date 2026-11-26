@@ -107,6 +107,24 @@ export const defaultFakeScript: FakeScript = (request) => {
 
   if (/^\/md(?![A-Za-z])/.test(userText)) return { text: FAKE_MARKDOWN_REPLY, toolCalls: [], stopReason: "end" };
 
+  // /call <tool name> [JSON arguments]: call one tool (for driving a panel in an end-to-end check), then report its result.
+  const callCmd = /^\/call\s+(\S+)(?:\s+(\{[\s\S]*\}))?\s*$/.exec(userText);
+  if (callCmd) {
+    if (calls.length === 0) {
+      let args: Record<string, unknown> = {};
+      try { if (callCmd[2]) args = JSON.parse(callCmd[2]) as Record<string, unknown>; } catch { /* the call itself reports bad arguments */ }
+      return { text: "", stopReason: "tool_use", toolCalls: [{ id, name: callCmd[1], args }] };
+    }
+    const done = results[results.length - 1];
+    return { text: `Fake provider: called ${callCmd[1]}. Result: ${done ? resultText(done) : "(none)"}`, toolCalls: [], stopReason: "end" };
+  }
+
+  // A turn that a panel interaction started ([Real-time panel interaction] ...): answer in text only.
+  if (/^\[Real-time panel interaction\]/.test(userText)) {
+    const first = /^- ([^:\n]+): ([^\n]*)$/m.exec(userText);
+    return { text: `Fake provider: reacted to ${first ? `${first[1]} (${first[2].slice(0, 60)})` : "the panel interaction"}.`, toolCalls: [], stopReason: "end" };
+  }
+
   const gen = /^\/(gen|genbad|genbroken)(?![A-Za-z])/.exec(userText);
   if (gen) return genScript(gen[1] === "gen" ? "good" : gen[1] === "genbad" ? "bad" : "broken", request, calls, results, id);
 

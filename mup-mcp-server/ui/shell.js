@@ -1,4 +1,4 @@
-// ---- Dashboard shell: chat dock visibility and width, header AI chip, host info, empty canvas ----
+// ---- Dashboard shell: chat dock visibility and width, header busy indicator, host info, empty canvas ----
 
 const SHELL_NARROW_QUERY = '(max-width: 899px)';
 const SHELL_CHAT_MIN = 300;
@@ -15,9 +15,9 @@ function shellSyncChatToggle() {
   const btn = document.getElementById('chatToggleBtn');
   if (!btn) return;
   const vis = shellChatVisible();
-  btn.classList.toggle('on', vis);
+  btn.classList.toggle('selected', vis);
   btn.setAttribute('aria-pressed', String(vis));
-  btn.title = vis ? 'Hide chat' : 'Show chat';
+  btn.title = vis ? '隱藏對話' : '顯示對話';
 }
 
 function shellSetChatVisible(visible) {
@@ -81,17 +81,17 @@ function initShell() {
   shellSyncChatToggle();
 }
 
-// ---- Header AI chip ----
+// ---- Header busy indicator ----
 
 const shellAi = { thinking: false, calls: new Map() }; // callId -> label
 
 function shellAiLabel(m) {
   const name = (id) => (typeof panelDisplayName === 'function' ? panelDisplayName(id) : id);
-  if (m.tool === 'get_panel_authoring_guide') return 'Reading the panel guide';
-  if (m.tool === 'create_panel') return 'Building a new panel';
-  if (m.tool === 'open_panel') return `Opening ${m.mupId ? name(m.mupId) : 'a panel'}`;
-  if (m.tool === 'read_panel_source') return `Reading ${m.mupId ? name(m.mupId) : 'a panel'}`;
-  if (m.mupId && m.fn) return `${name(m.mupId)} · ${m.fn}`;
+  if (m.tool === 'get_panel_authoring_guide') return '讀取面板撰寫指南';
+  if (m.tool === 'create_panel') return '建立新面板';
+  if (m.tool === 'open_panel') return m.mupId ? `開啟「${name(m.mupId)}」` : '開啟面板';
+  if (m.tool === 'read_panel_source') return m.mupId ? `讀取「${name(m.mupId)}」的原始碼` : '讀取面板原始碼';
+  if (m.mupId && m.fn) return `操作「${name(m.mupId)}」`;
   return m.tool;
 }
 
@@ -100,10 +100,10 @@ function shellAiRender() {
   const text = document.getElementById('aiChipText');
   if (!chip || !text) return;
   const labels = [...shellAi.calls.values()];
-  if (typeof chatBuild !== 'undefined' && chatBuild && chatBuild.working) labels.push('Building a new panel');
+  if (typeof chatBuild !== 'undefined' && chatBuild && chatBuild.working) labels.push('建立新面板');
   const on = shellAi.thinking || labels.length > 0;
   chip.classList.toggle('show', on);
-  if (on) text.textContent = labels.length > 0 ? 'AI · ' + labels[labels.length - 1] : (typeof chatStream !== 'undefined' && chatStream ? 'AI is replying' : 'AI is thinking');
+  if (on) text.textContent = labels.length > 0 ? 'AI 正在' + labels[labels.length - 1] : (typeof chatStream !== 'undefined' && chatStream ? 'AI 正在回覆' : 'AI 正在思考');
 }
 
 function shellAiThinking(active) {
@@ -129,23 +129,24 @@ function shellAiIdle() {
 function shellHostInfo(msg) {
   shellHost = msg;
   const model = document.getElementById('chatModel');
-  if (model && msg.model) { model.textContent = msg.model; model.title = `Provider: ${msg.provider || 'unknown'}`; model.hidden = false; }
+  if (model && msg.model) { model.textContent = msg.model; model.title = `模型供應商：${msg.provider || '未知'}`; model.hidden = false; }
   libSetReadOnlyPath(msg.mode === 'agent');
   updateEmptyState();
 }
 
 // ---- Empty canvas ----
 
+// Example requests for the empty canvas. Each works with the panel named in `need` (the panel ids of mups/); an example is only offered when that panel exists.
 const SHELL_EXAMPLES = [
-  { need: 'mup-progress', text: 'Open the Progress panel and add three tasks for planning a trip' },
-  { need: 'mup-slides', text: 'Make a 3-slide deck about renewable energy' },
-  { need: 'mup-timer', text: 'Start a 25 minute focus timer' },
-  { need: 'mup-diagram', text: 'Draw a flowchart of how a bill becomes law' },
-  { need: 'mup-notes', text: 'Open Notes and write a packing list for a weekend hike' },
+  { need: 'mup-slides', text: '幫我做三頁關於再生能源的簡報' },
+  { need: 'mup-timer', text: '設定一個 25 分鐘的專注計時器' },
+  { need: 'mup-chess', text: '開一盤西洋棋，我執白先走，你用黑棋回應我的每一步' },
+  { need: 'mup-star-map', text: '現在台北的夜空看得到哪些星座？' },
+  { need: 'mup-progress', text: '開啟進度面板，新增三個規劃旅行的任務' },
+  { need: 'mup-diagram', text: '畫一張法案如何成為法律的流程圖' },
+  { need: 'mup-notes', text: '用便利貼整理週末登山要帶的東西' },
 ];
-const SHELL_BUILD_EXAMPLE = 'Build me a new panel: a 5-question quiz about Taiwan geography';
-const SHELL_ARROW = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>';
-const SHELL_SPARK = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 17v4M17 19h4"/></svg>';
+const SHELL_BUILD_EXAMPLE = '幫我做一個新面板：五題的台灣地理小測驗';
 
 function shellExamples() {
   const have = new Set(catalog.map((c) => c.id));
@@ -167,13 +168,10 @@ function updateEmptyState() {
   el.dataset.key = key;
   el.innerHTML = `
     <div class="empty-card">
-      <div class="empty-mark"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="18" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2"/><rect x="14" y="15" width="7" height="6" rx="2"/></svg></div>
-      <div class="empty-title">Your canvas is empty</div>
-      <div class="empty-text">Panels are small live tools that you and the AI operate together: you both click, type and see the same state.</div>
-      ${examples.length > 0 ? '<div class="empty-label">Ask the AI for one, for example</div>' : ''}
-      <div class="empty-chips">${examples.map((e, i) => `<button type="button" class="empty-chip${e.build ? ' build' : ''}" data-i="${i}">${e.build ? SHELL_SPARK : SHELL_ARROW}<span>${escapeHtml(e.text)}</span></button>`).join('')}</div>
+      <p class="empty-text">面板是你和 AI 一起操作的小工具：你點、你輸入，AI 呼叫它的功能，兩邊改的是同一份內容。</p>
+      <div class="empty-lines">${examples.map((e, i) => `<button type="button" class="empty-line" data-i="${i}">「${escapeHtml(e.text)}」</button>`).join('')}</div>
     </div>`;
-  el.querySelectorAll('.empty-chip').forEach((btn) => {
+  el.querySelectorAll('.empty-line').forEach((btn) => {
     btn.addEventListener('click', () => chatSendText(examples[Number(btn.dataset.i)].text));
   });
 }

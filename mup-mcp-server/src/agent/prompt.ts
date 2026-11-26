@@ -49,6 +49,7 @@ export function buildSystemPrompt(manager: PromptManager, options: PromptOptions
     "- Reply in the user's language. If the user's language is unclear, use Traditional Chinese (繁體中文).",
     "- When you write Chinese, always use Traditional Chinese as written in Taiwan, never Simplified characters. This applies to your replies and to every text you put into panels through tool arguments.",
     "- Between steps you may be told what the user did on the panels (\"Panel activity\"). Treat it as context; respond to it only when it matters.",
+    "- A message that starts with \"[Real-time panel interaction]\" means the user just acted on a panel that asks for an immediate response (a move in a game, a finished timer, a selection). That action is already visible on the panel: do not repeat or undo it. Respond now, in that panel where it makes sense (answer a chess move with your own move, tell the user that a timer has finished), and keep any text to a sentence or two.",
     "- If a tool returns an error, read the message, fix the arguments or choose another approach, and tell the user plainly if you cannot finish.",
     "",
     "## Panel-specific notes",

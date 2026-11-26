@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Notes</title>
+  <title>便利貼</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "Sticky Notes",
+    "name": "便利貼",
     "description": "A sticky-note board shared by the user and the AI, for brainstorming and sorting ideas. Notes have an id (n1, n2, ...), text, a colour (yellow, pink, blue, green, purple, orange) and an optional icon. Notes can be put into named, coloured groups (shown as columns; the group's colour tints its header). Typical flow: addNotes for a whole brainstorm, setGroup once per theme, editNote to refine, getNotes to read the board back. The user can type new notes, edit text, drag notes between groups, recolour and delete; every such action is reported back to the AI. State persists in the browser.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
@@ -154,41 +154,38 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #FFFFFF; --bg-subtle: #F8FAFC; --bg-inset: #F1F5F9;
-      --border: #E2E8F0; --border-strong: #CBD5E1;
-      --text: #0F172A; --text-2: #475569; --text-muted: #94A3B8;
-      --accent: #2563EB; --accent-hover: #1D4ED8; --accent-soft: #DBEAFE;
-      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
-      --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
-      --board: #F8FAFC;
-      --dot: #D5DCE6;
-      --note-text: #1F2937;
-      --note-shadow: 0 1px 2px rgba(15,23,42,0.10), 0 4px 10px rgba(15,23,42,0.07);
-      --note-hover: 0 2px 4px rgba(15,23,42,0.12), 0 10px 20px rgba(15,23,42,0.12);
-      --yellow: #FFF2A8; --yellow-edge: #EAB308;
-      --pink: #FFD6E3; --pink-edge: #EC4899;
-      --blue: #CDE6FF; --blue-edge: #3B82F6;
-      --green: #D2F1DB; --green-edge: #22C55E;
-      --purple: #E4D7FB; --purple-edge: #8B5CF6;
-      --orange: #FFDFBD; --orange-edge: #F97316;
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --paper: #F4F5F3; --surface: #FFFFFF;
+      --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0;
+      --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+      /* the board and its notes keep the original paper-on-a-board character */
+      --board: #F5F0E8; --board-ink: #2D2A26; --board-ink-2: rgba(45, 42, 38, 0.62); --board-line: rgba(45, 42, 38, 0.18);
+      --note-text: #2D2A26; --note-hair: rgba(45, 42, 38, 0.14); --note-base: rgba(45, 42, 38, 0.12);
+      --yellow: #FFF9C4; --yellow-edge: #E6CF3A;
+      --pink: #FCE4EC; --pink-edge: #F48FB1;
+      --blue: #E3F2FD; --blue-edge: #64B5F6;
+      --green: #E8F5E9; --green-edge: #81C784;
+      --purple: #F3E5F5; --purple-edge: #CE93D8;
+      --orange: #FFF3E0; --orange-edge: #FFB74D;
     }
     body.dark {
-      --bg: #0F172A; --bg-subtle: #1E293B; --bg-inset: #0B1220;
-      --border: #334155; --border-strong: #475569;
-      --text: #F1F5F9; --text-2: #94A3B8; --text-muted: #64748B;
-      --accent: #60A5FA; --accent-hover: #93C5FD; --accent-soft: #1E3A5F;
-      --board: #0B1220;
-      --dot: #1E293B;
-      --note-text: #F1F5F9;
-      --note-shadow: 0 1px 2px rgba(0,0,0,0.4), 0 4px 10px rgba(0,0,0,0.25);
-      --note-hover: 0 2px 4px rgba(0,0,0,0.5), 0 10px 20px rgba(0,0,0,0.4);
-      --yellow: #4D4619; --yellow-edge: #CA9A04;
-      --pink: #4F2236; --pink-edge: #DB6A97;
-      --blue: #1B3550; --blue-edge: #4A9AE8;
-      --green: #1B3F2A; --green-edge: #4CB070;
-      --purple: #3A2455; --purple-edge: #9B6FE0;
-      --orange: #4F3118; --orange-edge: #E08A3A;
+      --paper: #12161C; --surface: #1A2028;
+      --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E;
+      --mark: #FFD84A; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
+      --board: #1A1816; --board-ink: #F0EBE3; --board-ink-2: rgba(240, 235, 227, 0.62); --board-line: rgba(240, 235, 227, 0.2);
+      --note-text: #F0EBE3; --note-hair: rgba(240, 235, 227, 0.16); --note-base: rgba(0, 0, 0, 0.4);
+      --yellow: #4A4520; --yellow-edge: #BBA820;
+      --pink: #4A2030; --pink-edge: #C06080;
+      --blue: #1A3048; --blue-edge: #4090D0;
+      --green: #1A3A20; --green-edge: #50A060;
+      --purple: #3A1A48; --purple-edge: #A060C0;
+      --orange: #4A3018; --orange-edge: #D09040;
     }
     .yellow { --n-bg: var(--yellow); --n-edge: var(--yellow-edge); }
     .pink { --n-bg: var(--pink); --n-edge: var(--pink-edge); }
@@ -199,186 +196,175 @@
 
     html, body { height: 100%; }
     body {
-      font-family: var(--font); font-size: 13px; line-height: 1.5;
-      background: var(--bg); color: var(--text);
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
+      background: var(--surface); color: var(--ink);
       display: flex; flex-direction: column; overflow: hidden;
-      transition: background 160ms, color 160ms;
     }
     button, input { font: inherit; color: inherit; }
-    button:focus-visible, input:focus-visible { outline: none; box-shadow: var(--focus); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* Toolbar */
-    .toolbar { height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--border); background: var(--bg); }
-    .toolbar .tb-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
-    .toolbar h1 { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .badge { background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 600; line-height: 18px; padding: 0 8px; border-radius: 9px; min-width: 22px; text-align: center; font-variant-numeric: tabular-nums; }
-    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; gap: 4px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text-2); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background 140ms, color 140ms, border-color 140ms; }
-    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
-    .btn:hover { background: var(--bg-inset); color: var(--text); border-color: var(--border-strong); }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    body.dark .btn.primary { color: #0F172A; }
-    .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
-    body.dark .btn.primary:hover { color: #0F172A; }
-    @media (max-width: 340px) { .btn span { display: none; } .btn { padding: 0 8px; } }
+    /* Tool row */
+    .toolrow { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .btn:hover { border-color: var(--line-strong); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+    .btn.bare { border-color: transparent; background: transparent; color: var(--ink-2); padding: 0 8px; }
+    .btn.bare:hover { color: var(--ink); border-color: transparent; }
 
-    .group-input-row { display: none; padding: 6px 12px; gap: 8px; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--bg-subtle); }
+    .group-input-row { display: none; padding: 6px 12px; gap: 8px; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--line); background: var(--surface); }
     .group-input-row.active { display: flex; }
-    .group-input { flex: 1; min-width: 0; height: 28px; border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font-size: 13px; padding: 0 10px; outline: none; }
-    .group-input:focus { border-color: var(--accent); }
+    .group-input { flex: 1; min-width: 0; height: 28px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; padding: 0 8px; outline: none; }
+    .group-input:focus { border-color: var(--ink); outline: none; }
+    .group-input::placeholder { color: var(--ink-3); }
 
-    /* Board */
+    /* Board: flat paper notes on the original warm board */
     .board {
       flex: 1; min-height: 0; overflow-y: auto; padding: 12px;
       display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; align-items: flex-start;
-      background-color: var(--board);
-      background-image: radial-gradient(var(--dot) 1px, transparent 1px);
-      background-size: 16px 16px;
-      transition: background-color 300ms;
+      background: var(--board); color: var(--board-ink);
     }
-    .board.is-empty { align-content: center; }
     .board::-webkit-scrollbar { width: 6px; }
-    .board::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .board::-webkit-scrollbar-thumb { background: var(--board-line); }
 
     /* Note */
     .note {
-      --rot: 0deg;
-      position: relative; width: 100%; min-height: 76px; padding: 10px 12px 12px;
+      position: relative; width: 100%; min-height: 76px; padding: 10px 12px 22px;
       background: var(--n-bg); color: var(--note-text);
-      border-radius: 4px 4px 4px 14px; border-top: 3px solid var(--n-edge);
-      box-shadow: var(--note-shadow);
-      transform: rotate(var(--rot));
-      transition: box-shadow 160ms, transform 160ms, opacity 160ms;
+      border: 1px solid var(--note-hair); border-radius: 2px;
+      box-shadow: 0 1px 0 var(--note-base);
       cursor: grab; display: flex; gap: 6px; align-items: flex-start;
     }
     .board > .note { width: 150px; flex: 0 0 150px; }
-    .note:hover { box-shadow: var(--note-hover); transform: rotate(0deg) translateY(-1px); z-index: 2; }
-    .note.dragging { opacity: 0.35; transform: scale(0.97); }
-    .note.drop-before { box-shadow: 0 -3px 0 0 var(--accent), var(--note-shadow); }
-    .note.drop-after { box-shadow: 0 3px 0 0 var(--accent), var(--note-shadow); }
-    .board > .note.drop-before { box-shadow: -3px 0 0 0 var(--accent), var(--note-shadow); }
-    .board > .note.drop-after { box-shadow: 3px 0 0 0 var(--accent), var(--note-shadow); }
-    .note.fresh { animation: noteIn 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; animation-delay: calc(var(--i, 0) * 45ms); }
-    @keyframes noteIn { from { opacity: 0; transform: translateY(-10px) scale(0.92); } to { opacity: 1; transform: rotate(var(--rot)); } }
-    .note.flash, .stack.flash .stack-front { animation: noteFlash 1.7s ease-out; }
-    @keyframes noteFlash {
-      0% { box-shadow: 0 0 0 0 var(--accent), var(--note-shadow); }
-      20% { box-shadow: 0 0 0 4px var(--accent), 0 0 24px 4px var(--accent); }
-      100% { box-shadow: 0 0 0 0 transparent, var(--note-shadow); }
+    .note.dragging { opacity: 0.35; }
+    .note.drop-before { box-shadow: 0 -3px 0 0 var(--ink), 0 1px 0 var(--note-base); }
+    .note.drop-after { box-shadow: 0 3px 0 0 var(--ink), 0 1px 0 var(--note-base); }
+    .board > .note.drop-before { box-shadow: -3px 0 0 0 var(--ink), 0 1px 0 var(--note-base); }
+    .board > .note.drop-after { box-shadow: 3px 0 0 0 var(--ink), 0 1px 0 var(--note-base); }
+
+    /* The AI's mark on notes: a note may itself be yellow, so the mark is the outline form (2px mark, 1px ink outside) */
+    .note.ai-mark::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--mark); box-shadow: 0 0 0 1px var(--ink); border-radius: 3px; pointer-events: none; z-index: 4; animation: markBox 2.8s linear forwards; }
+    @keyframes markBox {
+      0% { clip-path: inset(-4px 100% -4px -4px); opacity: 1; }
+      8.6% { clip-path: inset(-4px -4px -4px -4px); opacity: 1; }
+      43% { clip-path: inset(-4px -4px -4px -4px); opacity: 1; }
+      100% { clip-path: inset(-4px -4px -4px -4px); opacity: 0; }
     }
-    .note::after { content: ''; position: absolute; right: 0; bottom: 0; width: 14px; height: 14px; background: linear-gradient(135deg, transparent 50%, rgba(0,0,0,0.10) 50%); border-bottom-right-radius: 4px; pointer-events: none; }
+    @keyframes markBoxStill { 0%, 99% { opacity: 1; } 100% { opacity: 0; } }
+    /* A group the AI touched: highlighter on its label (an edge underline in the dark) */
+    .group-expanded.ai-mark .g-label { position: relative; isolation: isolate; }
+    .group-expanded.ai-mark .g-label::before { content: ''; position: absolute; inset: 0 -4px; background: var(--mark); transform-origin: left center; z-index: -1; animation: markSweep 2.8s linear forwards; }
+    body.dark .group-expanded.ai-mark .g-label::before { inset: auto -4px -2px -4px; height: 2px; }
+    @keyframes markSweep {
+      0% { transform: scaleX(0); opacity: 1; }
+      8.6% { transform: scaleX(1); opacity: 1; }
+      43% { transform: scaleX(1); opacity: 1; }
+      100% { transform: scaleX(1); opacity: 0; }
+    }
 
     .n-icon { flex-shrink: 0; font-size: 14px; line-height: 20px; }
     .n-text {
       flex: 1; min-width: 0; font-size: 13px; line-height: 1.55; outline: none;
-      white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-height: 1.55em; cursor: text;
+      white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; min-height: 1.55em; cursor: text; padding-right: 10px;
     }
-    .n-text:focus { background: rgba(255,255,255,0.35); border-radius: 3px; box-shadow: 0 0 0 3px rgba(255,255,255,0.35); }
-    body.dark .n-text:focus { background: rgba(255,255,255,0.08); box-shadow: 0 0 0 3px rgba(255,255,255,0.08); }
-    .n-text:empty::before { content: attr(data-ph); opacity: 0.45; }
-    .n-id { position: absolute; left: 12px; bottom: 3px; font-size: 9px; opacity: 0.35; letter-spacing: 0.03em; pointer-events: none; }
+    .n-text:focus { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 2px; }
+    .n-text:empty::before { content: attr(data-ph); opacity: 0.5; }
+    .n-id { position: absolute; left: 12px; bottom: 4px; font-size: 12px; line-height: 16px; opacity: 0.45; pointer-events: none; }
     .n-del {
-      position: absolute; top: 2px; right: 2px; width: 20px; height: 20px; padding: 0; border: none; background: transparent; border-radius: 6px;
-      color: inherit; opacity: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: opacity 140ms, background 140ms;
+      position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; border: none; background: transparent; border-radius: 2px;
+      color: inherit; opacity: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     }
     .n-del svg { width: 12px; height: 12px; }
-    .note:hover .n-del, .n-del:focus-visible { opacity: 0.55; }
-    .n-del:hover { opacity: 1 !important; background: rgba(239,68,68,0.18); }
-    .n-dots { position: absolute; right: 18px; bottom: 5px; display: flex; gap: 3px; opacity: 0; transition: opacity 140ms; }
-    .note:hover .n-dots { opacity: 1; }
-    .n-dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1px solid rgba(0,0,0,0.25); background: var(--n-bg); cursor: pointer; }
-    body.dark .n-dot { border-color: rgba(255,255,255,0.3); }
+    .note:hover .n-del, .n-del:focus-visible { opacity: 0.6; }
+    .n-del:hover { opacity: 1 !important; color: var(--bad); }
+    .n-dots { position: absolute; right: 8px; bottom: 6px; display: none; gap: 4px; }
+    .note:hover .n-dots, .note:focus-within .n-dots { display: flex; }
+    .n-dot { width: 10px; height: 10px; padding: 0; border-radius: 2px; border: 1px solid var(--note-hair); cursor: pointer; }
     .n-dot[data-c="yellow"] { background: var(--yellow-edge); } .n-dot[data-c="pink"] { background: var(--pink-edge); }
     .n-dot[data-c="blue"] { background: var(--blue-edge); } .n-dot[data-c="green"] { background: var(--green-edge); }
     .n-dot[data-c="purple"] { background: var(--purple-edge); } .n-dot[data-c="orange"] { background: var(--orange-edge); }
-    .n-dot:hover { transform: scale(1.3); }
-    .n-dot.cur { box-shadow: 0 0 0 2px var(--note-text); }
+    .n-dot.cur { outline: 2px solid var(--note-text); outline-offset: 1px; }
 
-    /* Collapsed stack */
+    /* Collapsed group: a small pile of sheets, as in the original */
     .stack { position: relative; width: 150px; flex: 0 0 150px; min-height: 76px; cursor: pointer; padding-bottom: 6px; padding-right: 6px; }
     .stack.dragging { opacity: 0.35; }
-    .stack.drop-over { outline: 2px dashed var(--accent); outline-offset: 3px; border-radius: 6px; }
-    .stack.drop-before { box-shadow: -3px 0 0 0 var(--accent); }
-    .stack.drop-after { box-shadow: 3px 0 0 0 var(--accent); }
-    .stack-behind { position: absolute; inset: 0; border-radius: 4px; background: var(--n-bg); border-top: 3px solid var(--n-edge); box-shadow: var(--note-shadow); }
-    .stack-behind:nth-child(1) { transform: translate(6px, 6px) rotate(1deg); opacity: 0.5; }
-    .stack-behind:nth-child(2) { transform: translate(3px, 3px) rotate(-0.6deg); opacity: 0.75; }
-    .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border-radius: 4px; border-top: 3px solid var(--n-edge); box-shadow: var(--note-shadow); }
-    .stack-label { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.7; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .stack-preview { font-size: 12.5px; line-height: 1.45; opacity: 0.9; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+    .stack.drop-over { outline: 2px solid var(--ink); outline-offset: 3px; }
+    .stack.drop-before { box-shadow: -3px 0 0 0 var(--ink); }
+    .stack.drop-after { box-shadow: 3px 0 0 0 var(--ink); }
+    .stack-behind { position: absolute; inset: 0; border-radius: 2px; background: var(--n-bg); border: 1px solid var(--note-hair); }
+    .stack-behind:nth-child(1) { transform: translate(6px, 6px) rotate(1deg); opacity: 0.6; }
+    .stack-behind:nth-child(2) { transform: translate(3px, 3px) rotate(-0.6deg); opacity: 0.85; }
+    .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border: 1px solid var(--note-hair); border-radius: 2px; box-shadow: 0 1px 0 var(--note-base); }
+    .stack.ai-mark .stack-front::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--mark); box-shadow: 0 0 0 1px var(--ink); border-radius: 3px; pointer-events: none; z-index: 4; animation: markBox 2.8s linear forwards; }
+    .stack-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+    .stack-label { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .stack-count { font-size: 12px; opacity: 0.7; flex-shrink: 0; }
+    .stack-preview { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 
-    /* Expanded group = column card */
+    /* Expanded group: a region of the board, not a card */
     .group-expanded {
       flex: 1 1 230px; min-width: min(230px, 100%); max-width: 100%;
-      background: color-mix(in srgb, var(--bg) 70%, transparent);
-      border: 1px solid var(--border); border-top: 3px solid var(--n-edge);
-      border-radius: 12px; padding: 8px 10px 10px;
-      transition: border-color 160ms, box-shadow 160ms, background 160ms;
+      border: 1px solid var(--board-line); border-radius: var(--radius); padding: 8px 10px 10px;
     }
-    .group-expanded.drop-over { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-    .group-expanded.flash { animation: groupFlash 1.7s ease-out; }
-    @keyframes groupFlash { 0% { box-shadow: 0 0 0 0 var(--accent); } 20% { box-shadow: 0 0 0 4px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
-    .g-head { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; min-height: 28px; }
-    .g-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; padding: 2px 10px; border-radius: 8px; background: var(--n-bg); color: var(--note-text); font-size: 12px; font-weight: 700; cursor: text; }
+    .group-expanded.drop-over { border-color: var(--ink); outline: 1px solid var(--ink); }
+    .g-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; min-height: 28px; }
+    .g-sq { width: 8px; height: 8px; flex-shrink: 0; background: var(--n-edge); border: 1px solid var(--board-ink); }
+    .g-chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; font-size: 13px; font-weight: 600; cursor: text; color: var(--board-ink); }
     .g-chip .g-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
-    .g-chip .g-label:focus { background: rgba(255,255,255,0.4); border-radius: 3px; }
-    .g-count { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+    .g-chip .g-label:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .g-count { font-size: 12px; color: var(--board-ink-2); }
     .g-spacer { flex: 1; }
-    .g-btn { width: 24px; height: 24px; padding: 0; border: none; background: transparent; border-radius: 6px; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background 140ms, color 140ms; }
-    .g-btn svg { width: 14px; height: 14px; }
-    .g-btn:hover { background: var(--bg-inset); color: var(--text); }
-    .g-btn.del:hover { background: rgba(239,68,68,0.15); color: var(--danger); }
+    .g-btn { height: 24px; padding: 0 6px; border: none; background: transparent; border-radius: var(--radius); color: var(--board-ink-2); font-size: 12px; cursor: pointer; white-space: nowrap; }
+    .g-btn:hover { color: var(--board-ink); }
+    .g-btn.del:hover { color: var(--bad); }
     .g-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: start; }
-    .g-empty { grid-column: 1 / -1; text-align: center; color: var(--text-muted); font-size: 12px; padding: 14px 0; border: 1px dashed var(--border-strong); border-radius: 8px; }
+    .g-empty { grid-column: 1 / -1; color: var(--board-ink-2); font-size: 12px; padding: 8px 0; }
 
     /* Empty state */
-    .empty { flex: 1 1 100%; align-self: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 24px 12px; text-align: center; color: var(--text-muted); min-height: 160px; }
-    .empty svg { width: 36px; height: 36px; margin-bottom: 4px; }
-    .empty .e-title { font-size: 13px; font-weight: 500; color: var(--text-2); }
-    .empty .e-hint { font-size: 12px; line-height: 1.5; max-width: 240px; }
-    .empty .e-hint b { color: var(--text-2); font-weight: 500; }
+    .empty { flex: 1 1 100%; padding: 4px; color: var(--board-ink); }
+    .empty .e-line { font-size: 13px; line-height: 1.6; color: var(--board-ink); }
+    .empty .e-ex { font-size: 13px; line-height: 1.6; color: var(--board-ink-2); }
+    .empty .e-line + .e-ex { margin-top: 8px; }
 
+    /* Status line */
+    .statusline { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .note.ai-mark::before, .stack.ai-mark .stack-front::before, .group-expanded.ai-mark .g-label::before { animation: markBoxStill 2.8s steps(1, end) forwards; clip-path: none; transform: none; }
+    }
     @media (max-height: 320px) {
       .board { padding: 8px; gap: 8px; }
-      .empty { padding: 8px; min-height: 0; }
-      .empty .e-hint { display: none; }
+      .empty .e-ex { display: none; }
     }
     @media (max-width: 300px) { .board > .note, .stack { width: 100%; flex: 1 1 100%; } }
-    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <svg class="tb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/></svg>
-    <h1>Notes</h1>
-    <span class="badge" id="countBadge">0</span>
-    <button class="btn" id="btnGroup" title="Add an empty group">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><line x1="17.5" y1="14" x2="17.5" y2="21"/><line x1="14" y1="17.5" x2="21" y2="17.5"/></svg>
-      <span>Group</span>
-    </button>
-    <button class="btn primary" id="btnAdd" title="Add a note">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      <span>Note</span>
-    </button>
+  <div class="toolrow">
+    <button class="btn primary" id="btnAdd" title="新增一張便利貼">新增便利貼</button>
+    <button class="btn" id="btnGroup" title="新增一個空的群組">新增群組</button>
   </div>
   <div class="group-input-row" id="groupInputRow">
-    <input class="group-input" id="groupInput" placeholder="Group name..." maxlength="60" />
-    <button class="btn primary" id="groupInputOk"><span style="display:inline">OK</span></button>
-    <button class="btn" id="groupInputCancel"><span style="display:inline">Cancel</span></button>
+    <input class="group-input" id="groupInput" placeholder="群組名稱" maxlength="60" />
+    <button class="btn primary" id="groupInputOk">確定</button>
+    <button class="btn bare" id="groupInputCancel">取消</button>
   </div>
   <div class="board" id="board"></div>
+  <div class="statusline" id="statusLine"></div>
 
   <script>
     const ICONS = { idea: '\u{1F4A1}', todo: '✅', question: '❓', important: '\u{1F525}', star: '⭐', warning: '⚠️' };
     const ICON_ALIASES = { bulb: 'idea', lightbulb: 'idea', light: 'idea', task: 'todo', check: 'todo', done: 'todo', checkbox: 'todo', '?': 'question', ask: 'question', fire: 'important', urgent: 'important', priority: 'important', warn: 'warning', alert: 'warning', caution: 'warning', risk: 'warning', favorite: 'star', fav: 'star' };
     const COLORS = ['yellow', 'pink', 'blue', 'green', 'purple', 'orange'];
+    const COLOR_ZH = { yellow: '黃色', pink: '粉紅色', blue: '藍色', green: '綠色', purple: '紫色', orange: '橘色' };
     const COLOR_RGB = { yellow: [250, 204, 21], pink: [236, 72, 153], blue: [59, 130, 246], green: [34, 197, 94], purple: [139, 92, 246], orange: [249, 115, 22] };
     const COLOR_ALIASES = { red: 'pink', rose: 'pink', magenta: 'pink', salmon: 'pink', gold: 'yellow', amber: 'yellow', lime: 'green', teal: 'green', cyan: 'blue', navy: 'blue', indigo: 'purple', violet: 'purple', lavender: 'purple', brown: 'orange',
       '黃': 'yellow', '黃色': 'yellow', '粉': 'pink', '粉紅': 'pink', '粉色': 'pink', '紅': 'pink', '紅色': 'pink', '藍': 'blue', '藍色': 'blue', '綠': 'green', '綠色': 'green', '紫': 'purple', '紫色': 'purple', '橘': 'orange', '橙': 'orange', '橘色': 'orange', '橙色': 'orange' };
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const $ = id => document.getElementById(id);
     const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
-    const UP_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 15 12 9 18 15"/></svg>';
-    const EMPTY_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z"/><path d="M15 3v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>';
 
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
@@ -388,11 +374,11 @@
     let styleLock = { bg: false };
     let dragNoteId = null, dragGroupId = null;
     const newEmpty = new Set();             // notes created by the user's "+ Note" that are still blank
-    let fx = { fresh: new Set(), flashNotes: [], flashGroups: [] };   // visual effects for the next render
+    let fx = { flashNotes: [], flashGroups: [] };   // the AI's mark for the next render
+    let aiText = '', aiTimer = null;                // note about the last model action, shown in the status line for 4s
 
     // ---------- helpers ----------
     const snip = (t, n = 40) => { t = String(t || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
-    const rotFor = id => { let h = 0; for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 997; return ((h % 5) - 2) * 0.45; };
 
     let _cx = null;
     function cssRGB(c) {
@@ -556,12 +542,10 @@
       const board = $('board');
       const st = board.scrollTop;
       const n = boardIds().length;
-      $('countBadge').textContent = n;
       board.innerHTML = '';
-      board.classList.toggle('is-empty', n === 0 && !Object.values(S.groups).some(g => g.pinned));
       const hasPinned = Object.values(S.groups).some(g => g.pinned);
       if (n === 0 && !hasPinned) {
-        board.innerHTML = `<div class="empty">${EMPTY_SVG}<div class="e-title">No notes yet</div><div class="e-hint">Ask the AI: <b>&ldquo;Brainstorm 10 ideas for a team offsite and group them&rdquo;</b></div></div>`;
+        board.innerHTML = '<div class="empty"><div class="e-line">把想法一張張貼在這裡，也可以請 AI 發想後分組。</div><div class="e-ex">「幫我替社團迎新活動發想十個點子，並依主題分組」</div><div class="e-ex">「把這些便利貼整理成三組」</div></div>';
       } else {
         let idx = 0;
         for (const id of S.order) {
@@ -575,38 +559,50 @@
       }
       board.scrollTop = st;
       persist(); pushState();
+      renderStatus();
       applyFx();
+    }
+
+    // status line: what is on the board, or a note about what the AI just did
+    function renderStatus() {
+      const el = $('statusLine');
+      if (aiText) { el.innerHTML = '<i class="sq"></i><span class="t"></span>'; el.querySelector('.t').textContent = aiText; return; }
+      const n = boardIds().length, g = Object.keys(S.groups).length;
+      el.innerHTML = n === 0 && !g ? '<span class="t">尚無便利貼</span>' : `<span class="t"><span class="num">${n}</span> 張便利貼${g ? `，<span class="num">${g}</span> 個群組` : ''}</span>`;
+    }
+    function aiNote(text) {
+      aiText = text; renderStatus();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
     }
 
     function applyFx() {
       const board = $('board');
       const { flashNotes, flashGroups } = fx;
-      fx = { fresh: new Set(), flashNotes: [], flashGroups: [] };
+      fx = { flashNotes: [], flashGroups: [] };
       let target = null;
+      const mark = (el) => { el.classList.add('ai-mark'); setTimeout(() => el.classList.remove('ai-mark'), 2900); };
       flashGroups.forEach(gid => {
         const el = board.querySelector(`[data-group-id="${CSS.escape(gid)}"]`);
-        if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); target = target || el; }
+        if (el) { mark(el); target = target || el; }
       });
       flashNotes.forEach(nid => {
         let el = board.querySelector(`.note[data-note-id="${CSS.escape(nid)}"]`);
         if (!el) { const g = S.notes[nid] && S.notes[nid].group && findGroupEntry(S.notes[nid].group); if (g) el = board.querySelector(`.stack[data-group-id="${g[0]}"]`); }
-        if (el) { el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1800); target = el; }
+        if (el) { mark(el); target = el; }
       });
       if (target) setTimeout(() => target.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60);
     }
 
     function buildNote(id, note, order) {
       const el = document.createElement('div');
-      el.className = `note ${note.color || 'yellow'}` + (fx.fresh.has(id) ? ' fresh' : '');
+      el.className = `note ${note.color || 'yellow'}`;
       el.draggable = true;
       el.dataset.noteId = id;
-      el.style.setProperty('--rot', rotFor(id) + 'deg');
-      if (fx.fresh.has(id)) el.style.setProperty('--i', [...fx.fresh].indexOf(id));
       const i = ic(note.icon);
-      el.innerHTML = `${i ? `<span class="n-icon">${esc(i)}</span>` : ''}<div class="n-text" contenteditable="true" spellcheck="false" data-ph="Type a note...">${esc(note.text)}</div>
+      el.innerHTML = `${i ? `<span class="n-icon">${esc(i)}</span>` : ''}<div class="n-text" contenteditable="true" spellcheck="false" data-ph="輸入內容…">${esc(note.text)}</div>
         <span class="n-id">${esc(id)}</span>
-        <div class="n-dots">${COLORS.map(c => `<button class="n-dot${c === note.color ? ' cur' : ''}" data-c="${c}" title="${c}" aria-label="${c}"></button>`).join('')}</div>
-        <button class="n-del" title="Delete note" aria-label="Delete note">${X_SVG}</button>`;
+        <div class="n-dots">${COLORS.map(c => `<button class="n-dot${c === note.color ? ' cur' : ''}" data-c="${c}" title="${COLOR_ZH[c]}" aria-label="${COLOR_ZH[c]}"></button>`).join('')}</div>
+        <button class="n-del" title="刪除便利貼" aria-label="刪除便利貼">${X_SVG}</button>`;
 
       const textEl = el.querySelector('.n-text');
       let original = note.text;
@@ -655,7 +651,7 @@
       let html = '';
       if (notes.length > 2) html += '<div class="stack-behind"></div>';
       if (notes.length > 1) html += '<div class="stack-behind"></div>';
-      html += `<div class="stack-front"><div class="stack-label">${esc(group.label)} &middot; ${notes.length}</div><div class="stack-preview">${esc(notes[0].text)}</div></div>`;
+      html += `<div class="stack-front"><div class="stack-head"><span class="stack-label">${esc(group.label)}</span><span class="stack-count num">${notes.length}</span></div><div class="stack-preview">${esc(notes[0].text)}</div></div>`;
       el.innerHTML = html;
       el.addEventListener('click', () => { if (el.classList.contains('dragging')) return; S.expanded[gid] = true; render(); });
       el.addEventListener('dragstart', e => { dragGroupId = gid; el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', gid); });
@@ -680,10 +676,10 @@
       el.dataset.groupId = gid;
       const head = document.createElement('div');
       head.className = 'g-head';
-      head.innerHTML = `<span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="Click to rename">${esc(group.label)}</span></span>
-        <span class="g-count">${notes.length}</span><span class="g-spacer"></span>
-        ${notes.length ? `<button class="g-btn collapse" title="Collapse into a stack" aria-label="Collapse">${UP_SVG}</button>` : ''}
-        <button class="g-btn del" title="Dissolve group (keep notes)" aria-label="Dissolve group">${X_SVG}</button>`;
+      head.innerHTML = `<i class="g-sq"></i><span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="點一下重新命名">${esc(group.label)}</span></span>
+        <span class="g-count num">${notes.length}</span><span class="g-spacer"></span>
+        ${notes.length ? `<button class="g-btn collapse" title="收合成一疊">收合</button>` : ''}
+        <button class="g-btn del" title="解散群組，保留便利貼">解散</button>`;
       const lab = head.querySelector('.g-label');
       let orig = group.label;
       lab.addEventListener('focus', () => { orig = S.groups[gid] ? S.groups[gid].label : ''; });
@@ -699,7 +695,7 @@
 
       const grid = document.createElement('div');
       grid.className = 'g-notes';
-      if (!notes.length) grid.innerHTML = '<div class="g-empty">Drag notes here</div>';
+      if (!notes.length) grid.innerHTML = '<div class="g-empty">把便利貼拖到這裡</div>';
       else notes.forEach((n, i) => grid.appendChild(buildNote(n.id, n, i)));
       el.appendChild(grid);
 
@@ -847,7 +843,7 @@
         try {
           if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
           if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
-          return await fn(p, source !== 'user');
+          return await fn(p, source === 'llm');
         } catch (e) {
           return fail(`${name} could not be completed. Expected arguments: ${usage}`);
         }
@@ -881,7 +877,7 @@
       const r = createNote(p, {}, notes);
       if (r.error) return fail(`${r.error} Example: {"text":"Offer free trial","color":"green","group":"Growth"}`);
       const id = insertNote(r);
-      if (ai) { fx.fresh.add(id); fx.flashNotes.push(id); }
+      if (ai) { fx.flashNotes.push(id); aiNote(`新增了便利貼 ${id}`); }
       render();
       return ok(`Added ${id} (${S.notes[id].color}${S.notes[id].group ? `, group "${S.notes[id].group}"` : ''}): "${snip(r.text, 50)}". ${notes.length ? 'Note: ' + notes.join('; ') + '. ' : ''}${summaryLine()}`, { id, color: S.notes[id].color, group: S.notes[id].group });
     });
@@ -902,8 +898,7 @@
         specs.push(r);
       }
       const ids = specs.map(insertNote);
-      if (ai) ids.forEach(id => fx.fresh.add(id));
-      if (ai) fx.flashNotes.push(ids[ids.length - 1]);
+      if (ai) { fx.flashNotes.push(...ids); aiNote(`新增了 ${ids.length} 張便利貼`); }
       render();
       const first = ids[0], last = ids[ids.length - 1];
       return ok(`Added ${ids.length} notes: ${ids.length > 14 ? `${first}..${last}` : ids.join(', ')}. ${notes.length ? 'Notes: ' + [...new Set(notes)].slice(0, 4).join('; ') + '. ' : ''}${summaryLine()}`, { ids, groups: Object.values(S.groups).map(g => g.label) });
@@ -925,7 +920,7 @@
         cleanGroups();
       }
       if (!changed.length) return fail(`Nothing to change for ${id}. Pass at least one of: text, color, icon, group. Example: {"id":"${id}","color":"green"}`);
-      if (ai) fx.flashNotes.push(id);
+      if (ai) { fx.flashNotes.push(id); aiNote(`修改了便利貼 ${id}`); }
       render();
       return ok(`Updated ${id}: ${changed.join(', ')}.${hints.length ? ' ' + hints.join('; ') + '.' : ''} ${summaryLine()}`, noteView(id));
     });
@@ -938,7 +933,9 @@
       const missing = ids.filter(i => !S.notes[i]);
       if (missing.length === ids.length) return fail(`Note ${missing.map(m => `"${m}"`).join(', ')} not found. ${idsHint()}`);
       const done = ids.filter(i => S.notes[i]);
-      done.forEach(removeNoteData); cleanGroups(); render();
+      done.forEach(removeNoteData); cleanGroups();
+      if (ai) aiNote(`刪除了 ${done.length} 張便利貼`);
+      render();
       return ok(`Removed ${done.join(', ')}.${missing.length ? ` Not found (skipped): ${missing.join(', ')}.` : ''} ${summaryLine()}`, { removed: done, missing });
     });
 
@@ -956,7 +953,7 @@
       S.expanded[gid] = true;
       valid.forEach(nid => placeInGroup(nid, gid));
       cleanGroups();
-      if (ai) { fx.flashGroups.push(gid); }
+      if (ai) { fx.flashGroups.push(gid); aiNote(`將 ${valid.length} 張便利貼放進「${g.label}」`); }
       render();
       return ok(`Grouped ${valid.length} notes into "${g.label}" (${g.color}): ${valid.join(', ')}.${skipped.length ? ` Skipped unknown ids: ${skipped.join(', ')}.` : ''} ${summaryLine()}`, { group: g.label, color: g.color, noteIds: notesOf(gid), skipped });
     });
@@ -965,7 +962,7 @@
       const ge = findGroupEntry(p.group ?? p.label);
       if (!ge) return fail(`Group "${cleanLabel(p.group ?? p.label)}" not found. ${groupsHint()}`);
       const label = ge[1].label, nids = dissolveGroup(ge[0]);
-      if (ai) fx.flashNotes.push(...nids.slice(0, 1));
+      if (ai) { fx.flashNotes.push(...nids.slice(0, 1)); aiNote(`解散了群組「${label}」`); }
       render();
       return ok(`Dissolved group "${label}"; ${nids.length} notes are now ungrouped: ${nids.join(', ')}. ${summaryLine()}`, { group: label, noteIds: nids });
     });
@@ -982,7 +979,7 @@
       g.label = label; if (c.value) g.color = c.value;
       for (const n of Object.values(S.notes)) if (n.group === old) n.group = label;
       S.expanded[gid] = true;
-      if (ai) fx.flashGroups.push(gid);
+      if (ai) { fx.flashGroups.push(gid); aiNote(`群組改名為「${label}」`); }
       render();
       return ok(`Renamed "${old}" -> "${label}"${c.value ? ` (${c.value})` : ''}. ${summaryLine()}`, { group: label, color: g.color });
     });
@@ -1021,23 +1018,27 @@
     reg('setStyle', '{"bg":"#FDF6E3"?,"font":"Georgia, serif"?,"reset":true?}', async (p, ai) => {
       if (p.bg !== undefined && p.bg !== '' && !validCss(p.bg)) return fail(`bg "${String(p.bg).slice(0, 30)}" is not a valid CSS colour. Use a name ("beige"), hex ("#FDF6E3") or rgb(). Nothing was changed.`);
       const done = [];
-      if (p.reset === true) { styleLock.bg = false; document.documentElement.style.removeProperty('--board'); document.documentElement.style.removeProperty('--dot'); document.documentElement.style.removeProperty('--text'); document.body.style.fontFamily = ''; done.push('reset'); }
+      const BOARD_VARS = ['--board', '--board-ink', '--board-ink-2', '--board-line'];
+      if (p.reset === true) { styleLock.bg = false; BOARD_VARS.forEach(v => document.body.style.removeProperty(v)); $('board').style.fontFamily = ''; done.push('reset'); }
       if (p.bg) {
         const c = p.bg.trim(), [r, g, b] = cssRGB(c), dark = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.5;
-        const root = document.documentElement.style;
+        const root = document.body.style;
         root.setProperty('--board', c);
-        root.setProperty('--dot', dark ? 'rgba(255,255,255,0.10)' : 'rgba(0,0,0,0.10)');
-        root.setProperty('--text', dark ? '#F1F5F9' : '#0F172A');
+        root.setProperty('--board-ink', dark ? '#F1F5F9' : '#17202C');
+        root.setProperty('--board-ink-2', dark ? 'rgba(241,245,249,0.62)' : 'rgba(23,32,44,0.62)');
+        root.setProperty('--board-line', dark ? 'rgba(255,255,255,0.2)' : 'rgba(0,0,0,0.18)');
         styleLock.bg = true; done.push('bg');
       }
-      if (p.font) { document.body.style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); done.push('font'); }
+      if (p.font) { $('board').style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); done.push('font'); }
       if (!done.length) return fail('Nothing to change. Pass bg, font or reset. Example: {"bg":"#FDF6E3","font":"Georgia, serif"}');
+      if (ai) aiNote('更換了便利貼板面的樣式');
       return ok(`Style updated: ${done.join(', ')}.`);
     });
 
-    reg('clearAll', 'no arguments', async () => {
+    reg('clearAll', 'no arguments', async (p, ai) => {
       const n = boardIds().length;
       S = newState(); newEmpty.clear();
+      if (ai && n) aiNote('清空了所有便利貼');
       render();
       return ok(n ? `Cleared ${n} notes; ids restart at n1.` : 'The board was already empty.');
     });

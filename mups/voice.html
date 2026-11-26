@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Voice</title>
+  <title>語音</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "Voice",
+    "name": "語音",
     "description": "Voice channel shared by the user and the AI: the user talks, the AI answers aloud. While listening is on, the panel hears the microphone, detects the end of each utterance, turns it into text and reports it as a 'speech' interaction (User said: \"...\"); the AI decides whether and how to reply. To talk, call speak(); where the host already says it speaks the AI's final text reply when the user talked (the standalone agent does), do not repeat that reply with speak. Speech recognition and speech synthesis use the host's OpenAI voice service when the host offers one (engine 'openai'), otherwise the browser's built-in speech (engine 'browser'); getStatus says which. States: off, listening, hearing (the user is talking), transcribing, thinking (waiting for the AI), speaking. If the user starts talking while the panel speaks, playback stops at once and the interrupted speak call says so. Use setActive to turn listening on/off, speak to talk (one or two short sentences per call), setLanguage / setVoice / setEngine / setMode to configure, stopSpeaking to cut speech off, getStatus to read the state.",
     "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 2, "preferredHeight": 2 },
     "permissions": ["microphone"],
@@ -106,82 +106,76 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --c-bg: #FFFFFF; --c-subtle: #F8FAFC; --c-inset: #F1F5F9;
-      --border: #E2E8F0; --border-strong: #CBD5E1;
-      --c-text: #0F172A; --c-text-2: #475569; --c-muted: #94A3B8;
-      --c-accent: #2563EB; --c-accent-hover: #1D4ED8; --c-accent-soft: #DBEAFE;
-      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
-      --focus: 0 0 0 2px #FFFFFF, 0 0 0 4px #2563EB;
-      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.08);
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --paper: #F4F5F3; --surface: #FFFFFF; --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0; --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --float: 0 8px 24px rgba(15, 23, 32, .14);
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
       --mic: clamp(60px, min(26vh, 34vw), 148px);
-      --state: var(--c-muted);
+      --state: var(--ink-3);
       --lvl: 0;
     }
     body.dark {
-      --c-bg: #0F172A; --c-subtle: #1E293B; --c-inset: #0B1220;
-      --border: #334155; --border-strong: #475569;
-      --c-text: #F1F5F9; --c-text-2: #94A3B8; --c-muted: #64748B;
-      --c-accent: #60A5FA; --c-accent-hover: #93C5FD; --c-accent-soft: #1E3A5F;
-      --focus: 0 0 0 2px #0F172A, 0 0 0 4px #60A5FA;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 1px 3px rgba(0, 0, 0, 0.35);
+      --paper: #12161C; --surface: #1A2028; --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
     }
 
     html, body { height: 100%; }
     body {
-      font-family: var(--font); font-size: 13px; line-height: 1.5;
-      background: var(--c-bg); color: var(--c-text);
-      overflow: hidden; -webkit-font-smoothing: antialiased;
-      transition: background 160ms, color 160ms;
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5;
+      background: var(--surface); color: var(--ink);
+      overflow: hidden;
     }
     button { font: inherit; color: inherit; cursor: pointer; }
-    button:focus-visible, [tabindex]:focus-visible { outline: none; box-shadow: var(--focus); }
+    button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
     svg { display: block; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
     .app { height: 100%; display: flex; flex-direction: column; min-height: 0; }
 
-    /* ---- state colours ---- */
-    .app[data-state="listening"], .app[data-state="ready"] { --state: var(--success); }
-    .app[data-state="hearing"], .app[data-state="speaking"] { --state: var(--c-accent); }
-    .app[data-state="transcribing"], .app[data-state="thinking"] { --state: var(--warning); }
-    .app[data-state="error"] { --state: var(--danger); }
+    /* ---- state colours: ink for the person, the highlighter for the AI speaking ---- */
+    .app[data-state="listening"], .app[data-state="ready"] { --state: var(--ok); }
+    .app[data-state="hearing"] { --state: var(--ink); }
+    .app[data-state="speaking"] { --state: var(--mark); }
+    .app[data-state="transcribing"], .app[data-state="thinking"] { --state: var(--warn); }
+    .app[data-state="error"] { --state: var(--bad); }
 
-    /* ---- header ---- */
-    .top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; min-height: 40px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
-    .pill { display: inline-flex; align-items: center; gap: 8px; height: 24px; padding: 0 10px 0 8px; border-radius: 12px; background: var(--c-inset); border: 1px solid var(--border); font-weight: 600; font-size: 12px; white-space: nowrap; }
-    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--state); transition: background 160ms; }
-    .app[data-state="listening"] .pill .dot, .app[data-state="hearing"] .pill .dot, .app[data-state="speaking"] .pill .dot { animation: blink 1.4s ease-in-out infinite; }
-    @keyframes blink { 50% { opacity: 0.35; } }
-    .spacer { flex: 1; }
-    .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: 8px; border: 1px solid var(--border); background: var(--c-subtle); color: var(--c-text-2); font-size: 12px; white-space: nowrap; transition: background 120ms, border-color 120ms, color 120ms; }
-    button.chip:hover { background: var(--c-inset); border-color: var(--border-strong); color: var(--c-text); }
-    .chip .tag { width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); }
-    .chip[data-engine="openai"] .tag { background: var(--success); }
-    .chip[data-engine="browser"] .tag { background: var(--warning); }
-    .chip[data-engine="none"] .tag { background: var(--danger); }
+    /* ---- tool row ---- */
+    .toolrow { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--line); flex-shrink: 0; min-width: 0; white-space: nowrap; }
+    .spacer { flex: 1; min-width: 0; }
+    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); white-space: nowrap; }
+    .btn:hover { border-color: var(--line-strong); }
+    .btn[aria-pressed="true"] { background: var(--paper); border-color: var(--ink); font-weight: 600; }
+    .modes { display: flex; gap: 4px; }
+    .switch { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); white-space: nowrap; }
+    .switch:hover { border-color: var(--line-strong); }
+    .switch .knob { width: 28px; height: 16px; border-radius: 8px; background: var(--line-strong); position: relative; flex: none; }
+    .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }
+    .switch[aria-checked="true"] .knob { background: var(--ink); }
+    .switch[aria-checked="true"] .knob::after { left: 14px; }
     .lang-wrap { position: relative; }
-    .lang-picker { position: absolute; top: 30px; right: 0; z-index: 20; display: none; min-width: 168px; max-height: 220px; overflow-y: auto; padding: 4px; border-radius: 12px; background: var(--c-bg); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16); }
+    .lang-picker { position: absolute; top: 32px; right: 0; z-index: 20; display: none; min-width: 168px; max-height: 220px; overflow-y: auto; padding: 4px 0; border-radius: var(--radius-case); background: var(--surface); border: 1px solid var(--line); box-shadow: var(--float); }
     .lang-picker.open { display: block; }
-    .lang-option { display: flex; justify-content: space-between; gap: 16px; padding: 6px 8px; border-radius: 8px; font-size: 12px; color: var(--c-text-2); cursor: pointer; white-space: nowrap; transition: background 120ms; }
-    .lang-option:hover { background: var(--c-inset); color: var(--c-text); }
-    .lang-option[aria-selected="true"] { color: var(--c-accent); font-weight: 600; }
-    .lang-option span { color: var(--c-muted); }
+    .lang-option { display: flex; justify-content: space-between; gap: 16px; padding: 4px 12px; font-size: 12px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+    .lang-option:hover { background: var(--paper); color: var(--ink); }
+    .lang-option[aria-selected="true"] { background: var(--paper); color: var(--ink); font-weight: 600; }
+    .lang-option span { color: var(--ink-3); font-family: var(--font-num); }
 
-    /* ---- stage: mic + meter ---- */
+    /* ---- stage: the microphone and its level ---- */
     .stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; flex: 0 0 auto; }
     .mic-wrap { position: relative; width: var(--mic); height: var(--mic); display: grid; place-items: center; margin-bottom: calc(var(--mic) * 0.08); }
     .ring { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--state); opacity: 0; transform: scale(calc(1 + var(--lvl) * 0.2)); transition: transform 90ms linear, opacity 160ms; pointer-events: none; }
-    .app[data-state="listening"] .ring, .app[data-state="hearing"] .ring, .app[data-state="ready"] .ring { opacity: 0.55; }
-    .app[data-state="speaking"] .ring { opacity: 0.55; }
+    .app[data-state="listening"] .ring, .app[data-state="hearing"] .ring, .app[data-state="ready"] .ring, .app[data-state="speaking"] .ring { opacity: 0.6; }
     .app[data-state="hearing"] .ring { opacity: 0.9; }
-    .app[data-state="listening"] .ring::after, .app[data-state="speaking"] .ring::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--state); animation: ripple 2.2s ease-out infinite; }
-    @keyframes ripple { from { transform: scale(1); opacity: 0.5; } to { transform: scale(1.35); opacity: 0; } }
-    .mic { position: relative; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--c-subtle); border: 2px solid var(--border-strong); color: var(--c-text-2); box-shadow: var(--shadow); transition: background 160ms, border-color 160ms, color 160ms, transform 120ms; touch-action: none; user-select: none; -webkit-user-select: none; }
-    .mic:hover { border-color: var(--state); color: var(--c-text); }
-    .mic:active { transform: scale(0.96); }
-    .app:not([data-state="off"]):not([data-state="error"]) .mic { border-color: var(--state); color: var(--state); background: var(--c-inset); }
-    .app[data-state="hearing"] .mic { background: var(--c-accent-soft); }
-    .app[data-state="speaking"] .mic { background: var(--c-accent-soft); }
+    .mic { position: relative; width: 78%; height: 78%; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 2px solid var(--line-strong); color: var(--ink-2); }
+    .mic:hover { border-color: var(--ink); color: var(--ink); }
+    .mic:active { transform: scale(0.97); }
+    .app:not([data-state="off"]):not([data-state="error"]) .mic { border-color: var(--state); color: var(--ink); }
+    .app[data-state="hearing"] .mic { background: var(--paper); }
+    .app[data-state="speaking"] .mic { box-shadow: 0 0 0 1px var(--ink); }
     .mic svg { width: 42%; height: 42%; }
     .mic .i-speak, .mic .i-spin, .mic .i-dots { display: none; }
     .app[data-state="speaking"] .mic .i-mic, .app[data-state="transcribing"] .mic .i-mic, .app[data-state="thinking"] .mic .i-mic { display: none; }
@@ -193,60 +187,63 @@
     .i-dots circle:nth-child(2) { animation-delay: 0.15s; } .i-dots circle:nth-child(3) { animation-delay: 0.3s; }
     @keyframes hop { 0%, 60%, 100% { transform: translateY(0); } 30% { transform: translateY(-4px); } }
 
-    .meter { position: relative; width: min(100%, 260px); height: 8px; border-radius: 4px; background: var(--c-inset); border: 1px solid var(--border); overflow: hidden; }
-    .meter-fill { height: 100%; width: 0; border-radius: 4px; background: var(--state); transition: width 80ms linear, background 160ms; }
-    .meter-thr { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--c-text-2); opacity: 0.55; left: 0; transition: left 160ms; }
+    .meter { position: relative; width: min(100%, 260px); height: 6px; border-radius: 2px; background: var(--paper); border: 1px solid var(--line); overflow: hidden; }
+    .meter-fill { height: 100%; width: 0; background: var(--state); transition: width 80ms linear; }
+    .app[data-state="speaking"] .meter-fill { box-shadow: inset 0 -1px 0 var(--ink); }
+    .meter-thr { position: absolute; top: -1px; bottom: -1px; width: 2px; background: var(--ink-2); opacity: 0.55; left: 0; }
     .app[data-state="off"] .meter-thr, .app[data-state="speaking"] .meter-thr { display: none; }
-    .hint { min-height: 18px; text-align: center; color: var(--c-text-2); font-size: 12px; max-width: 100%; }
-    .hint.error { color: var(--danger); }
-    .hint.notice { color: var(--c-text-2); }
+    .hint { min-height: 18px; text-align: center; color: var(--ink-2); font-size: 12px; max-width: 100%; }
+    .hint.error { color: var(--bad); }
+    .hint.notice { color: var(--ink-2); }
 
-    /* ---- history ---- */
-    .history { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--border); background: var(--c-subtle); }
-    .history .empty { margin: auto; color: var(--c-muted); font-size: 12px; text-align: center; }
-    .msg { max-width: 88%; padding: 6px 10px; border-radius: 12px; border: 1px solid var(--border); background: var(--c-bg); word-break: break-word; box-shadow: var(--shadow); }
-    .msg .who { display: block; font-size: 11px; font-weight: 600; color: var(--c-muted); letter-spacing: 0.02em; }
-    .msg.user { align-self: flex-start; }
-    .msg.assistant { align-self: flex-end; background: var(--c-accent-soft); border-color: transparent; }
-    .msg.assistant .who { color: var(--c-accent); }
-    .live { align-self: flex-start; padding: 2px 10px; color: var(--c-muted); font-style: italic; font-size: 12px; }
-    .last-line { display: none; max-width: 100%; padding: 0 12px; color: var(--c-text-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-    .last-line .who { color: var(--c-muted); margin-right: 4px; }
-    .meta-line { display: none; text-align: center; color: var(--c-muted); font-size: 11px; padding-bottom: 8px; }
+    /* ---- transcript ---- */
+    .history { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 4px; border-top: 1px solid var(--line); background: var(--surface); }
+    .history .empty { color: var(--ink-2); line-height: 1.5; }
+    .history .empty p + p { margin-top: 4px; }
+    .history .empty .ex { color: var(--ink); }
+    .msg { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); gap: 8px; word-break: break-word; }
+    .msg .who { color: var(--ink-3); font-size: 12px; }
+    .msg .say { position: relative; z-index: 0; align-self: start; justify-self: start; padding: 0 4px; margin-left: -4px; border-radius: 2px; }
+    .msg.user .say { font-weight: 600; }
+    .live { padding: 0 0 0 calc(2.4em + 8px); color: var(--ink-3); font-size: 12px; }
+    .last-line { display: none; max-width: 100%; padding: 0 12px; color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+    .last-line .who { color: var(--ink-3); margin-right: 4px; }
+    .meta-line { display: none; }
 
-    /* ---- controls ---- */
-    .controls { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--border); flex-shrink: 0; background: var(--c-bg); flex-wrap: wrap; }
-    .seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--c-inset); border: 1px solid var(--border); }
-    .seg button { height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--c-text-2); font-size: 12px; transition: background 120ms, color 120ms; }
-    .seg button[aria-pressed="true"] { background: var(--c-bg); color: var(--c-text); font-weight: 600; box-shadow: var(--shadow); }
-    .seg button:hover:not([aria-pressed="true"]) { color: var(--c-text); }
-    .switch { display: inline-flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--c-subtle); font-size: 12px; font-weight: 600; transition: background 120ms, border-color 120ms; }
-    .switch:hover { border-color: var(--border-strong); background: var(--c-inset); }
-    .switch .knob { width: 24px; height: 14px; border-radius: 7px; background: var(--border-strong); position: relative; transition: background 160ms; }
-    .switch .knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 10px; height: 10px; border-radius: 50%; background: #fff; transition: transform 160ms; }
-    .switch[aria-checked="true"] .knob { background: var(--success); }
-    .switch[aria-checked="true"] .knob::after { transform: translateX(10px); }
+    /* the AI's highlighter on the line it just said: sweeps in, holds, fades (2.8s in all) */
+    .msg.assistant.fresh .say::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform-origin: left center; animation: mark-sweep 2800ms linear var(--mark-delay, 0ms) forwards; }
+    body.dark .msg.assistant.fresh .say::before { inset: auto 0 0 0; height: 2px; }
+    @keyframes mark-sweep { 0% { transform: scaleX(0); opacity: 1; } 8.57% { transform: scaleX(1); opacity: 1; } 42.86% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+
+    /* ---- status line ---- */
+    .statusline { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 12px; border-top: 1px solid var(--line); flex-shrink: 0; color: var(--ink-2); font-size: 12px; white-space: nowrap; min-width: 0; }
+    .statusline .sq { flex: none; width: 8px; height: 8px; background: var(--state); }
+    .app[data-state="speaking"] .statusline .sq, .statusline.note .sq { background: var(--mark); box-shadow: 0 0 0 1px var(--ink); }
+    #stateText { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+    .statusline .right { margin-left: auto; flex: none; color: var(--ink-3); }
+    #engineText { color: inherit; }
 
     /* ---- sizes ---- */
+    @media (max-width: 300px) {
+      .toolrow { padding: 0 6px; gap: 4px; }
+      .switch { padding: 0 5px; gap: 5px; font-size: 12px; }
+      .modes { gap: 2px; }
+      .modes .btn { padding: 0 5px; font-size: 12px; }
+      .lang-wrap, .statusline .right { display: none; }
+      .statusline { padding: 0 8px; }
+    }
     @media (max-height: 360px), (max-width: 300px) {
-      .top { padding: 4px 8px; min-height: 30px; border-bottom: 0; }
-      .top .chip, .top .lang-wrap { display: none; }
-      .pill { height: 22px; }
-      .stage { padding: 0 8px 4px; gap: 6px; }
+      .stage { padding: 4px 8px; gap: 6px; }
       :root { --mic: clamp(56px, min(36vh, 52vw), 120px); }
-      .history, .controls { display: none; }
-      .last-line, .meta-line { display: block; }
-      .last-line { font-size: 11px; padding: 0 8px; }
-      .meta-line { font-size: 10.5px; padding-bottom: 2px; line-height: 1.2; }
+      .history { display: none; }
+      .last-line { display: block; font-size: 11px; padding: 0 8px; }
       .hint { display: none; font-size: 11px; line-height: 1.3; min-height: 0; padding: 0 4px; }
       .hint.error, .hint.notice { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
       .hint.error ~ .last-line, .hint.notice ~ .last-line { display: none; }
       .meter { width: min(100%, 140px); }
     }
-    @media (max-height: 520px) and (min-height: 361px) and (max-width: 559px) { .controls .seg button { padding: 0 8px; } }
     @media (prefers-reduced-motion: reduce) {
-      .app[data-state="listening"] .ring::after, .app[data-state="speaking"] .ring::after { animation: none; opacity: 0.25; }
-      .pill .dot { animation: none !important; }
+      .msg.assistant.fresh .say::before { animation: none; }
       .i-dots circle { animation-duration: 2.4s; }
       .i-spin { animation-duration: 2.4s !important; }
     }
@@ -254,12 +251,15 @@
 </head>
 <body>
   <div class="app" id="app" data-state="off">
-    <header class="top">
-      <div class="pill" role="status" aria-live="polite"><span class="dot"></span><span id="stateText">Off</span></div>
+    <header class="toolrow">
+      <button class="switch" id="powerBtn" type="button" role="switch" aria-checked="false" title="開啟或關閉聆聽"><span id="powerText">聆聽</span><span class="knob"></span></button>
+      <div class="modes" role="group" aria-label="聆聽模式">
+        <button class="btn" type="button" id="modeAuto" aria-pressed="true" title="自動偵測你什麼時候說完">自動</button>
+        <button class="btn" type="button" id="modePush" aria-pressed="false" title="按住麥克風或空白鍵時才聆聽">按住說話</button>
+      </div>
       <span class="spacer"></span>
-      <span class="chip" id="engineChip" data-engine="none" title="Speech engine"><span class="tag"></span><span id="engineText">--</span></span>
       <div class="lang-wrap">
-        <button class="chip" id="langTag" type="button" aria-haspopup="listbox" aria-label="Language">zh-TW</button>
+        <button class="btn" id="langTag" type="button" aria-haspopup="listbox" aria-label="語言" title="語言">繁體中文</button>
         <div class="lang-picker" id="langPicker" role="listbox"></div>
       </div>
     </header>
@@ -267,28 +267,24 @@
     <section class="stage">
       <div class="mic-wrap">
         <div class="ring"></div>
-        <button class="mic" id="micBtn" type="button" aria-label="Microphone" aria-pressed="false">
-          <svg class="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
-          <svg class="i-speak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
-          <svg class="i-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55"/></svg>
+        <button class="mic" id="micBtn" type="button" aria-label="麥克風" aria-pressed="false">
+          <svg class="i-mic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+          <svg class="i-speak" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+          <svg class="i-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-6.2-8.55"/></svg>
           <svg class="i-dots" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>
         </button>
       </div>
-      <div class="meter" id="meter" role="meter" aria-label="Input level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="meterFill"></div><div class="meter-thr" id="meterThr"></div></div>
+      <div class="meter" id="meter" role="meter" aria-label="輸入音量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="meter-fill" id="meterFill"></div><div class="meter-thr" id="meterThr"></div></div>
       <div class="hint" id="hint"></div>
       <div class="last-line" id="lastLine"></div>
       <div class="meta-line" id="metaLine"></div>
     </section>
 
-    <section class="history" id="history" aria-label="Transcript"></section>
+    <section class="history" id="history" aria-label="對話紀錄"></section>
 
-    <footer class="controls">
-      <div class="seg" role="group" aria-label="Listening mode">
-        <button type="button" id="modeAuto" aria-pressed="true">Auto</button>
-        <button type="button" id="modePush" aria-pressed="false">Push-to-talk</button>
-      </div>
-      <span class="spacer"></span>
-      <button class="switch" id="powerBtn" type="button" role="switch" aria-checked="false"><span id="powerText">Off</span><span class="knob"></span></button>
+    <footer class="statusline" id="statusLine" role="status" aria-live="polite">
+      <i class="sq"></i><span id="stateText">關閉</span>
+      <span class="right" id="engineChip" data-engine="none"><span id="engineText">--</span></span>
     </footer>
   </div>
 
@@ -580,7 +576,7 @@
       host: null, hostState: 'unknown', // unknown | available | absent | unreachable
       speaking: false, hearing: false, transcribing: 0, thinkingUntil: 0,
       sttFailures: 0, ttsFailures: 0, sttBrowserUntil: 0, ttsBrowserUntil: 0, browserSttBroken: false,
-      error: '', notice: '', lastTranscript: '', history: [], interim: '', micLevel: 0, outLevel: 0,
+      error: '', notice: '', note: '', lastTranscript: '', history: [], interim: '', micLevel: 0, outLevel: 0,
       bargeIn: true, lastPlayback: null, pttHeld: false,
     };
     const LANGUAGES = [
@@ -605,6 +601,31 @@
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
     const clip = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+
+    // ---- What the person reads is Traditional Chinese. The English texts elsewhere in this file are what the model reads. ----
+    const STATE_ZH = { off: '關閉', listening: '聆聽中', ready: '按住說話', hearing: '正在聽你說', transcribing: '辨識中…', thinking: '思考中…', speaking: '說話中…', error: '發生問題' };
+    const langName = (code) => { const f = LANGUAGES.find((l) => l[0] === code); return f ? f[1] : code; };
+    const engineName = (e) => (e === 'openai' ? 'OpenAI' : e === 'browser' ? '瀏覽器' : '無');
+    const ZH_MSG = [
+      [/permission denied/i, '麥克風權限被拒絕。請在瀏覽器網址列（鎖頭圖示）允許這個頁面使用麥克風，再重新開啟聆聽。'],
+      [/No microphone found/i, '找不到麥克風。請接上麥克風後重新開啟聆聽。'],
+      [/busy or unavailable/i, '麥克風正忙或無法使用，可能被其他程式佔用。'],
+      [/^Could not open the microphone/i, '無法開啟麥克風，請檢查裝置後重新開啟聆聽。'],
+      [/microphone was disconnected/i, '麥克風已中斷連線，請重新連接後再開啟聆聽。'],
+      [/enable audio|allow sound/i, '請在面板上點一下，以啟用聲音。'],
+      [/^Interrupted/i, '已打斷，請說。'],
+      [/^No speech detected/i, '沒有偵測到說話。'],
+      [/^Too short/i, '太短了，已略過。'],
+      [/Could not prepare the recording/i, '無法處理這段錄音，請再說一次。'],
+      [/^Transcription failed|Please say it again/i, '語音辨識失敗，請再說一次。'],
+      [/Switched to the browser engine/i, '連續出錯，已改用瀏覽器的語音引擎。'],
+      [/Browser speech recognition is not allowed/i, '這裡不允許使用瀏覽器的語音辨識。'],
+      [/Browser speech recognition is not working/i, '瀏覽器的語音辨識無法運作，請改用其他瀏覽器或檢查麥克風。'],
+      [/Using the browser voice/i, '語音合成失敗，已改用瀏覽器的聲音。'],
+      [/No speech recognition is available/i, '這個環境沒有可用的語音辨識。請改用有內建語音辨識的瀏覽器，或在主機設定語音服務。'],
+      [/^Playback failed/i, '播放失敗，請在面板上點一下後再試。'],
+    ];
+    function zhMsg(t) { for (const [re, zh] of ZH_MSG) if (re.test(t)) return zh; return '語音發生問題：' + t; }
 
     // ---- Engines ----
     function sttEngine() {
@@ -632,6 +653,15 @@
       return parts.join('. ');
     }
 
+    function engineZh() { const a = sttEngine(), b = ttsEngine(); return a === b ? engineName(a) : engineName(a) + ' / ' + engineName(b); }
+    function engineDetailZh() {
+      const parts = [];
+      if (S.host && S.host.stt) parts.push('OpenAI 語音辨識：' + S.host.stt.model);
+      if (S.host && S.host.tts) parts.push('OpenAI 語音合成：' + S.host.tts.model + '，聲音 ' + (S.voice || S.host.tts.voice));
+      if (!S.host) parts.push(S.hostState === 'absent' ? '這個主機沒有 OpenAI 語音服務，改用瀏覽器。' : '連不到主機的語音服務，改用瀏覽器。');
+      return parts.join('；');
+    }
+
     async function probeHost(attempt = 0) {
       try {
         const r = await hostCall('speechCapabilities', {}, 4000);
@@ -653,12 +683,12 @@
       return L.deriveState({ active: S.active, mode: S.mode, speaking: S.speaking, hearing: S.hearing, transcribing: S.transcribing, thinking: S.thinkingUntil > now(), error: S.error });
     }
     function hintText(state) {
-      if (S.error) return { text: S.error, cls: 'error' };
-      if (S.notice) return { text: S.notice, cls: 'notice' };
-      if (state === 'off') return { text: S.mode === 'push' ? 'Turn listening on, then hold the microphone to talk' : 'Click the microphone to start listening', cls: '' };
-      if (state === 'ready') return { text: 'Hold the microphone (or Space) while you talk', cls: '' };
-      if (state === 'listening') return { text: 'Speak any time, I will notice when you pause', cls: '' };
-      if (state === 'speaking') return { text: 'Talk to interrupt, or click to stop', cls: '' };
+      if (S.error) return { text: zhMsg(S.error), cls: 'error' };
+      if (S.notice) return { text: zhMsg(S.notice), cls: 'notice' };
+      if (state === 'off') return { text: S.mode === 'push' ? '先開啟聆聽，再按住麥克風說話' : '點一下麥克風開始聆聽', cls: '' };
+      if (state === 'ready') return { text: '說話時按住麥克風（或空白鍵）', cls: '' };
+      if (state === 'listening') return { text: '隨時開口，停頓時我會知道', cls: '' };
+      if (state === 'speaking') return { text: '開口說話可以打斷，或點一下停止', cls: '' };
       return { text: '', cls: '' };
     }
     function render() {
@@ -671,39 +701,47 @@
       renderQueued = false;
       const state = currentState();
       appEl.dataset.state = state;
-      stateText.textContent = L.STATE_LABELS[state];
+      stateText.textContent = S.note || STATE_ZH[state];
+      $('statusLine').classList.toggle('note', !!S.note);
       micBtn.setAttribute('aria-pressed', S.active ? 'true' : 'false');
-      micBtn.title = state === 'speaking' ? 'Stop speaking' : S.mode === 'push' ? 'Hold to talk' : S.active ? 'Stop listening' : 'Start listening';
-      langTag.textContent = S.lang;
+      micBtn.title = state === 'speaking' ? '停止播放' : S.mode === 'push' ? '按住說話' : S.active ? '停止聆聽' : '開始聆聽';
+      langTag.textContent = langName(S.lang);
       const eng = sttEngine() === 'none' && ttsEngine() === 'none' ? 'none' : (sttEngine() === 'openai' || ttsEngine() === 'openai') ? 'openai' : 'browser';
       engineChip.dataset.engine = eng;
-      engineText.textContent = engineSummary();
-      engineChip.title = engineDetail();
+      engineText.textContent = engineZh();
+      engineChip.title = engineDetailZh();
       powerBtn.setAttribute('aria-checked', S.active ? 'true' : 'false');
-      powerText.textContent = S.active ? 'On' : 'Off';
+      powerText.textContent = '聆聽';
       modeAuto.setAttribute('aria-pressed', S.mode === 'auto' ? 'true' : 'false');
       modePush.setAttribute('aria-pressed', S.mode === 'push' ? 'true' : 'false');
       const h = hintText(state);
       hintEl.textContent = h.text; hintEl.className = 'hint ' + h.cls;
-      metaLine.textContent = `${engineSummary()} · ${S.lang}`;
+      metaLine.textContent = `${engineZh()}，${langName(S.lang)}`;
       const last = S.history[S.history.length - 1];
       lastLine.textContent = '';
-      if (last) { const who = document.createElement('span'); who.className = 'who'; who.textContent = last.role === 'user' ? 'You' : 'AI'; lastLine.append(who, document.createTextNode(clip(last.text, 80))); }
+      if (last) { const who = document.createElement('span'); who.className = 'who'; who.textContent = last.role === 'user' ? '你' : 'AI'; lastLine.append(who, document.createTextNode(clip(last.text, 80))); }
       renderHistory();
       renderMeter();
     }
+    let freshTimer = 0;
     function renderHistory() {
       historyEl.textContent = '';
+      clearTimeout(freshTimer);
       const items = S.history.slice(-8);
       if (!items.length && !S.interim) {
-        const e = document.createElement('div'); e.className = 'empty'; e.textContent = 'What you say and what the AI says will show up here.'; historyEl.append(e); return;
+        const e = document.createElement('div'); e.className = 'empty';
+        e.innerHTML = '<p>這是語音頻道：你開口說話，AI 用聲音回答。</p><p class="ex">「用英文跟我說早安」</p><p class="ex">「之後都用簡短的句子回答我」</p>';
+        historyEl.append(e); return;
       }
-      for (const m of items) {
-        const d = document.createElement('div'); d.className = 'msg ' + m.role;
-        const who = document.createElement('span'); who.className = 'who'; who.textContent = m.role === 'user' ? 'You' : 'Assistant';
-        d.append(who, document.createTextNode(m.text));
+      items.forEach((m, i) => {
+        const age = now() - m.ts, fresh = m.role === 'assistant' && i === items.length - 1 && age < 2800;
+        const d = document.createElement('div'); d.className = 'msg ' + (m.role === 'user' ? 'user' : 'assistant') + (fresh ? ' fresh' : '');
+        if (fresh) { d.style.setProperty('--mark-delay', '-' + Math.round(age) + 'ms'); freshTimer = setTimeout(render, 2830 - age); }
+        const who = document.createElement('span'); who.className = 'who'; who.textContent = m.role === 'user' ? '你' : 'AI';
+        const say = document.createElement('span'); say.className = 'say'; say.textContent = m.text;
+        d.append(who, say);
         historyEl.append(d);
-      }
+      });
       if (S.interim) { const d = document.createElement('div'); d.className = 'live'; d.textContent = S.interim; historyEl.append(d); }
       historyEl.scrollTop = historyEl.scrollHeight;
     }
@@ -733,6 +771,9 @@
       render();
     }
     function setError(text) { S.error = text; render(); }
+    // A short note in the status line for what the model just did (highlighter square in front), for 4 seconds.
+    let aiNoteTimer = 0;
+    function aiNote(text) { S.note = text; clearTimeout(aiNoteTimer); aiNoteTimer = setTimeout(() => { S.note = ''; render(); }, 4000); render(); }
 
     // ---- State for the AI ----
     let pushTimer = 0;
@@ -1201,7 +1242,7 @@
 
     // ---- MUP functions ----
     const SPEAK_EXAMPLE = 'Example: {"text":"好的，已經設定好了。"} or {"text":"Done.","lang":"en-US","tone":"cheerful"}.';
-    mup.registerFunction('speak', async (params) => {
+    mup.registerFunction('speak', async (params, source) => {
       const p = params && typeof params === 'object' ? params : { text: params };
       let text = L.pick(p, ['text', 'message', 'content', 'utterance', 'say', 'speech', 'sentence']);
       if (Array.isArray(text)) text = text.map(String).join(' ');
@@ -1237,6 +1278,7 @@
       };
       const done = new Promise((resolve) => { item.resolve = resolve; });
       item.aborted = new Promise((resolve) => { item.abort = () => resolve({ aborted: true }); });
+      if (source !== 'user') aiNote('說了：' + clip(t, 24));
       speakQueue.push(item);
       if (engine === 'openai') item.synth[0] = synthChunk(item.chunks[0], item); // start preparing now, even while earlier speech is still playing
       if (!speakRunning) runSpeakQueue();
@@ -1244,20 +1286,22 @@
       return Promise.race([done, deadline]);
     });
 
-    mup.registerFunction('setActive', async (params) => {
+    mup.registerFunction('setActive', async (params, source) => {
       const raw = L.pick(params && typeof params === 'object' ? params : { active: params }, ['active', 'on', 'enabled', 'enable', 'listening', 'listen', 'value', 'state']);
       const on = L.parseBool(raw);
       if (on === undefined) return fail('Error: "active" is required: true to start listening, false to stop. Example: {"active":true}.');
       const r = await setActiveState(on);
       if (!r.ok) return fail(`Error: ${r.error}`);
+      if (source !== 'user') aiNote(on ? '開啟了聆聽' : '關閉了聆聽');
       return ok(on ? `Voice activated: listening with ${sttEngine() === 'openai' ? 'OpenAI recognition' : 'the browser'} (${S.lang}, ${S.mode === 'push' ? 'push-to-talk' : 'hands-free'}).` : 'Voice deactivated.', statusData());
     });
 
-    mup.registerFunction('setLanguage', async (params) => {
+    mup.registerFunction('setLanguage', async (params, source) => {
       const raw = L.pick(params && typeof params === 'object' ? params : { lang: params }, ['lang', 'language', 'locale', 'code']);
       const n = L.normalizeLang(typeof raw === 'string' ? raw : raw === undefined ? '' : String(raw));
       if (n.error) return fail(`Error: ${n.error}`);
       setLangValue(n.lang);
+      if (source !== 'user') aiNote('語言改為' + langName(S.lang));
       return ok(`Language set to ${S.lang}`, { lang: S.lang });
     });
 
@@ -1267,21 +1311,23 @@
       return { content: [{ type: 'text', text }, { type: 'data', data: d }], isError: false };
     });
 
-    mup.registerFunction('stopSpeaking', async () => {
+    mup.registerFunction('stopSpeaking', async (params, source) => {
       const n = (S.speaking || speakQueue.length) ? interruptSpeech('Speech was stopped.') : 0;
+      if (n > 0 && source !== 'user') aiNote('停止了朗讀');
       return ok(S.speaking || n ? 'Stopped speaking.' : 'Nothing was playing.', { stopped: n > 0 });
     });
 
-    mup.registerFunction('setMode', async (params) => {
+    mup.registerFunction('setMode', async (params, source) => {
       const raw = L.pick(params && typeof params === 'object' ? params : { mode: params }, ['mode', 'value', 'type']);
       const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
       const m = ['auto', 'automatic', 'continuous', 'hands-free', 'handsfree', 'vad', 'always-on'].includes(s) ? 'auto' : ['push', 'push-to-talk', 'ptt', 'hold', 'manual', 'walkie-talkie'].includes(s) ? 'push' : '';
       if (!m) return fail('Error: "mode" must be "auto" (hands-free) or "push" (hold the button to talk). Example: {"mode":"push"}.');
       setModeValue(m);
+      if (source !== 'user') aiNote(m === 'auto' ? '改為自動模式' : '改為按住說話模式');
       return ok(m === 'auto' ? 'Mode: auto (hands-free voice detection).' : 'Mode: push-to-talk (hold the microphone button or Space).', { mode: m });
     });
 
-    mup.registerFunction('setEngine', async (params) => {
+    mup.registerFunction('setEngine', async (params, source) => {
       const raw = L.pick(params && typeof params === 'object' ? params : { engine: params }, ['engine', 'value', 'provider']);
       const s = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
       const e = ['auto', 'automatic', 'default'].includes(s) ? 'auto' : ['openai', 'gpt', 'host', 'server', 'cloud'].includes(s) ? 'openai' : ['browser', 'web', 'builtin', 'built-in', 'system', 'local', 'webspeech'].includes(s) ? 'browser' : '';
@@ -1291,10 +1337,11 @@
       S.sttBrowserUntil = 0; S.ttsBrowserUntil = 0; S.sttFailures = 0; S.ttsFailures = 0; S.browserSttBroken = false;
       if (S.active) await applyListening();
       render(); pushState();
+      if (source !== 'user') aiNote('語音引擎改為' + engineZh());
       return ok(`Engine: ${engineSummary()} (preference ${e}).`, statusData().engine);
     });
 
-    mup.registerFunction('setVoice', async (params) => {
+    mup.registerFunction('setVoice', async (params, source) => {
       const p = params && typeof params === 'object' ? params : {};
       const reset = L.parseBool(p.reset) === true;
       if (reset) { S.voice = ''; S.tone = ''; S.speed = 0; }
@@ -1314,6 +1361,7 @@
       store.set('voice', S.voice); store.set('tone', S.tone); store.set('speed', S.speed ? String(S.speed) : '');
       const note = ttsEngine() === 'openai' ? '' : ' (applies when the OpenAI engine is in use; the browser voice follows the language)';
       pushState();
+      if (source !== 'user') aiNote('調整了聲音設定');
       return ok(`Voice: ${S.voice || (S.host && S.host.tts ? S.host.tts.voice : 'default')}, tone: ${S.tone || 'none'}, speed: ${S.speed || 1}${note}.`, { voice: S.voice || null, tone: S.tone || null, speed: S.speed || 1 });
     });
 

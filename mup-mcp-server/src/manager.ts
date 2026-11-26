@@ -219,6 +219,10 @@ export class MupManager {
       notifications: raw.notifications ? {
         level: raw.notifications.level ?? "notify",
         overridable: raw.notifications.overridable ?? true,
+        // Actions that should reach the model at once, whatever the panel's level (see the spec's notifications section).
+        ...(Array.isArray(raw.notifications.immediate)
+          ? { immediate: (raw.notifications.immediate as unknown[]).filter((a): a is string => typeof a === "string" && a.length > 0) }
+          : {}),
       } : undefined,
     };
   }

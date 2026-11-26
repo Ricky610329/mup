@@ -29,7 +29,7 @@ function boot() {
   const source = fs.readFileSync(new URL('../../ui/chat.js', import.meta.url), 'utf8');
   vm.runInContext(source + `
     this.api = { renderChatCard, handleChatFunctionCall, chatHandleDelta, chatHandleCommit, chatHandleDiscard, chatHandleActivity,
-      chatHandleCompose, setThinkingIndicator, chatSendText, chatClearConversation, chatFixEmphasis };
+      chatHandleCompose, chatHandleTrigger, setThinkingIndicator, chatSendText, chatClearConversation, chatFixEmphasis };
     this.state = { messages: () => JSON.stringify(chatMessages) };`, context);
   const api = (context as unknown as { api: Api }).api;
   const rawState = (context as unknown as { state: { messages: () => string } }).state;
@@ -131,16 +131,21 @@ describe('chat dock: tool activity', () => {
   const start = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'start', callId, tool: 'x', ...extra });
   const end = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'end', callId, tool: 'x', ok: true, ms: 420, ...extra });
 
-  it('shows a running row per call and a check with the duration when it ends', () => {
+  it('shows a running row per call and, when it ends, the marker goes and the duration stays', () => {
     start('c1', { mupId: 'mup-slides', fn: 'addSlide' });
     const row = t.doc.querySelector('.act-row')!;
     assert.equal(row.classList.contains('running'), true);
-    assert.equal(row.querySelector('.spinner') !== null, true);
+    assert.equal(row.querySelector('.mark-sq') !== null, true, 'the running step carries the yellow square');
     assert.match(row.textContent ?? '', /Slides.*addSlide/);
     end('c1', { mupId: 'mup-slides', fn: 'addSlide' });
     assert.equal(row.classList.contains('ok'), true);
     assert.equal(row.classList.contains('running'), false);
+    assert.equal(row.querySelector('.mark-sq'), null);
     assert.match(row.querySelector('.act-ms')?.textContent ?? '', /0\.4s/);
+    // columns, not one joined line: the panel's name, the real function name, the duration
+    assert.equal(row.querySelector('.act-name')?.textContent, 'Slides');
+    assert.equal(row.querySelector('.act-fn')?.textContent, 'addSlide');
+    assert.ok(!(row.textContent ?? '').includes('\u00b7'), 'no middle dot between the parts');
   });
 
   it('marks failed calls and stacks consecutive calls in one compact group', () => {
@@ -148,10 +153,11 @@ describe('chat dock: tool activity', () => {
     assert.equal(t.doc.querySelectorAll('.chat-activity').length, 1);
     assert.equal(t.doc.querySelectorAll('.act-row').length, 7);
     assert.equal(t.doc.querySelectorAll('.act-row.err').length, 1);
+    assert.match(t.doc.querySelector('.act-row.err .act-ms')?.textContent ?? '', /失敗/);
     const group = t.doc.querySelector('.chat-activity')!;
     assert.equal(group.classList.contains('has-more'), true);
     assert.equal(t.doc.querySelectorAll('.act-row.collapsed').length, 3, 'only the newest four rows stay visible');
-    assert.match(group.querySelector('.act-more')?.textContent ?? '', /3 earlier steps/);
+    assert.match(group.querySelector('.act-more')?.textContent ?? '', /另有 3 個較早的步驟/);
   });
 
   it('a chat message between two calls starts a new group', () => {
@@ -184,27 +190,27 @@ describe('chat dock: building a panel', () => {
 
   it('walks through guide, writing, checking and done', () => {
     act('start', 'get_panel_authoring_guide');
-    assert.deepEqual(steps(), ['running:Reading the authoring guide']);
+    assert.deepEqual(steps(), ['running:讀取面板撰寫指南']);
     act('end', 'get_panel_authoring_guide', { ok: true, ms: 5 });
-    assert.deepEqual(steps(), ['ok:Reading the authoring guide', 'running:Planning the panel']);
+    assert.deepEqual(steps(), ['ok:讀取面板撰寫指南', 'running:規劃面板']);
     t.api.chatHandleCompose({ type: 'agent-compose', tool: 'create_panel', chars: 4300 });
-    assert.deepEqual(steps().slice(-1), ['running:Writing the panel']);
-    assert.match(t.doc.querySelector('.build-step.running .build-step-sub')?.textContent ?? '', /4\.3k characters/);
+    assert.deepEqual(steps().slice(-1), ['running:撰寫面板']);
+    assert.match(t.doc.querySelector('.build-step.running .build-step-sub')?.textContent ?? '', /4\.3k 字元/);
     act('start', 'create_panel', { mupId: 'gen-quiz' });
-    assert.deepEqual(steps(), ['ok:Reading the authoring guide', 'ok:Writing the panel', 'running:Checking and loading the panel']);
+    assert.deepEqual(steps(), ['ok:讀取面板撰寫指南', 'ok:撰寫面板', 'running:檢查並載入面板']);
     act('end', 'create_panel', { mupId: 'gen-quiz', ok: true, ms: 1500 });
-    assert.deepEqual(steps().slice(-1), ['ok:Quiz is ready']);
+    assert.deepEqual(steps().slice(-1), ['ok:Quiz已就緒']);
     const card = t.doc.querySelector('.chat-build')!;
     assert.equal(card.classList.contains('working'), false);
-    assert.match(card.querySelector('.build-head-text')?.textContent ?? '', /Built Quiz/);
+    assert.match(card.querySelector('.build-head-text')?.textContent ?? '', /已建立「Quiz」/);
   });
 
   it('a failed check turns into a fixing step and a second check', () => {
     act('start', 'create_panel', { mupId: 'gen-quiz' });
     act('end', 'create_panel', { mupId: 'gen-quiz', ok: false });
-    assert.deepEqual(steps(), ['err:The check found problems', 'running:Fixing the problems']);
+    assert.deepEqual(steps(), ['err:檢查發現問題', 'running:修正問題']);
     act('start', 'create_panel', { mupId: 'gen-quiz' });
-    assert.deepEqual(steps().slice(-2), ['ok:Fixing the problems', 'running:Checking the fix']);
+    assert.deepEqual(steps().slice(-2), ['ok:修正問題', 'running:檢查修正']);
     act('end', 'create_panel', { mupId: 'gen-quiz', ok: true });
     assert.equal(t.doc.querySelectorAll('.chat-build').length, 1, 'one card for the whole build');
     assert.equal(t.doc.querySelector('.chat-build')?.classList.contains('working'), false);
@@ -216,6 +222,41 @@ describe('chat dock: building a panel', () => {
     t.api.setThinkingIndicator(false);
     const card = t.doc.querySelector('.chat-build')!;
     assert.equal(card.classList.contains('working'), false);
-    assert.equal(card.querySelector('.spinner'), null);
+    assert.equal(card.querySelector('.mark-sq'), null);
+  });
+});
+
+describe('chat dock: what started a turn, and the empty chat', () => {
+  let t: ReturnType<typeof boot>;
+  beforeEach(() => { t = boot(); });
+  afterEach(() => { t.api.setThinkingIndicator(false); t.dom.window.close(); });
+
+  it('a panel-triggered turn shows one compact line with the panel, that it was the user, and the action summary', () => {
+    t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'user-move', summary: 'User moved e2 to e4' }] });
+    const line = t.doc.querySelector('.chat-trigger')!;
+    assert.equal(line.querySelector('.trg-name')?.textContent, 'Slides');
+    assert.equal(line.querySelector('.trg-what')?.textContent, '你的操作');
+    assert.equal(line.querySelector('.trg-summary')?.textContent, 'User moved e2 to e4');
+    assert.equal(t.state.messages().length, 0, 'it is not chat history');
+    // several batched actions say how many, and show the latest
+    t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'a', summary: 'first' }, { action: 'a', summary: 'second' }] });
+    const second = t.doc.querySelectorAll('.chat-trigger')[1];
+    assert.match(second.querySelector('.trg-what')?.textContent ?? '', /2/);
+    assert.equal(second.querySelector('.trg-summary')?.textContent, 'second');
+  });
+
+  it('the empty chat says what to do in one plain sentence, in Chinese, and hides once something is shown', () => {
+    const empty = t.doc.querySelector('#chatEmpty') as HTMLElement;
+    assert.match(empty.textContent ?? '', /直接說你想做什麼/);
+    assert.equal(empty.querySelector('svg'), null);
+    send(t.api, 'hello');
+    assert.equal(empty.style.display, 'none');
+  });
+
+  it('every visible label of the dock is Traditional Chinese', () => {
+    for (const id of ['chatClearBtn', 'chatHistoryBtn', 'chatCollapseBtn', 'chatSendBtn', 'chatImgBtn', 'chatJump']) {
+      assert.match(t.doc.getElementById(id)?.textContent ?? '', /[\u4e00-\u9fff]/, id);
+    }
+    assert.equal((t.doc.getElementById('chatInput') as HTMLTextAreaElement).placeholder, '輸入訊息');
   });
 });

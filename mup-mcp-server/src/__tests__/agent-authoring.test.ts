@@ -92,11 +92,22 @@ describe("authoring guide", () => {
     assert.ok(guide.split(/\s+/).length < 2500, `guide has ${guide.split(/\s+/).length} words`);
     for (const needle of [
       "strict JSON", "mup.registerFunction", "mup.onReady", "mup.onThemeChange", "mup.updateState", "mup.notifyInteraction",
-      "isError", "mup-sdk.js", "260x260", "localStorage", "prefix",
-      'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif', "13px",
-      "#FFFFFF", "#F8FAFC", "#E2E8F0", "#0F172A", "#475569", "#2563EB", "#DBEAFE", "#1E293B", "#334155", "#F1F5F9", "#60A5FA",
-      "body.dark", "8px", "12px", "inline SVG", "darkMode",
+      "isError", "mup-sdk.js", "230px", "localStorage", "prefix",
+      // the design standard: tokens, type, shapes, the AI's mark and the do-not list
+      "--paper:#F4F5F3", "--ink:#17202C", "--mark:#FFD84A", "--line:#D8DCE0", "--ok:#2F7D5C", "--radius:4px", "body.dark", "--surface:#1A2028",
+      '"Segoe UI Variable Text"', '"Bahnschrift"', "tabular-nums", "13px", "36px", "28px", "inline SVG", "darkMode",
+      "Traditional Chinese", "preferredWidth", "preferredHeight", "2x2", "never for the user's own actions", "Do not use",
+      // real-time reactions
+      "notifications.immediate", '"immediate": ["answer-submitted"]', "notifyInteraction('answer-submitted'",
     ]) assert.ok(guide.includes(needle), `guide misses: ${needle}`);
+    for (const gone of ["Inter,", "#2563EB", "#DBEAFE", "#F8FAFC", "260x260", "accent soft"]) assert.ok(!guide.includes(gone), `guide still carries: ${gone}`);
+  });
+
+  it("states how a panel is sized (preferred size, grown once only without preferredHeight) and that visible text is Traditional Chinese by default", () => {
+    assert.match(guide, /about 220px wide: a new panel gets its preferred size \(default 2x2 cells/);
+    assert.match(guide, /Without preferredHeight, the dashboard grows the panel once/);
+    assert.match(guide, /Traditional Chinese as written in Taiwan by default/);
+    assert.ok(!/every panel starts in a 1x1 cell/.test(guide));
   });
 
   it("only mentions SDK members that exist in ui/mup-sdk.js", () => {
@@ -136,8 +147,8 @@ describe("validatePanelHtml", () => {
     assert.match(errors[0], /document line \d+, column \d+, near: "/);
     assert.match(errors[0], /no comments, no trailing commas/);
     // a trailing comma is located on the right line
-    const trailing = mutate(good(), '"minHeight": 1 }', '"minHeight": 1, }');
-    const line = trailing.split("\n").findIndex((l) => l.includes('"minHeight": 1, }')) + 1;
+    const trailing = mutate(good(), '"preferredHeight": 2 }', '"preferredHeight": 2, }');
+    const line = trailing.split("\n").findIndex((l) => l.includes('"preferredHeight": 2, }')) + 1;
     assert.match(validatePanelHtml(trailing, "counter").errors[0], new RegExp(`document line ${line},`));
     // truncated JSON may carry no position, but is still reported as invalid JSON
     one('<script type="application/mup-manifest">{"name": "x"</script>', /not valid JSON/);
@@ -146,7 +157,7 @@ describe("validatePanelHtml", () => {
   it("stage 2: validateManifest failures are reported", () => {
     one(mutate(good(), '"name": "setCount"', '"name": "getCount"'), /manifest was rejected: duplicate function getCount/);
     one(mutate(good(), '"name": "getCount"', '"name": "1bad"'), /manifest was rejected: invalid function name/);
-    one(mutate(good(), '"name": "Counter",', '"name": "",'), /manifest was rejected: name must be a non-empty string/);
+    one(mutate(good(), '"name": "計數器",', '"name": "",'), /manifest was rejected: name must be a non-empty string/);
   });
 
   it("stage 2: fields the JSON schema requires but validateManifest does not", () => {
@@ -154,10 +165,10 @@ describe("validatePanelHtml", () => {
     one(mutate(good(), '"description": "Return the current counter value.",', ""), /functions\[0\] \("getCount"\)\.description is required/);
     one(mutate(good(), '"inputSchema": { "type": "object", "properties": {} }', '"x": 1'), /functions\[0\] \("getCount"\)\.inputSchema is required/);
     one(mutate(good(), '"inputSchema": { "type": "object", "properties": {} }', '"inputSchema": { "type": "string" }'), /inputSchema\.type must be "object"/);
-    one(mutate(good(), '"grid": { "minWidth": 1, "minHeight": 1 }', '"grid": { "minWidth": 1 }'), /grid\.minHeight is required when "grid" is present/);
-    one(mutate(good(), '"grid": { "minWidth": 1, "minHeight": 1 }', '"grid": { "minWidth": 1.5, "minHeight": 1 }'), /grid\.minWidth must be an integer >= 0/);
+    one(mutate(good(), '"grid": { "minWidth": 1, "minHeight": 1,', '"grid": { "minWidth": 1,'), /grid\.minHeight is required when "grid" is present/);
+    one(mutate(good(), '"grid": { "minWidth": 1, "minHeight": 1,', '"grid": { "minWidth": 1.5, "minHeight": 1,'), /grid\.minWidth must be an integer >= 0/);
     // grid is optional as a whole (the schema only requires its members when it is present)
-    assert.deepEqual(errorsOf(mutate(good(), '  "grid": { "minWidth": 1, "minHeight": 1 },\n', "")), []);
+    assert.deepEqual(errorsOf(mutate(good(), '  "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 2, "preferredHeight": 2 },\n', "")), []);
   });
 
   it("stage 2: the manifest id must be present and equal the create_panel id", () => {
@@ -218,22 +229,22 @@ describe("validatePanelHtml", () => {
     assert.ok(sdk.some((e) => /Remove the <script src="mup-sdk\.js"> tag.*injects the global "mup"/.test(e)), sdk.join("\n"));
     one(withHead('<link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter">'), /<link href="https:\/\/fonts\.googleapis\.com.*loads an external or separate file/);
     one(withHead('<link rel="stylesheet" href="style.css">'), /<link href="style\.css">/);
-    one(mutate(good(), '<div class="label">', '<img src="https://x.test/a.png"><div class="label">'), /<img src="https:\/\/x\.test\/a\.png">/);
+    one(mutate(good(), '<div class="stage">', '<img src="https://x.test/a.png"><div class="stage">'), /<img src="https:\/\/x\.test\/a\.png">/);
     one(mutate(good(), "<style>", "<style>@import url(https://fonts.example/x.css);"), /CSS reference "https:\/\/fonts\.example\/x\.css"/);
-    one(mutate(good(), ".label {", ".label { background: url('bg.png');"), /CSS reference "bg\.png"/);
+    one(mutate(good(), ".stage {", ".label { background: url('bg.png');"), /CSS reference "bg\.png"/);
     one(mutate(good(), "  let count = 0;", "  fetch('https://api.example.com/x');\n  let count = 0;"), /fetch\("https:\/\/api\.example\.com\/x"\) at document line \d+ reaches the network/);
   });
 
   it("stage 5: legitimate references are not flagged (svg namespace, data URIs, fragments, anchors, strings in scripts)", () => {
-    const html = mutate(good(), '<div class="label">', [
+    const html = mutate(good(), '<div class="stage">', [
       '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><use href="#dot"/></svg>',
       '<img src="data:image/png;base64,AAAA">',
       '<a href="https://example.com/docs">docs</a>',
-      '<div class="label">',
+      '<div class="stage">',
     ].join(""));
     const withString = mutate(html, "  let count = 0;", "  const note = '<img src=\"https://example.com/x.png\"> and http://example.com';\n  const ns = document.createElementNS('http://www.w3.org/2000/svg', 'svg');\n  let count = 0;");
     assert.deepEqual(errorsOf(withString), []);
-    assert.deepEqual(errorsOf(mutate(good(), ".label {", ".label { background: url(data:image/svg+xml;base64,AAAA) no-repeat;")), []);
+    assert.deepEqual(errorsOf(mutate(good(), ".stage {", ".label { background: url(data:image/svg+xml;base64,AAAA) no-repeat;")), []);
   });
 
   it("collects independent problems so one retry can fix them all", () => {
@@ -377,7 +388,7 @@ describe("create_panel", () => {
     const r = await tools.execute(create("counter", good()));
     assert.equal(r.isError, false, text(r));
     assert.equal(r.mupId, "counter");
-    assert.match(text(r), /Panel "counter" \(Counter\) created and loaded/);
+    assert.match(text(r), /Panel "counter" \(計數器\) created and loaded/);
     assert.match(text(r), /counter__getCount\(\) - Return the current counter value\./);
     assert.match(text(r), /counter__setCount\(value: integer\)/);
     assert.match(text(r), /demonstrate the panel/);
@@ -437,10 +448,10 @@ describe("create_panel", () => {
     const { tools, manager, bridge } = setup();
     await tools.execute(guideCall);
     await tools.execute(create("counter", good()));
-    const v2 = mutate(good(), "Count</div>", "Total</div>");
+    const v2 = mutate(good(), "目前為 0</div>", "Total</div>");
     const r = await tools.execute(create("counter", v2));
     assert.equal(r.isError, false, text(r));
-    assert.match(text(r), /Panel "counter" \(Counter\) updated with this new version .* and loaded/);
+    assert.match(text(r), /Panel "counter" \(計數器\) updated with this new version .* and loaded/);
     assert.equal(fs.readFileSync(path.join(genDir, "counter.html"), "utf8"), v2);
     assert.ok(stripReporter(manager.get("counter")!.html).includes("Total</div>"));
     assert.equal(manager.getCatalog().filter((e) => e.manifest.id === "counter").length, 1);

@@ -131,7 +131,7 @@
 | `author` | string | — | 作者名稱。 |
 | `icon` | string | — | 圖示的 URL 或 data URI。 |
 | `multiInstance` | boolean | `false` | 允許此 MUP 的多個實例。 |
-| `notifications` | object | — | 預設通知層級設定。包含 `level`（`"immediate"` \| `"notify"` \| `"silent"`）和 `overridable`（boolean）。 |
+| `notifications` | object | — | 預設通知層級設定。包含 `level`（`"immediate"` \| `"notify"` \| `"silent"`）和 `overridable`（boolean），另可選 `immediate`（即時傳遞的互動 action 名稱陣列，見「即時動作」）。 |
 
 ---
 
@@ -426,6 +426,14 @@ MUP 可以在 manifest 中宣告通知層級，控制 host 如何將互動事件
 若 manifest 省略 `notifications`，MUP 預設為 `notify`，且 `overridable: true`。
 
 **防止自我通知：** 當 LLM 呼叫某個 MUP 的函式時，該 MUP 在呼叫期間產生的互動事件應被抑制，避免循環通知。
+
+**即時動作（`notifications.immediate`，選用）：** MUP 可以只把特定的互動動作標為即時，而不必讓它回報的所有互動都變成緊急。`immediate` 是 `action` 名稱的陣列（也就是 `notifyInteraction` 的第一個參數）：
+
+```json
+{ "notifications": { "level": "notify", "overridable": true, "immediate": ["user-move"] } }
+```
+
+當 MUP 回報的互動，其 `action` 在清單中，支援此欄位的 host 會把這一筆互動當作 `immediate`：立刻交給 LLM，LLM 應立即回應（同一個 MUP 短時間內連續的幾筆會合併成一個回合）。無論該 MUP 的層級是什麼都適用，唯一的例外是層級為 `silent`：靜音的 MUP 仍然保持靜音。其他動作照原本的層級傳遞。防止自我通知的規則仍然成立：LLM 呼叫該 MUP 期間及剛結束後，MUP 回報的互動不會被傳遞。請只用在需要立刻回應的少數動作（一步棋、計時結束、一次選取），不要用在一般編輯。不認得此欄位的 host 會直接忽略。Agent host（`mup-agent`）已實作；MCP 入口（`mup-mcp-server`）尚未實作，會依 MUP 的層級處理清單中的動作。
 
 ```javascript
 // 聊天 MUP：永遠 immediate，不可覆蓋

@@ -1,13 +1,10 @@
 // ---- Theme ----
-const sunIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>';
-const moonIcon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/></svg>';
-
 function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('mup-theme', theme);
   const btn = document.getElementById('themeToggleBtn');
-  btn.innerHTML = theme === 'dark' ? sunIcon : moonIcon;
-  btn.title = theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+  btn.textContent = theme === 'dark' ? '淺色' : '深色';
+  btn.title = theme === 'dark' ? '切換為淺色模式' : '切換為深色模式';
 }
 applyTheme(localStorage.getItem('mup-theme') || 'light');
 document.getElementById('themeToggleBtn').addEventListener('click', () => {
@@ -62,14 +59,42 @@ function flushBatch() {
 
 function escapeHtml(text) { return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
-// ---- Event Badges (toasts) ----
-function addEventBadge(mupName, summary) {
+// ---- Notices (errors, warnings, and a note when a message is sent while the chat is hidden) ----
+// kind: 'error' draws the text in the error colour and keeps it a little longer.
+function addEventBadge(label, text, kind) {
   const badge = document.createElement('div');
-  const isError = mupName === 'Error';
+  const isError = kind === 'error';
   badge.className = isError ? 'event-badge error' : 'event-badge';
-  badge.textContent = `${mupName}: ${summary}`;
+  badge.textContent = label ? `${label}：${text}` : String(text);
   eventBadges.appendChild(badge);
-  setTimeout(() => badge.remove(), isError ? 5000 : 3000);
+  setTimeout(() => badge.remove(), isError ? 6000 : 4000);
+}
+
+// Rename in place (the sandbox-free dashboard could use prompt(), but an inline field is quieter).
+function inlineRename(el, current, commit, inputClass, allowEmpty) {
+  if (el.querySelector('input')) return;
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.className = inputClass;
+  input.value = current;
+  input.setAttribute('aria-label', '重新命名');
+  el.textContent = '';
+  el.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = (ok) => {
+    if (done) return;
+    done = true;
+    const v = input.value.trim();
+    const changed = ok && v !== current && (allowEmpty || v);
+    el.textContent = changed ? v : current;
+    if (changed) commit(v);
+  };
+  input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && !e.isComposing) finish(true); else if (e.key === 'Escape') finish(false); });
+  input.addEventListener('blur', () => finish(true));
+  input.addEventListener('pointerdown', (e) => e.stopPropagation());
+  input.addEventListener('click', (e) => e.stopPropagation());
 }
 
 // ---- Save Indicator ----
@@ -217,8 +242,8 @@ let _reconnectDelay = 1000;
 const _maxReconnectDelay = 30000;
 
 function setConnectionStatus(state) {
-  statusDot.className = "status-dot " + state;
-  statusDot.title = state === 'connected' ? 'Connected' : state === 'connecting' ? 'Connecting' : 'Disconnected';
+  statusDot.className = "status-sq " + state;
+  statusDot.title = state === 'connected' ? '已連線' : state === 'connecting' ? '連線中' : '連線中斷';
 }
 
 function connect() {
@@ -269,7 +294,7 @@ function clearAllMupWidgets() {
 function handleServerMessage(msg) {
   switch (msg.type) {
     case "mup-catalog": catalog = msg.catalog; renderLibrary(); updateEmptyState(); break;
-    case "error": addEventBadge("Error", msg.message || "Unknown error"); break;
+    case "error": addEventBadge("錯誤", msg.message || "發生未知的錯誤", 'error'); break;
     case "folder-tree":
       folderTree = msg.tree || [];
       if (msg.path) setLibraryPath(msg.path);
@@ -291,10 +316,10 @@ function handleServerMessage(msg) {
       break;
     case "mups-path-changed": setLibraryPath(msg.path); break;
     case "mups-path-error":
-      addEventBadge("Error", (msg.errors || []).join("; "));
+      addEventBadge("錯誤", (msg.errors || []).join("；"), 'error');
       break;
     case "mups-path-warnings":
-      addEventBadge("Warning", (msg.warnings || []).join("; "));
+      addEventBadge("提醒", (msg.warnings || []).join("；"));
       break;
     case "set-layout":
       if (grid && msg.layout) {
@@ -334,6 +359,9 @@ function handleServerMessage(msg) {
     case "agent-compose":
       chatHandleCompose(msg);
       break;
+    case "agent-trigger":
+      chatHandleTrigger(msg);
+      break;
     case "chat-delta": chatHandleDelta(msg.text); break;
     case "chat-commit": chatHandleCommit(); break;
     case "chat-discard": chatHandleDiscard(); break;
@@ -357,7 +385,7 @@ function handleServerMessage(msg) {
 }
 
 // ---- AI activity on panels ----
-// While the AI has a call in flight on a panel, its widget carries .ai-operating (outline + header badge).
+// While the AI has a call in flight on a panel, its widget carries .ai-operating (the highlighter on the panel's edge).
 // A call can finish in milliseconds, so the mark stays visible for a minimum time.
 const AI_MARK_MIN_MS = 800;
 const aiOperating = new Map(); // mupId -> { count, since, timer }
@@ -404,11 +432,17 @@ function ensurePanelVisible(mupId, flash) {
   const r = item.getBoundingClientRect();
   const visible = Math.max(0, Math.min(r.bottom, d.bottom) - Math.max(r.top, d.top));
   if (visible < Math.min(r.height, d.height) * 0.7) item.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  if (flash) {
-    const content = item.querySelector('.grid-stack-item-content');
-    content.classList.remove('mup-flash'); void content.offsetWidth; content.classList.add('mup-flash');
-    setTimeout(() => content.classList.remove('mup-flash'), 1500);
-  }
+  if (flash) flashPanel(item, 'mup-locate', 1500);
+}
+
+// A short mark on a panel's edge: 'mup-new' (yellow) for what the AI just opened, 'mup-locate' (ink) when the person asked to see a panel.
+function flashPanel(item, cls, ms) {
+  const content = item.querySelector('.grid-stack-item-content');
+  if (!content) return;
+  content.classList.remove('mup-new', 'mup-locate');
+  void content.offsetWidth;
+  content.classList.add(cls);
+  setTimeout(() => content.classList.remove(cls), ms);
 }
 
 const aiCalls = new Map(); // callId -> mupId (so "end" marks the same panel "start" did)
@@ -484,10 +518,9 @@ function createPanelWidget(mupId, html, manifest) {
   el.innerHTML = `
     <div class="grid-stack-item-content">
       <div class="mup-card-header">
-        <span class="mup-name" title="Click to rename">${escapeHtml(displayName)}</span>
-        <span class="mup-ai-badge" title="The AI is operating this panel"><span class="spinner"></span>AI</span>
+        <span class="mup-name" title="點擊重新命名">${escapeHtml(displayName)}</span>
         <span class="mup-header-spacer"></span>
-        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="Remove" aria-label="Remove panel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="關閉面板" aria-label="關閉面板"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="mup-card-body"${manifest.darkMode ? ' data-dark-mode' : ''}>
         <iframe title="${escapeHtml(displayName)}" sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
@@ -504,26 +537,22 @@ function createPanelWidget(mupId, html, manifest) {
   const nameEl = el.querySelector('.mup-name');
   nameEl.addEventListener('pointerdown', (e) => e.stopPropagation());
   nameEl.addEventListener('click', () => {
-    const current = nameEl.textContent;
-    const newName = prompt('Rename panel:', current);
-    if (newName && newName !== current) {
-      nameEl.textContent = newName;
+    inlineRename(nameEl, nameEl.textContent, (newName) => {
       const mup = mups.get(mupId);
       if (mup) mup.customName = newName;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "rename-mup", mupId, customName: newName }));
       }
-    }
+    }, 'mup-name-input');
   });
 
   const animate = !_restoring;
   const widget = grid.makeWidget(el);
   debouncedSaveGrid();
+  // A panel the AI opened or built gets the highlighter on its edge; one the person opened from the drawer does not (they saw their own hand).
   if (animate) {
-    const content = widget.querySelector('.grid-stack-item-content');
-    content.classList.add('mup-enter');
-    content.addEventListener('animationend', (e) => { if (e.animationName === 'mup-glow') content.classList.remove('mup-enter'); });
-    setTimeout(() => content.classList.remove('mup-enter'), 2600);
+    if (typeof libConsumeUserOpen === 'function' && libConsumeUserOpen()) flashPanel(widget, 'mup-locate', 1500);
+    else flashPanel(widget, 'mup-new', 2800);
   }
   if (aiOperating.has(mupId)) applyOperatedClass(mupId, true);
 
@@ -592,7 +621,7 @@ function setupMupIframe(mupId, manifest, iframe, html) {
   iframe.onerror = () => {
     URL.revokeObjectURL(blobUrl);
     const body = iframe.parentElement;
-    if (body) body.innerHTML = '<div style="padding:12px;color:#c00;">Failed to load MUP</div>';
+    if (body) body.innerHTML = '<div class="mup-load-error">面板載入失敗</div>';
   };
 
   iframe.src = blobUrl;
@@ -648,7 +677,6 @@ function handleMupMessage(mupId, mupName, data) {
     if (data.method === "notifications/state/update") {
       queueMsg({ type: "state", mupId, summary: data.params?.summary || "", data: data.params?.data });
     } else if (data.method === "notifications/interaction") {
-      addEventBadge(mupName, data.params?.summary || data.params?.action);
       queueMsg({ type: "interaction", mupId, action: data.params?.action || "", summary: data.params?.summary || "", data: data.params?.data });
     } else if (data.method === "notifications/event") {
       queueMsg({ type: "mup-event", mupId, event: data.params?.event || "", data: data.params?.data });
@@ -737,18 +765,18 @@ let workspaceName = '';
 
 function setWorkspaceName(name) {
   workspaceName = name || '';
-  if (headerTitle) headerTitle.textContent = workspaceName || 'MUP Panel';
-  document.title = workspaceName ? `${workspaceName} — MUP Panel` : 'MUP Panel (MCP)';
+  if (headerTitle) headerTitle.textContent = workspaceName || 'MUP 工作區';
+  document.title = workspaceName ? `${workspaceName} - MUP` : 'MUP 面板';
 }
 
 if (headerTitle) {
   headerTitle.addEventListener('click', () => {
-    const name = prompt('Workspace name:', workspaceName);
-    if (name === null) return;
-    setWorkspaceName(name);
-    if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ type: "rename-workspace", name }));
-    }
+    inlineRename(headerTitle, workspaceName || 'MUP 工作區', (name) => {
+      setWorkspaceName(name);
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "rename-workspace", name }));
+      }
+    }, 'header-title-input', false);
   });
 }
 

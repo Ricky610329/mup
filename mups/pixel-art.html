@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Pixel Art</title>
+  <title>像素畫</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "Pixel Art",
+    "name": "像素畫",
     "description": "Pixel art canvas shared by a human and an AI. The user paints with pencil, eraser, fill and eyedropper and a 16-colour palette; you draw with the functions below; both act on the same grid. Canvas is 4-64 pixels per side (default 16x16). Coordinates are 0-based: (0,0) is the top-left pixel, x grows to the right, y grows down. COLOURS are accepted everywhere in any of these forms: hex ('#f00', '#ff0000'), CSS names ('red', 'skyblue', 'darkorange'), rgb()/hsl() strings, or a palette index 0-15 as a number or digit string. Palette: 0 black #000000, 1 dark blue #1d2b53, 2 dark purple #7e2553, 3 dark green #008751, 4 brown #ab5236, 5 dark gray #5f574f, 6 light gray #c2c3c7, 7 white #fff1e8, 8 red #ff004d, 9 orange #ffa300, 10 yellow #ffec27, 11 green #00e436, 12 blue #29adff, 13 lavender #83769c, 14 pink #ff77a8, 15 peach #ffccaa (setPalette changes it). null, '' or 'transparent' means transparent/erase. Fastest way to draw a whole sprite: drawGrid with one string per row (one character per pixel) plus a colorMap. Typical flow: setCanvas -> drawGrid or drawPattern (both return a preview image) -> drawRect / drawLine / drawCircle / fill for details -> preview to check your work -> getCanvas to read the canvas back as text -> edit. Pixels you draw are highlighted in blue for a few seconds; when the user paints you are told what they painted.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
@@ -200,152 +200,166 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #FFFFFF; --subtle: #F8FAFC; --inset: #F1F5F9;
-      --border: #E2E8F0; --border-strong: #CBD5E1;
-      --text: #0F172A; --text-2: #475569; --muted: #94A3B8;
-      --accent: #2563EB; --accent-hover: #1D4ED8; --accent-soft: #DBEAFE;
-      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-      --checker-a: #ffffff; --checker-b: #dcdcdc;
-      --shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 6px 18px -6px rgba(15, 23, 42, .22);
+      --paper: #F4F5F3; --surface: #FFFFFF; --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0; --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --float: 0 8px 24px rgba(15, 23, 32, .14);
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+      /* the canvas keeps its own materials: the transparency checkerboard of the original */
+      --checker-a: #ffffff; --checker-b: #d4d4d4; --grid-line: rgba(0, 0, 0, .2);
     }
     body.dark {
-      --bg: #0F172A; --subtle: #1E293B; --inset: #0B1220;
-      --border: #334155; --border-strong: #475569;
-      --text: #F1F5F9; --text-2: #94A3B8; --muted: #64748B;
-      --accent: #60A5FA; --accent-hover: #93C5FD; --accent-soft: #1E3A5F;
-      --checker-a: #2a2f3a; --checker-b: #1d212b;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .5), 0 6px 18px -6px rgba(0, 0, 0, .7);
+      --paper: #12161C; --surface: #1A2028; --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
+      --checker-a: #282828; --checker-b: #1e1e1e; --grid-line: rgba(255, 255, 255, .14);
     }
 
     html, body { width: 100%; height: 100%; }
     body {
       display: flex; flex-direction: column; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font: 13px/1.4 var(--font);
-      transition: background 140ms, color 140ms;
+      background: var(--surface); color: var(--ink);
+      font: 13px/1.5 var(--font-ui);
     }
     svg { display: block; flex: none; }
-    button { font: inherit; color: inherit; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button, select, input { font: inherit; color: inherit; }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* ---- Toolbar (single 40px row) ---- */
-    .toolbar {
-      flex: none; height: 40px; display: flex; align-items: center; gap: 4px; padding: 0 12px;
-      background: var(--bg); border-bottom: 1px solid var(--border); overflow: hidden; white-space: nowrap;
-    }
-    .tb-title { display: flex; align-items: center; gap: 8px; font-weight: 600; margin-right: 8px; }
-    .tb-title svg { color: var(--accent); }
+    /* ---- Tool row ---- */
+    .toolrow { flex: none; height: 36px; display: flex; align-items: center; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--line); min-width: 0; white-space: nowrap; }
     .group { display: flex; align-items: center; gap: 4px; }
-    .tb-label { color: var(--muted); font-size: 12px; user-select: none; margin-right: 2px; }
-    .sep { width: 1px; height: 18px; background: var(--border); margin: 0 6px; flex: none; }
+    .sep { flex: none; width: 1px; height: 16px; background: var(--line); margin: 0 6px; }
     .spacer { flex: 1; min-width: 0; }
     .btn {
-      flex: none; width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center;
-      border: 1px solid transparent; background: transparent; color: var(--text-2); border-radius: 8px; cursor: pointer;
-      transition: background 140ms, border-color 140ms, color 140ms;
+      flex: none; height: 28px; min-width: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); cursor: pointer; white-space: nowrap;
     }
-    .btn:hover:not(:disabled) { background: var(--inset); color: var(--text); }
-    .btn:disabled { opacity: .4; cursor: default; }
-    .btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
-    .zoom-val { min-width: 34px; text-align: center; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); font-size: 12px; }
-    select.select {
-      height: 28px; padding: 0 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); color: var(--text);
-      font: inherit; font-size: 12px; cursor: pointer; transition: border-color 140ms;
-    }
-    select.select:hover { border-color: var(--border-strong); }
+    .btn:hover:not(:disabled) { border-color: var(--line-strong); }
+    .btn:disabled { color: var(--ink-3); cursor: default; }
+    .btn.icon { padding: 0; }
+    .btn.bare { border-color: transparent; background: transparent; color: var(--ink-2); }
+    .btn.bare:hover:not(:disabled) { border-color: transparent; color: var(--ink); }
+    .btn[aria-pressed="true"] { background: var(--paper); border-color: var(--ink); font-weight: 600; }
+    .tool { min-width: 52px; }
+    select.sel { height: 28px; padding: 0 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); cursor: pointer; display: none; max-width: 84px; }
+    select.sel:hover { border-color: var(--line-strong); }
+
+    /* ---- Menu (more) ---- */
+    .menu { position: fixed; z-index: 20; display: none; min-width: 188px; padding: 4px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); }
+    .menu.open { display: block; }
+    .menu .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 12px; min-height: 32px; }
+    .menu .row + .row, .menu hr + .row { }
+    .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+    .menu .lbl { color: var(--ink-2); }
+    .menu .sizes { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 12px 8px; }
+    .menu .sizes .btn { height: 24px; padding: 0 6px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+    .menu .item { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 0 12px; height: 32px; border: 0; background: transparent; cursor: pointer; text-align: left; }
+    .menu .item:hover { background: var(--paper); }
+    .menu .item:disabled { color: var(--ink-3); cursor: default; background: transparent; }
+    .menu .only-xs { display: none; }
+    .toggle { flex: none; position: relative; width: 28px; height: 16px; border-radius: 8px; background: var(--line-strong); }
+    .toggle::after { content: ''; position: absolute; left: 2px; top: 2px; width: 12px; height: 12px; border-radius: 50%; background: var(--surface); }
+    .item[aria-checked="true"] .toggle { background: var(--ink); }
+    .item[aria-checked="true"] .toggle::after { left: 14px; }
 
     /* ---- Canvas area ---- */
-    .canvas-area { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--inset); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; transition: background 140ms; }
+    .canvas-area { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--paper); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
     .canvas-area.hand { cursor: grab; }
     .canvas-area.panning { cursor: grabbing; }
     .canvas-area.pick { cursor: copy; }
-    .canvas-wrap {
-      position: absolute; box-shadow: var(--shadow); border-radius: 2px;
-      background-color: var(--checker-b);
-      background-image:
-        linear-gradient(45deg, var(--checker-a) 25%, transparent 25%),
-        linear-gradient(-45deg, var(--checker-a) 25%, transparent 25%),
-        linear-gradient(45deg, transparent 75%, var(--checker-a) 75%),
-        linear-gradient(-45deg, transparent 75%, var(--checker-a) 75%);
-    }
+    /* One bitmap per layer, sized in device pixels: pixels, checkerboard, grid and frame share one origin and one cell size. */
+    .canvas-wrap { position: absolute; }
     #pixelCanvas, #gridOverlay { display: block; image-rendering: pixelated; }
     #gridOverlay { position: absolute; left: 0; top: 0; pointer-events: none; }
 
-    /* ---- Bottom bar: palette + status ---- */
-    .bottombar { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px; background: var(--bg); border-top: 1px solid var(--border); min-height: 36px; }
-    .palette { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-    .swatch {
-      width: 20px; height: 20px; border-radius: 6px; border: 1px solid rgba(15, 23, 42, .25); cursor: pointer; padding: 0;
-      transition: transform 120ms, box-shadow 140ms;
-    }
-    body.dark .swatch { border-color: rgba(255, 255, 255, .25); }
-    .swatch:hover { transform: scale(1.12); }
-    .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
-    .custom { position: relative; width: 20px; height: 20px; border-radius: 6px; border: 1px dashed var(--border-strong); overflow: hidden; cursor: pointer; flex: none; background: conic-gradient(red, yellow, lime, aqua, blue, magenta, red); }
-    .custom input { position: absolute; inset: -6px; width: 40px; height: 40px; opacity: 0; cursor: pointer; }
-    .status { margin-left: auto; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .status .msg { overflow: hidden; text-overflow: ellipsis; }
-    .status .msg.ai { background: var(--accent); color: #fff; padding: 1px 8px; border-radius: 999px; font-weight: 600; }
-    .status .coord { color: var(--muted); min-width: 52px; text-align: right; }
-    .cur { flex: none; width: 20px; height: 20px; border-radius: 6px; border: 2px solid var(--text); box-shadow: 0 0 0 2px var(--bg); }
+    /* empty state: a sentence and two example requests, left-aligned, shown only while nothing is painted */
+    .hint { position: absolute; left: 16px; top: 16px; z-index: 2; max-width: calc(100% - 32px); padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); color: var(--ink-2); pointer-events: none; }
+    .hint p + p { margin-top: 4px; }
+    .hint .ex { color: var(--ink); }
 
-    @media (max-width: 719px) { .tb-title span, .tb-label { display: none; } .tb-title { margin-right: 4px; } }
-    @media (max-width: 599px) { .hide-md { display: none !important; } }
-    @media (max-width: 519px) { .status .msg { display: none; } }
-    @media (max-width: 479px) { .hide-sm { display: none !important; } .toolbar { padding: 0 8px; } .bottombar { padding: 6px 8px; } }
-    @media (max-width: 339px) {
-      .hide-xs, .tb-title { display: none !important; }
-      .toolbar { gap: 2px; padding: 0 6px; }
-      .btn { width: 26px; height: 26px; }
-      .status, .cur { display: none; }
-      .bottombar { padding: 5px 6px; min-height: 0; }
-      .palette { gap: 3px; }
-      .swatch, .custom { width: 16px; height: 16px; border-radius: 5px; }
+    /* ---- Palette ---- */
+    .palettebar { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--line); }
+    .palette { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; flex: 1; }
+    .swatch { width: 20px; height: 20px; border-radius: 2px; border: 1px solid rgba(23, 32, 44, .3); cursor: pointer; padding: 0; }
+    body.dark .swatch { border-color: rgba(233, 237, 242, .3); }
+    .swatch:hover { border-color: var(--ink); }
+    .swatch[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; border-color: transparent; }
+    .cur { flex: none; width: 24px; height: 24px; border-radius: 2px; border: 1px solid var(--line-strong); }
+    .custom { position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; background: var(--surface); }
+    .custom:hover { border-color: var(--line-strong); }
+    .custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+    /* ---- Status line ---- */
+    .statusline { flex: none; height: 24px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; min-width: 0; }
+    .statusline .msg { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .statusline .markdot { flex: none; width: 8px; height: 8px; background: var(--mark); box-shadow: 0 0 0 1px var(--ink); display: none; }
+    .statusline.note .markdot { display: block; }
+    .statusline.note .msg { color: var(--ink); }
+    .statusline .coord { flex: none; min-width: 44px; color: var(--ink-3); }
+    .statusline .zoom { flex: none; display: flex; align-items: center; gap: 2px; margin-left: auto; }
+    .statusline .zoom .btn { height: 20px; min-width: 20px; padding: 0 4px; font-size: 12px; }
+    .zoom-val { min-width: 34px; text-align: center; color: var(--ink); }
+
+    @media (max-width: 439px) {
+      .tool { display: none; }
+      select.sel { display: block; }
+      .toolrow .sep { display: none; }
+    }
+    @media (max-width: 359px) { .toolrow { padding: 0 8px; } .palettebar, .statusline { padding-left: 8px; padding-right: 8px; } .statusline .coord { display: none; } }
+    @media (max-width: 279px) {
+      #btnRedo { display: none; }
+      .menu .only-xs { display: flex; }
+      .statusline .msg { display: none; }
+      .statusline .zoom { margin-left: 0; }
+      .statusline .fit { display: none; }
+      .swatch, .cur { width: 16px; height: 16px; }
+      .palettebar { gap: 6px; padding-top: 6px; padding-bottom: 6px; }
     }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <div class="tb-title">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1" opacity=".45"/><rect x="9" y="9" width="6" height="6" rx="1" opacity=".7"/><rect x="3" y="15" width="6" height="6" rx="1" opacity=".45"/><rect x="15" y="15" width="6" height="6" rx="1"/></svg>
-      <span>Pixel Art</span>
-    </div>
-    <div class="group" role="toolbar" aria-label="Tools">
-      <button class="btn" id="toolPencil" data-tool="pencil" type="button" title="Pencil (B)" aria-label="Pencil" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/></svg></button>
-      <button class="btn" id="toolEraser" data-tool="eraser" type="button" title="Eraser (E)" aria-label="Eraser" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg></button>
-      <button class="btn" id="toolFill" data-tool="fill" type="button" title="Fill (G)" aria-label="Fill" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg></button>
-      <button class="btn" id="toolPick" data-tool="pick" type="button" title="Pick colour (I)" aria-label="Pick colour" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.400-3.400a2.100 2.100 0 1 1 3 3L18 9l.4.4a2.100 2.100 0 1 1-3 3l-3.800-3.800a2.100 2.100 0 1 1 3-3l.4.4Z"/></svg></button>
-      <button class="btn hide-xs" id="toolHand" data-tool="hand" type="button" title="Move the view (H; or hold Space, or use the middle/right mouse button)" aria-label="Move view" aria-pressed="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2"/><path d="M10 10.500V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.800 0-4.500-.86-5.990-2.340l-3.600-3.600a2 2 0 0 1 2.830-2.820L7 15"/></svg></button>
-    </div>
-    <div class="sep hide-xs"></div>
-    <div class="group">
-      <button class="btn" id="btnUndo" type="button" title="Undo (Ctrl+Z)" aria-label="Undo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button>
-      <button class="btn hide-xs" id="btnRedo" type="button" title="Redo (Ctrl+Y)" aria-label="Redo"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.500a5.500 5.500 0 0 0 0 11H13"/></svg></button>
-      <button class="btn hide-sm" id="btnClear" type="button" title="Clear the canvas" aria-label="Clear canvas"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg></button>
-    </div>
-    <div class="spacer"></div>
-    <div class="group hide-sm">
-      <span class="tb-label">Canvas</span>
-      <select class="select" id="sizeSelect" aria-label="Canvas size">
-        <option value="8">8x8</option>
-        <option value="16" selected>16x16</option>
-        <option value="32">32x32</option>
-        <option value="48">48x48</option>
-        <option value="64">64x64</option>
+  <div class="toolrow">
+    <div class="group" role="toolbar" aria-label="工具">
+      <button class="btn tool" id="toolPencil" data-tool="pencil" type="button" title="鉛筆（B）" aria-pressed="true">鉛筆</button>
+      <button class="btn tool" id="toolEraser" data-tool="eraser" type="button" title="橡皮擦（E）" aria-pressed="false">橡皮擦</button>
+      <button class="btn tool" id="toolFill" data-tool="fill" type="button" title="填色（G）" aria-pressed="false">填色</button>
+      <button class="btn tool" id="toolPick" data-tool="pick" type="button" title="吸色（I）" aria-pressed="false">吸色</button>
+      <button class="btn tool" id="toolHand" data-tool="hand" type="button" title="移動視圖（H；也可按住空白鍵，或用滑鼠中鍵、右鍵拖曳）" aria-pressed="false">移動</button>
+      <select class="sel" id="toolSelect" aria-label="工具">
+        <option value="pencil">鉛筆</option>
+        <option value="eraser">橡皮擦</option>
+        <option value="fill">填色</option>
+        <option value="pick">吸色</option>
+        <option value="hand">移動</option>
       </select>
     </div>
-    <div class="sep hide-sm"></div>
-    <div class="group hide-md">
-      <span class="tb-label">Zoom</span>
-      <button class="btn" id="zoomOut" type="button" title="Zoom out" aria-label="Zoom out"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-      <span class="zoom-val" id="zoomDisplay">x8</span>
-      <button class="btn" id="zoomIn" type="button" title="Zoom in" aria-label="Zoom in"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
-    </div>
+    <div class="sep"></div>
     <div class="group">
-      <button class="btn hide-xs" id="zoomFit" type="button" title="Fit to panel" aria-label="Fit"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
-      <button class="btn" id="gridToggle" type="button" title="Toggle grid" aria-label="Toggle grid" aria-pressed="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg></button>
+      <button class="btn icon bare" id="btnUndo" type="button" title="復原（Ctrl+Z）" aria-label="復原"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg></button>
+      <button class="btn icon bare" id="btnRedo" type="button" title="重做（Ctrl+Y）" aria-label="重做"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.500a5.500 5.500 0 0 0 0 11H13"/></svg></button>
     </div>
+    <div class="spacer"></div>
+    <button class="btn" id="btnMore" type="button" aria-haspopup="true" aria-expanded="false">更多</button>
+  </div>
+
+  <div class="menu" id="menu" role="menu">
+    <div class="row"><span class="lbl">畫布大小</span><span class="num" id="sizeNow"></span></div>
+    <div class="sizes" id="sizes">
+      <button class="btn" type="button" data-size="8" aria-pressed="false">8×8</button>
+      <button class="btn" type="button" data-size="16" aria-pressed="true">16×16</button>
+      <button class="btn" type="button" data-size="32" aria-pressed="false">32×32</button>
+      <button class="btn" type="button" data-size="48" aria-pressed="false">48×48</button>
+      <button class="btn" type="button" data-size="64" aria-pressed="false">64×64</button>
+    </div>
+    <hr>
+    <button class="item" id="gridToggle" type="button" role="menuitemcheckbox" aria-checked="true"><span>顯示格線</span><span class="toggle"></span></button>
+    <button class="item" id="zoomFitItem" type="button" role="menuitem"><span>縮放至符合</span></button>
+    <button class="item only-xs" id="redoItem" type="button" role="menuitem"><span>重做</span></button>
+    <hr>
+    <button class="item" id="btnClear" type="button" role="menuitem"><span>清除畫布</span></button>
   </div>
 
   <div class="canvas-area" id="canvasArea">
@@ -353,12 +367,24 @@
       <canvas id="pixelCanvas"></canvas>
       <canvas id="gridOverlay"></canvas>
     </div>
+    <div class="hint" id="hint"><p>這是一塊像素畫布，你和 AI 一起畫。</p><p class="ex">「幫我畫一隻 16×16 的小貓」</p><p class="ex">「把天空改成夕陽的顏色」</p></div>
   </div>
 
-  <div class="bottombar">
-    <span class="cur" id="curColor" title="Current colour"></span>
-    <div class="palette" id="palette" role="group" aria-label="Palette"></div>
-    <div class="status"><span class="msg" id="statusText">Ready</span><span class="coord" id="coordText"></span></div>
+  <div class="palettebar">
+    <span class="cur" id="curColor" title="目前的顏色"></span>
+    <div class="palette" id="palette" role="group" aria-label="調色盤"></div>
+  </div>
+
+  <div class="statusline" id="statusLine">
+    <i class="markdot"></i>
+    <span class="msg" id="statusText"></span>
+    <span class="coord num" id="coordText"></span>
+    <div class="zoom">
+      <button class="btn bare" id="zoomOut" type="button" title="縮小" aria-label="縮小"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <span class="zoom-val num" id="zoomDisplay">×8</span>
+      <button class="btn bare" id="zoomIn" type="button" title="放大" aria-label="放大"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 12h14M12 5v14"/></svg></button>
+      <button class="btn bare fit" id="zoomFit" type="button" title="縮放至符合視窗">適合</button>
+    </div>
   </div>
 
   <script>
@@ -370,7 +396,7 @@
     // State
     // =====================================================================
     const DEFAULT_PALETTE = ['#000000', '#1d2b53', '#7e2553', '#008751', '#ab5236', '#5f574f', '#c2c3c7', '#fff1e8', '#ff004d', '#ffa300', '#ffec27', '#00e436', '#29adff', '#83769c', '#ff77a8', '#ffccaa'];
-    const MIN_SIZE = 4, MAX_SIZE = 64, HIST_MAX = 80, FRESH_MS = 3200;
+    const MIN_SIZE = 4, MAX_SIZE = 64, HIST_MAX = 80, FRESH_MS = 2800;
     const INDEX_CHARS = '0123456789abcdefghijklmnopqrstuv';
     const LEGEND_CHARS = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ';
     let W = 16, H = 16;
@@ -538,49 +564,77 @@
     // =====================================================================
     // Rendering
     // =====================================================================
+    // Everything on the canvas is laid out in device pixels, so pixels, checkerboard, grid and frame share one
+    // origin and one whole-number cell size at every zoom, canvas size and display scale (including 125% / 150%).
+    let dpr = 1, cell = 8, F = 1;           // device pixels per art pixel, and the thickness of frame and grid lines
+    function metrics() {
+      dpr = window.devicePixelRatio || 1;
+      cell = Math.max(1, Math.round(zoom * dpr));
+      F = Math.max(1, Math.floor(dpr + 0.25));
+    }
+    const cssW = () => (W * cell + 2 * F) / dpr, cssH = () => (H * cell + 2 * F) / dpr;
+    const colors = { frame: '#AEB6C0', ca: '#ffffff', cb: '#d4d4d4', grid: 'rgba(0,0,0,0.2)', mark: '#FFD84A', ink: '#17202C' };
+    function readColors() {
+      const cs = getComputedStyle(document.body), v = (n) => cs.getPropertyValue(n).trim();
+      colors.frame = v('--line-strong'); colors.ca = v('--checker-a'); colors.cb = v('--checker-b'); colors.grid = v('--grid-line'); colors.mark = v('--mark'); colors.ink = v('--ink');
+    }
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     function render() {
-      const pw = W * zoom, ph = H * zoom;
+      metrics();
+      const pw = W * cell + 2 * F, ph = H * cell + 2 * F;
       if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; gridCanvas.width = pw; gridCanvas.height = ph; }
-      wrap.style.width = pw + 'px'; wrap.style.height = ph + 'px';
-      const cs = Math.max(2, Math.min(zoom, 8));
-      wrap.style.backgroundSize = (cs * 2) + 'px ' + (cs * 2) + 'px';
-      wrap.style.backgroundPosition = `0 0, 0 ${cs}px, ${cs}px -${cs}px, -${cs}px 0px`;
-      ctx.clearRect(0, 0, pw, ph);
-      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const c = pixels[y][x]; if (c) { ctx.fillStyle = c; ctx.fillRect(x * zoom, y * zoom, zoom, zoom); } }
-      $('zoomDisplay').textContent = 'x' + zoom;
+      wrap.style.width = (pw / dpr) + 'px'; wrap.style.height = (ph / dpr) + 'px';
+      for (const c of [canvas, gridCanvas]) { c.style.width = wrap.style.width; c.style.height = wrap.style.height; }
+      ctx.fillStyle = colors.frame; ctx.fillRect(0, 0, pw, ph);                       // the frame is the outer ring of this same bitmap
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const c = pixels[y][x];
+        ctx.fillStyle = c || (((x + y) & 1) ? colors.cb : colors.ca);                 // one checker square per art pixel, starting at the canvas origin
+        ctx.fillRect(F + x * cell, F + y * cell, cell, cell);
+      }
+      $('zoomDisplay').textContent = '×' + Math.round(cell / dpr);
+      renderStatus();
       drawOverlay();
     }
-    let gridColor = 'rgba(0,0,0,0.2)';
+    function ring(g, x, y, w, h, t, color) {
+      t = Math.min(t, Math.floor(w / 2), Math.floor(h / 2)); if (t < 1) return;
+      g.fillStyle = color; g.fillRect(x, y, w, t); g.fillRect(x, y + h - t, w, t); g.fillRect(x, y + t, t, h - 2 * t); g.fillRect(x + w - t, y + t, t, h - 2 * t);
+    }
     function drawOverlay() {
-      const pw = W * zoom, ph = H * zoom;
+      const pw = gridCanvas.width, ph = gridCanvas.height;
       gctx.clearRect(0, 0, pw, ph);
-      if (showGrid && zoom >= 5) {
-        gctx.strokeStyle = gridColor; gctx.lineWidth = 1; gctx.beginPath();
-        for (let x = 1; x < W; x++) { gctx.moveTo(x * zoom + 0.5, 0); gctx.lineTo(x * zoom + 0.5, ph); }
-        for (let y = 1; y < H; y++) { gctx.moveTo(0, y * zoom + 0.5); gctx.lineTo(pw, y * zoom + 0.5); }
-        gctx.stroke();
-      } else if (showGrid && zoom >= 3) {
-        gctx.fillStyle = gridColor;
-        for (let x = 0; x <= W; x++) for (let y = 0; y <= H; y++) gctx.fillRect(x * zoom - 0.5, y * zoom - 0.5, 1, 1);
+      if (showGrid && cell >= 6) {
+        // hairlines on the pixel boundaries: the first device column / row of every pixel after the first
+        gctx.fillStyle = colors.grid;
+        for (let x = 1; x < W; x++) gctx.fillRect(F + x * cell, F, F, H * cell);
+        for (let y = 1; y < H; y++) for (let x = 0; x < W; x++) { const o = x > 0 ? F : 0; gctx.fillRect(F + x * cell + o, F + y * cell, cell - o, F); }
       }
       if (fresh) {
         const t = performance.now() - fresh.start;
         if (t > FRESH_MS) fresh = null;
         else {
-          const fade = Math.min(1, (FRESH_MS - t) / 900);
-          const pulse = 0.5 + 0.5 * Math.sin(t / 130);
-          gctx.fillStyle = `rgba(37, 99, 235, ${(0.10 + 0.20 * pulse) * fade})`;
-          fresh.cells.forEach((k) => { const x = k % W, y = (k / W) | 0; if (y < H) gctx.fillRect(x * zoom, y * zoom, zoom, zoom); });
-          gctx.strokeStyle = `rgba(37, 99, 235, ${0.95 * fade})`; gctx.lineWidth = Math.max(2, zoom / 6);
-          const lw = gctx.lineWidth / 2;
-          gctx.strokeRect(fresh.x0 * zoom - lw, fresh.y0 * zoom - lw, (fresh.x1 - fresh.x0 + 1) * zoom + 2 * lw, (fresh.y1 - fresh.y0 + 1) * zoom + 2 * lw);
+          // the AI's highlighter: sweeps in over 240ms, holds until 1.2s, fades by 2.8s (dark mode: the outline only)
+          const sweep = reduceMotion ? 1 : Math.min(1, t / 240);
+          const fade = reduceMotion ? 1 : (t < 1200 ? 1 : Math.max(0, 1 - (t - 1200) / 1600));
+          const dark = document.body.classList.contains('dark');
+          const bx = F + fresh.x0 * cell, by = F + fresh.y0 * cell, bw = (fresh.x1 - fresh.x0 + 1) * cell, bh = (fresh.y1 - fresh.y0 + 1) * cell;
+          const th = Math.max(1, Math.round(dpr));
+          gctx.save();
+          gctx.beginPath(); gctx.rect(bx, by, bw * sweep, bh); gctx.clip();
+          gctx.globalAlpha = fade;
+          if (!dark) {
+            gctx.globalAlpha = fade * 0.6; gctx.fillStyle = colors.mark;
+            fresh.cells.forEach((k) => { const x = k % W, y = (k / W) | 0; if (y < H) gctx.fillRect(F + x * cell, F + y * cell, cell, cell); });
+            gctx.globalAlpha = fade;
+          }
+          ring(gctx, bx, by, bw, bh, th, colors.ink);
+          ring(gctx, bx + th, by + th, bw - 2 * th, bh - 2 * th, 2 * th, colors.mark);
+          gctx.restore();
         }
       }
       if (hover && hover.x >= 0 && hover.y >= 0 && hover.x < W && hover.y < H && tool !== 'hand') {
-        gctx.strokeStyle = 'rgba(15, 23, 42, 0.9)'; gctx.lineWidth = 1;
-        gctx.strokeRect(hover.x * zoom + 0.5, hover.y * zoom + 0.5, zoom - 1, zoom - 1);
-        gctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
-        if (zoom >= 6) gctx.strokeRect(hover.x * zoom + 1.5, hover.y * zoom + 1.5, zoom - 3, zoom - 3);
+        const th = Math.max(1, Math.round(dpr)), hx = F + hover.x * cell, hy = F + hover.y * cell;
+        ring(gctx, hx, hy, cell, cell, th, 'rgba(23, 32, 44, 0.9)');
+        if (cell >= 6 * th) ring(gctx, hx + th, hy + th, cell - 2 * th, cell - 2 * th, th, 'rgba(255, 255, 255, 0.9)');
       }
     }
     let raf = 0;
@@ -588,26 +642,29 @@
     function loop() { raf = 0; drawOverlay(); if (fresh) wake(); }
 
     // ---- zoom / pan ----
-    function applyTransform() { wrap.style.left = Math.round(panX) + 'px'; wrap.style.top = Math.round(panY) + 'px'; }
-    function centerCanvas() { const r = area.getBoundingClientRect(); panX = (r.width - W * zoom) / 2; panY = (r.height - H * zoom) / 2; applyTransform(); }
+    function applyTransform() { wrap.style.left = (Math.round(panX * dpr) / dpr) + 'px'; wrap.style.top = (Math.round(panY * dpr) / dpr) + 'px'; }   // snapped to whole device pixels
+    function centerCanvas() { const r = area.getBoundingClientRect(); panX = (r.width - cssW()) / 2; panY = (r.height - cssH()) / 2; applyTransform(); }
     function autoFit() {
+      metrics();
       const r = area.getBoundingClientRect();
       const pad = r.height < 170 || r.width < 200 ? 6 : 16;
-      zoom = Math.max(2, Math.min(Math.floor((r.width - pad * 2) / W), Math.floor((r.height - pad * 2) / H), 64));
+      const availW = (r.width - pad * 2) * dpr - 2 * F, availH = (r.height - pad * 2) * dpr - 2 * F;
+      zoom = Math.max(2, Math.min(Math.floor(availW / W), Math.floor(availH / H), Math.round(64 * dpr))) / dpr;
       fitMode = true;
       render(); centerCanvas();
     }
-    function zoomStep(dir) { const step = zoom < 8 ? 1 : zoom < 16 ? 2 : 4; zoom = dir > 0 ? Math.min(64, zoom + step) : Math.max(2, zoom - step); fitMode = false; render(); }
+    function zoomStep(dir) { const z = Math.round(zoom), step = z < 8 ? 1 : z < 16 ? 2 : 4; zoom = dir > 0 ? Math.min(64, z + step) : Math.max(2, z - step); fitMode = false; render(); }
     $('zoomIn').onclick = () => { zoomStep(1); centerCanvas(); };
     $('zoomOut').onclick = () => { zoomStep(-1); centerCanvas(); };
     $('zoomFit').onclick = autoFit;
-    $('gridToggle').onclick = function () { showGrid = !showGrid; this.setAttribute('aria-pressed', String(showGrid)); drawOverlay(); };
+    $('zoomFitItem').onclick = () => { closeMenu(); autoFit(); };
+    $('gridToggle').onclick = function () { showGrid = !showGrid; this.setAttribute('aria-checked', String(showGrid)); drawOverlay(); };
     area.addEventListener('wheel', (e) => {
       e.preventDefault();
       const r = area.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-      const relX = (mx - panX) / (W * zoom), relY = (my - panY) / (H * zoom);
+      const relX = (mx - panX) / cssW(), relY = (my - panY) / cssH();
       zoomStep(e.deltaY < 0 ? 1 : -1);
-      panX = mx - relX * W * zoom; panY = my - relY * H * zoom; applyTransform();
+      panX = mx - relX * cssW(); panY = my - relY * cssH(); applyTransform();
     }, { passive: false });
     new ResizeObserver(() => { if (fitMode) autoFit(); else { render(); applyTransform(); } }).observe(area);
 
@@ -618,14 +675,14 @@
       const p = $('palette'); p.innerHTML = '';
       palette.forEach((c, i) => {
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'swatch'; b.style.background = c; b.title = `${i}: ${c}`; b.setAttribute('aria-label', `Colour ${i} ${c}`);
+        b.type = 'button'; b.className = 'swatch'; b.style.background = c; b.title = `${i}: ${c}`; b.setAttribute('aria-label', `顏色 ${i} ${c}`);
         b.setAttribute('aria-pressed', String(c === color));
         b.addEventListener('click', () => { setColor(c); if (tool === 'eraser' || tool === 'pick') setTool('pencil'); });
         p.appendChild(b);
       });
       const cu = document.createElement('label');
-      cu.className = 'custom'; cu.title = 'Custom colour';
-      const inp = document.createElement('input'); inp.type = 'color'; inp.value = color; inp.setAttribute('aria-label', 'Custom colour');
+      cu.className = 'custom'; cu.title = '自訂顏色'; cu.textContent = '自訂';
+      const inp = document.createElement('input'); inp.type = 'color'; inp.value = color; inp.setAttribute('aria-label', '自訂顏色');
       inp.addEventListener('input', () => { setColor(inp.value.toLowerCase()); if (tool === 'eraser' || tool === 'pick') setTool('pencil'); });
       cu.appendChild(inp); p.appendChild(cu);
       $('curColor').style.background = color;
@@ -639,12 +696,41 @@
     function setTool(t) {
       tool = t;
       document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === t)));
+      $('toolSelect').value = t;
       area.classList.toggle('hand', t === 'hand'); area.classList.toggle('pick', t === 'pick');
       drawOverlay(); queueState();
     }
     document.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => setTool(b.dataset.tool)));
+    $('toolSelect').onchange = function () { setTool(this.value); };
     function updateButtons() { $('btnUndo').disabled = !hist.length; $('btnRedo').disabled = !redoStack.length; }
-    function setStatus(msg, ai) { const s = $('statusText'); s.textContent = msg; s.classList.toggle('ai', !!ai); s.title = msg; }
+    // Status line: the last thing the person did (or the canvas summary); a model change shows as a short note with a highlighter square for 4 seconds.
+    let statusMsg = '', note = '', noteTimer = null;
+    function baseStatus() { const n = countFilled(); return n ? `${W}×${H}，已畫 ${n} 格` : `${W}×${H}，尚未畫上任何格`; }
+    function renderStatus() {
+      $('hint').style.display = countFilled() ? 'none' : '';
+      $('statusLine').classList.toggle('note', !!note);
+      const t = note || statusMsg || baseStatus();
+      $('statusText').textContent = t; $('statusText').title = t;
+    }
+    function setStatus(msg, ai) {
+      if (ai) { note = msg; clearTimeout(noteTimer); noteTimer = setTimeout(() => { note = ''; renderStatus(); }, 4000); }
+      else { note = ''; clearTimeout(noteTimer); statusMsg = msg; }
+      renderStatus();
+    }
+    // the menu
+    function closeMenu() { $('menu').classList.remove('open'); $('btnMore').setAttribute('aria-expanded', 'false'); }
+    $('btnMore').onclick = (e) => {
+      e.stopPropagation();
+      const m = $('menu');
+      if (m.classList.contains('open')) { closeMenu(); return; }
+      m.classList.add('open'); $('btnMore').setAttribute('aria-expanded', 'true');
+      const b = $('btnMore').getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+      m.style.left = Math.max(4, Math.min(window.innerWidth - mw - 4, b.right - mw)) + 'px';
+      m.style.top = Math.max(4, Math.min(window.innerHeight - mh - 4, b.bottom + 4)) + 'px';
+    };
+    document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#menu') && !e.target.closest('#btnMore')) closeMenu(); });
+    window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+    $('redoItem').onclick = () => { closeMenu(); userUndo(true); };
 
     // =====================================================================
     // State reporting
@@ -702,8 +788,9 @@
     let stroke = null, panning = null, spaceDown = false;
     function pixelAt(e) {
       const r = wrap.getBoundingClientRect();
-      const px = (e.clientX - r.left) / zoom, py = (e.clientY - r.top) / zoom;
-      return { x: Math.floor(px), y: Math.floor(py), inside: px >= 0 && py >= 0 && px < W && py < H };
+      const dx = (e.clientX - r.left) * (canvas.width / r.width) - F, dy = (e.clientY - r.top) * (canvas.height / r.height) - F;
+      const px = Math.floor(dx / cell), py = Math.floor(dy / cell);
+      return { x: px, y: py, inside: dx >= 0 && dy >= 0 && px < W && py < H };
     }
     function startPan(e) { panning = { x: e.clientX, y: e.clientY, px: panX, py: panY, id: e.pointerId }; area.classList.add('panning'); try { area.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } }
     area.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -715,7 +802,7 @@
       try { area.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
       if (tool === 'pick') {
         const c = pixels[p.y][p.x];
-        if (c) { setColor(c); setTool('pencil'); setStatus(`Picked ${c}`); } else setStatus('That pixel is transparent');
+        if (c) { setColor(c); setTool('pencil'); setStatus(`已吸取 ${c}`); } else setStatus('該格是透明的');
         return;
       }
       const c = tool === 'eraser' ? null : color;
@@ -736,7 +823,7 @@
     function endStroke() {
       if (!stroke) return;
       const s = stroke; stroke = null;
-      if (s.cells.size) { pushHist(s.before); render(); updateButtons(); noteUser(s.tool, s.cells, s.c); queueState(); setStatus(`${s.tool === 'fill' ? 'Filled' : s.tool === 'eraser' ? 'Erased' : 'Painted'} ${s.cells.size} pixel${s.cells.size === 1 ? '' : 's'}`); }
+      if (s.cells.size) { pushHist(s.before); render(); updateButtons(); noteUser(s.tool, s.cells, s.c); queueState(); setStatus(`${s.tool === 'fill' ? '填色' : s.tool === 'eraser' ? '擦掉' : '畫了'} ${s.cells.size} 格`); }
       else render();
     }
     function endPointer(e) {
@@ -776,29 +863,27 @@
     $('btnUndo').onclick = () => userUndo(false);
     $('btnRedo').onclick = () => userUndo(true);
     $('btnClear').onclick = () => {
+      closeMenu();
       flushUser();
       const before = snapshot();
       if (!countFilled()) return;
-      pixels = newPixels(W, H); pushHist(before); render(); updateButtons(); queueState(); setStatus('Cleared');
+      pixels = newPixels(W, H); pushHist(before); render(); updateButtons(); queueState(); setStatus('已清除畫布');
       mup.notifyInteraction('clear', `User cleared the canvas. ${canvasLine()}`, { width: W, height: H, filled: 0 });
     };
     function syncSelect() {
-      const sel = $('sizeSelect');
-      [...sel.options].forEach((o) => { if (o.dataset.dyn) o.remove(); });
-      const o = W === H ? [...sel.options].find((x) => x.value === String(W)) : null;
-      if (o) sel.value = String(W);
-      else { const d = document.createElement('option'); d.dataset.dyn = '1'; d.value = 'custom'; d.textContent = W + 'x' + H; sel.appendChild(d); sel.value = 'custom'; }
+      $('sizeNow').textContent = W + '×' + H;
+      document.querySelectorAll('#sizes [data-size]').forEach((b) => b.setAttribute('aria-pressed', String(W === H && b.dataset.size === String(W))));
     }
     function fitIfNeeded() { if (fitMode) autoFit(); else { centerCanvas(); } }
-    $('sizeSelect').onchange = function () {
+    document.querySelectorAll('#sizes [data-size]').forEach((b) => b.addEventListener('click', () => { closeMenu(); changeSize(parseInt(b.dataset.size, 10)); }));
+    function changeSize(s) {
       flushUser();
-      const s = parseInt(this.value, 10);
       if (!(s >= MIN_SIZE)) return;
       const before = snapshot();
       resizeTo(s, s, null);
-      pushHist(before); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`Canvas: ${W}x${H}`);
+      pushHist(before); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`畫布改為 ${W}×${H}`);
       mup.notifyInteraction('resize', `User changed the canvas size to ${W}x${H}. ${canvasLine()}`, { width: W, height: H, filled: countFilled() });
-    };
+    }
     function resizeTo(w, h, bg) {
       const old = pixels;
       pixels = newPixels(w, h);
@@ -895,7 +980,7 @@
       const before = snapshot(), oldW = W, oldH = H;
       resizeTo(w, h, bg); fresh = null;
       pushHist(before);
-      fitIfNeeded(); syncSelect(); render(); updateButtons(); queueState(); setStatus(`Canvas: ${W}x${H}`, ai);
+      fitIfNeeded(); syncSelect(); render(); updateButtons(); queueState(); setStatus(`畫布改為 ${W}×${H}`, ai);
       return ok(`Canvas is now ${W}x${H}${oldW !== W || oldH !== H ? ` (was ${oldW}x${oldH}; existing pixels kept from the top-left)` : ''}${bg ? `, transparent pixels filled with ${bg}` : ''}. ${canvasLine()} Coordinates run x 0-${W - 1} (left to right), y 0-${H - 1} (top to bottom).`, stateData(false));
     });
 
@@ -935,7 +1020,7 @@
       if (resize || res.cells.size) pushHist(before);
       // cells that were cleared are not 'fresh'; highlight only painted pixels
       res.cells.forEach((k) => { const x = k % W, y = (k / W) | 0; if (!pixels[y][x]) res.cells.delete(k); });
-      fitIfNeeded(); syncSelect(); render(); updateButtons(); markFreshIf(ai, res.cells); setStatus(`Image ${g.gw}x${g.gh} drawn`, ai); queueState();
+      fitIfNeeded(); syncSelect(); render(); updateButtons(); markFreshIf(ai, res.cells); setStatus(`畫入了 ${g.gw}×${g.gh} 的圖`, ai); queueState();
       return ok(`Drew the ${g.gw}x${g.gh} image${resize ? `; canvas is now ${W}x${H}` : ` at (${ox},${oy})`}.${oobNote(res)}${unknownNote(g.unknown)} ${canvasLine()} A preview image is attached (coordinates along the top and left edges).`, stateData(false), previewImage(true));
     });
     function markFreshIf(ai, cells) { if (ai) markFresh(cells, W); }
@@ -944,7 +1029,7 @@
       const x0 = asInt(pick(a, ['x', 'left', 'col']) ?? 0, 'x'), y0 = asInt(pick(a, ['y', 'top', 'row']) ?? 0, 'y');
       const g = gridHandler(a, ai, 'pattern');
       const r = operate(() => { for (let y = 0; y < g.gh; y++) for (let x = 0; x < g.cells[y].length; x++) { const c = g.cells[y][x]; if (c !== null && c !== undefined) put(x0 + x, y0 + y, c); } });
-      afterChange(ai, `Pattern: ${r.changed} pixels`, r.cells);
+      afterChange(ai, `畫了圖案，共 ${r.changed} 格`, r.cells);
       return ok(`${summary(`Stamped the ${g.gw}x${g.gh} pattern at (${x0},${y0})`, r)}${unknownNote(g.unknown)} A preview image is attached (coordinates along the top and left edges).`, stateData(false), previewImage(true));
     });
 
@@ -968,7 +1053,7 @@
         return [asInt(x, `pixels[${i}].x`), asInt(y, `pixels[${i}].y`), cc];
       });
       const r = operate(() => items.forEach(([x, y, c]) => put(x, y, c)));
-      afterChange(ai, `Set ${items.length} pixel${items.length === 1 ? '' : 's'}`, r.cells);
+      afterChange(ai, `畫了 ${items.length} 格`, r.cells);
       return ok(summary(`Set ${items.length} pixel${items.length === 1 ? '' : 's'}`, r), stateData(false));
     });
 
@@ -987,7 +1072,7 @@
         if (filled) for (let dy = 0; dy < h; dy++) for (let dx = 0; dx < w; dx++) put(rx + dx, ry + dy, c);
         else { for (let dx = 0; dx < w; dx++) { put(rx + dx, ry, c); put(rx + dx, ry + h - 1, c); } for (let dy = 0; dy < h; dy++) { put(rx, ry + dy, c); put(rx + w - 1, ry + dy, c); } }
       });
-      afterChange(ai, `Rect ${w}x${h}`, r.cells);
+      afterChange(ai, `畫了 ${w}×${h} 的矩形`, r.cells);
       return ok(summary(`Drew ${filled ? 'a filled' : 'an outline'} ${w}x${h} rectangle at (${rx},${ry}) in ${colorLabel(c)}`, r), stateData(false));
     });
 
@@ -997,7 +1082,7 @@
       if (cx + rad < 0 || cy + rad < 0 || cx - rad >= W || cy - rad >= H) bad(`The circle (centre ${cx},${cy}, radius ${rad}) lies entirely outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}).`);
       const filled = pick(a, ['fill', 'filled']) !== false;
       const r = operate(() => circle(cx, cy, rad, c, filled));
-      afterChange(ai, `Circle r=${rad}`, r.cells);
+      afterChange(ai, `畫了半徑 ${rad} 的圓`, r.cells);
       return ok(summary(`Drew ${filled ? 'a filled' : 'an outline'} circle of radius ${rad} at (${cx},${cy}) in ${colorLabel(c)}`, r), stateData(false));
     });
 
@@ -1006,7 +1091,7 @@
       const c = reqColor(a);
       if (Math.abs(x2 - x1) > 4 * MAX_SIZE || Math.abs(y2 - y1) > 4 * MAX_SIZE) bad('The line is far longer than the canvas; keep end points within a few pixels of it.');
       const r = operate(() => line(x1, y1, x2, y2, c));
-      afterChange(ai, 'Line', r.cells);
+      afterChange(ai, '畫了一條線', r.cells);
       return ok(summary(`Drew a line from (${x1},${y1}) to (${x2},${y2}) in ${colorLabel(c)}`, r), stateData(false));
     });
 
@@ -1016,7 +1101,7 @@
       if (x < 0 || y < 0 || x >= W || y >= H) bad(`The start point (${x},${y}) is outside the ${W}x${H} canvas (valid x 0-${W - 1}, y 0-${H - 1}).`);
       const was = pixels[y][x];
       const r = operate(() => floodFill(x, y, c));
-      afterChange(ai, `Fill ${r.changed} pixels`, r.cells);
+      afterChange(ai, `填滿了 ${r.changed} 格`, r.cells);
       return ok(summary(`Flood-filled from (${x},${y}) (was ${colorLabel(was)}) with ${colorLabel(c)}`, r), stateData(false));
     });
 
@@ -1024,7 +1109,7 @@
       const cv = pick(a, ['color', 'colour', 'bgColor']);
       const c = cv !== undefined && cv !== null ? asColor(cv, 'color') : null;
       const r = operate(() => { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) put(x, y, c); });
-      afterChange(ai, 'Cleared', r.cells);
+      afterChange(ai, '清除了畫布', r.cells);
       return ok(`Cleared the canvas${c ? ` to ${c}` : ' to transparent'}. ${canvasLine()}`, stateData(false));
     });
 
@@ -1044,7 +1129,7 @@
       const out = list.map((v, i) => { const c = typeof v === 'number' ? undefined : parseColor(v); if (!c) bad(`colors[${i}] = ${JSON.stringify(v)} is not an opaque colour. Use hex like "#ff0000" or a CSS colour name.`); return c; });
       palette = out;
       if (!palette.includes(color)) color = palette[0];
-      renderPalette(); setStatus('Palette updated', ai); queueState();
+      renderPalette(); setStatus('更新了調色盤', ai); queueState();
       return ok(`Palette replaced: ${palette.map((c, i) => `${i}=${c}`).join(', ')}. Existing pixels keep their colours.`, { palette: palette.slice() });
     });
 
@@ -1055,31 +1140,31 @@
       if (!(redo ? redoStack : hist).length) bad(redo ? 'Nothing to redo.' : 'Nothing to undo: no changes have been made yet.');
       flushUser();
       const done = doUndo(redo, n);
-      fresh = null; syncSelect(); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`${redo ? 'Redid' : 'Undid'} ${done} step${done === 1 ? '' : 's'}`, ai);
+      fresh = null; syncSelect(); fitIfNeeded(); render(); updateButtons(); queueState(); setStatus(`${redo ? '重做' : '復原'}了 ${done} 步`, ai);
       return ok(`${redo ? 'Redid' : 'Undid'} ${done} step${done === 1 ? '' : 's'}. ${canvasLine()} (${hist.length} undo step${hist.length === 1 ? '' : 's'} and ${redoStack.length} redo step${redoStack.length === 1 ? '' : 's'} left)`, stateData(false));
     });
 
-    reg('exportPNG', '{"scale":8}', (a) => {
+    reg('exportPNG', '{"scale":8}', (a, ai) => {
       const sv = pick(a, ['scale', 'zoom']);
       const scale = sv !== undefined ? asInt(sv, 'scale', 1, 32) : 1;
       const url = exportImage(scale);
-      setStatus(`Exported PNG ${W * scale}x${H * scale}`);
+      setStatus(`已匯出 PNG ${W * scale}×${H * scale}`, ai);
       return { content: [{ type: 'text', text: `PNG export of the ${W}x${H} canvas at ${scale}x (${W * scale}x${H * scale} px), transparent pixels preserved. ${canvasLine()} The image is attached.` }, { type: 'data', data: { width: W * scale, height: H * scale } }, { type: 'image', data: url.split(',')[1], mimeType: 'image/png' }], isError: false };
     });
 
-    reg('preview', '{"labels":true}', (a) => {
+    reg('preview', '{"labels":true}', (a, ai) => {
       const lv = pick(a, ['labels', 'grid']);
       const labels = lv === undefined ? true : lv !== false;
-      setStatus(`Preview ${W}x${H}`);
+      setStatus(`已預覽 ${W}×${H} 的畫布`, ai);
       return ok(`Preview of the ${W}x${H} canvas${labels ? ' (x numbers along the top, y numbers down the left; checkerboard = transparent)' : ''}. ${canvasLine()}`, stateData(false), previewImage(labels));
     });
 
     // =====================================================================
     // Boot
     // =====================================================================
-    function readGridColor() { gridColor = document.body.classList.contains('dark') ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.2)'; }
+    function readGridColor() { readColors(); }
     pixels = newPixels(W, H);
-    readGridColor(); renderPalette(); updateButtons();
+    readGridColor(); renderPalette(); updateButtons(); renderStatus();
     mup.onReady((params) => {
       const ss = params && params.savedState;
       if (ss && Array.isArray(ss.rows) && ss.legend && typeof ss.width === 'number' && ss.width <= MAX_SIZE && ss.height <= MAX_SIZE) {
@@ -1094,7 +1179,7 @@
       }
       requestAnimationFrame(() => { autoFit(); setTimeout(autoFit, 120); pushState(); });
     });
-    mup.onThemeChange((theme) => { document.body.classList.toggle('dark', theme === 'dark'); readGridColor(); drawOverlay(); });
+    mup.onThemeChange((theme) => { document.body.classList.toggle('dark', theme === 'dark'); readGridColor(); render(); });
     requestAnimationFrame(autoFit);
   })();
   </script>

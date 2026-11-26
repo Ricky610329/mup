@@ -8,8 +8,12 @@
 //   getEclipticPoints, getHorizonPoints, drawMilkyWay, drawSpherePath (overlays.js);
 //   animateNav, refreshCoords, viewAltAz, figureCentroid, markerSphere, markerLabel (app.js); applyMomentum (interaction.js)
 
-const ACCENT = '#60a5fa', ACCENT_SOFT = '#93c5fd';
-const FONT = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
+const INK = '#E9EDF2', MARK = '#FFD84A';   // the person's ink and the AI's highlighter, as they read on the always-dark sky
+const FONT = '"Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+// names shown on the sky: the Chinese name where the data has one
+const starLabel = (s) => starZh(s) || s.name;
+const dsoLabel = (d) => (d.zh && d.zh[0]) || d.common;
+const CARD_ZH = { N: '北', E: '東', S: '南', W: '西', NE: '東北', SE: '東南', SW: '西南', NW: '西北' };
 
 function starRadius(mag) { return Math.max(1, 3.5 - mag * 0.6); }
 function starColor(mag, spectral) {
@@ -18,7 +22,7 @@ function starColor(mag, spectral) {
       case 'O': case 'B': return '#aac8ff';
       case 'A': return '#eef0ff';
       case 'F': return '#fff8e8';
-      case 'G': return '#ffe8a0';
+      case 'G': return '#fff2cc';
       case 'K': return '#ffc870';
       case 'M': return '#ff9060';
     }
@@ -106,7 +110,7 @@ function drawCardinals() {
     ctx.globalAlpha = 1;
     ctx.fillStyle = label === 'N' ? '#ff9c8a' : '#ffd2a0';
     ctx.font = `700 ${major ? 12 : 9}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(label, px, py + 0.5);
+    ctx.fillText(CARD_ZH[label] || label, px, py + 0.5);
     labelRects.push({ x: px - r, y: py - r, w: 2 * r, h: 2 * r });
   };
   dirs.forEach(([l, a]) => draw(l, a, true));
@@ -120,13 +124,13 @@ function drawCompassRose(w, h) {
   ctx.save();
   ctx.globalAlpha = 0.92;
   ctx.fillStyle = 'rgba(8, 12, 30, 0.6)'; ctx.beginPath(); ctx.arc(cx, cy, r + 4, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(147, 197, 253, 0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(200, 208, 225, 0.35)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
   [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, d]) => {
     const th = (d - A) * Math.PI / 180, x = cx + (r - 7) * Math.sin(th), y = cy - (r - 7) * Math.cos(th);
     ctx.fillStyle = l === 'N' ? '#ff9c8a' : '#aebfdc'; ctx.font = `700 ${l === 'N' ? 10 : 8}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(l, x, y + 0.5);
+    ctx.fillText(CARD_ZH[l], x, y + 0.5);
   });
-  ctx.fillStyle = ACCENT; ctx.beginPath(); ctx.moveTo(cx, cy - r - 5); ctx.lineTo(cx - 3.5, cy - r + 1); ctx.lineTo(cx + 3.5, cy - r + 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.moveTo(cx, cy - r - 5); ctx.lineTo(cx - 3.5, cy - r + 1); ctx.lineTo(cx + 3.5, cy - r + 1); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
 
@@ -141,20 +145,20 @@ function drawSkyDome(w, h) {
   ctx.globalAlpha = 0.55; ctx.fillStyle = '#0a0e28'; ctx.beginPath(); ctx.arc(cx, cy, radius + 4, 0, Math.PI * 2); ctx.fill();
   ctx.globalAlpha = 1;
   ctx.strokeStyle = 'rgba(255, 190, 130, 0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = 'rgba(100, 130, 190, 0.22)'; ctx.setLineDash([2, 3]);
+  ctx.strokeStyle = 'rgba(150, 165, 195, 0.22)'; ctx.setLineDash([2, 3]);
   [30, 60].forEach((a) => { ctx.beginPath(); ctx.arc(cx, cy, radius * (1 - a / 90), 0, Math.PI * 2); ctx.stroke(); });
   ctx.setLineDash([]);
   ctx.font = `700 8px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   [['N', 0], ['E', 90], ['S', 180], ['W', 270]].forEach(([l, az]) => {
     const p = altAzToDome(-10, az, cx, cy, radius + 9);
-    ctx.fillStyle = l === 'N' ? '#ff9c8a' : '#8fa3c8'; ctx.fillText(l, p.x, p.y + 0.5);
+    ctx.fillStyle = l === 'N' ? '#ff9c8a' : '#aab6d0'; ctx.fillText(CARD_ZH[l], p.x, p.y + 0.5);
   });
   const ss = sunState(nowMs());
-  if (ss.alt > -10) { const sp = altAzToDome(ss.alt, ss.az, cx, cy, radius); ctx.globalAlpha = ss.alt < 0 ? 0.35 : 0.9; ctx.fillStyle = '#ffdd44'; ctx.beginPath(); ctx.arc(sp.x, sp.y, 3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
+  if (ss.alt > -10) { const sp = altAzToDome(ss.alt, ss.az, cx, cy, radius); ctx.globalAlpha = ss.alt < 0 ? 0.35 : 0.9; ctx.fillStyle = '#ffe6cf'; ctx.beginPath(); ctx.arc(sp.x, sp.y, 3, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1; }
   const va = viewAltAz(), vp = altAzToDome(va.alt, va.az, cx, cy, radius), fr = Math.max(4, view.fov / 180 * radius);
   ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.clip();
-  ctx.globalAlpha = 0.22; ctx.fillStyle = '#4080ff'; ctx.beginPath(); ctx.arc(vp.x, vp.y, fr, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 0.8; ctx.strokeStyle = ACCENT; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(vp.x, vp.y, fr, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 0.22; ctx.fillStyle = '#c8d4f0'; ctx.beginPath(); ctx.arc(vp.x, vp.y, fr, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 0.8; ctx.strokeStyle = '#c8d4f0'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(vp.x, vp.y, fr, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   ctx.restore();
 }
@@ -198,7 +202,7 @@ function render(timestamp) {
   // constellation figures: faint background set, bright highlighted ones
   const conToRemove = [];
   if (overlays.constellations) {
-    ctx.strokeStyle = 'rgba(96, 150, 255, 0.22)'; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.strokeStyle = 'rgba(170, 186, 216, 0.22)'; ctx.lineWidth = 1; ctx.beginPath();
     for (const key of Object.keys(figures)) {
       const f = figures[key];
       if (f.asterism || activeConstellations.has(key)) continue;
@@ -212,13 +216,13 @@ function render(timestamp) {
     }
     ctx.stroke();
   }
-  activeConstellations.forEach(({ revealStart, fadeOutStart }, key) => {
+  activeConstellations.forEach(({ revealStart, fadeOutStart, ai }, key) => {
     const f = figures[key];
     if (!f) return;
     let alpha;
     if (fadeOutStart) { alpha = 1 - Math.min(1, (timestamp - fadeOutStart) / 500); if (alpha <= 0) { conToRemove.push(key); return; } }
     else alpha = Math.min(1, (timestamp - revealStart) / 500);
-    ctx.strokeStyle = `rgba(110, 170, 255, ${0.85 * alpha})`; ctx.lineWidth = 2;
+    ctx.strokeStyle = ai ? `rgba(255, 216, 74, ${0.95 * alpha})` : `rgba(226, 232, 245, ${0.85 * alpha})`; ctx.lineWidth = 2;
     ctx.beginPath();
     f.lines.forEach(([a, b]) => {
       const sa = starByName[a.toLowerCase()], sb = starByName[b.toLowerCase()];
@@ -231,14 +235,14 @@ function render(timestamp) {
     f.stars.forEach((s) => {
       const p = sphereToScreen(s.sx, s.sy, s.sz);
       if (!p) return;
-      ctx.globalAlpha = 0.5 * alpha; ctx.strokeStyle = ACCENT_SOFT; ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.6 * alpha; ctx.strokeStyle = ai ? MARK : '#c8d0e0'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(p[0], p[1], starRadius(s.mag) * Math.max(1, baseScale * 0.4) + 3, 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = 1;
     });
   });
   conToRemove.forEach((k) => activeConstellations.delete(k));
 
-  if (overlays.ecliptic) drawSpherePath(getEclipticPoints(96), 'rgba(222, 190, 90, 0.5)', 1.3, true);
+  if (overlays.ecliptic) drawSpherePath(getEclipticPoints(96), 'rgba(190, 198, 215, 0.45)', 1.3, true);
   if (horizonOn) drawSpherePath(getHorizonPoints(180), 'rgba(255, 170, 110, 0.7)', 2, false);
 
   // catalog stars
@@ -273,14 +277,14 @@ function render(timestamp) {
     if (!f || fadeOutStart) return;
     const c = figureCentroid(f);
     const p = c && sphereToScreen(c[0], c[1], c[2]);
-    if (p) placeLabel(f.display + (f.zh[0] ? ' ' + f.zh[0] : ''), p[0], p[1] - 16, { size: 15, centered: true, color: '#9ec5ff', alpha: 1, weight: 700, force: true });
+    if (p) placeLabel(f.zh[0] || f.display, p[0], p[1] - 16, { size: 15, centered: true, color: '#f2f5fb', alpha: 1, weight: 700, force: true });
   });
   const marked = new Set([...markers.values()].map((m) => m.ref));
   if (overlays.labels) {
     visibleStars.filter((s) => s.mag <= labelMag && !marked.has(s)).sort((a, b) => a.mag - b.mag).forEach((s) => {
-      placeLabel(s.name, s._screen[0] + s._screen[2], s._screen[1], { size: s.mag < 1.2 ? 13 : 12, color: '#d6e0f5', alpha: s.mag < 1.2 ? 0.95 : 0.8, weight: s.mag < 1.2 ? 600 : 500 });
+      placeLabel(starLabel(s), s._screen[0] + s._screen[2], s._screen[1], { size: s.mag < 1.2 ? 13 : 12, color: '#d6e0f5', alpha: s.mag < 1.2 ? 0.95 : 0.8, weight: s.mag < 1.2 ? 600 : 500 });
     });
-    dsos.forEach((d) => { if (d._screen && !marked.has(d)) placeLabel(d.common, d._screen[0] + 4, d._screen[1], { size: 11, color: '#b7a8ff', alpha: 0.85 }); });
+    dsos.forEach((d) => { if (d._screen && !marked.has(d)) placeLabel(dsoLabel(d), d._screen[0] + 4, d._screen[1], { size: 11, color: '#b4bdd0', alpha: 0.85 }); });
   }
   if (overlays.constellations && view.fov <= 110) {
     for (const key of Object.keys(figures)) {
@@ -288,7 +292,7 @@ function render(timestamp) {
       if (f.asterism || activeConstellations.has(key)) continue;
       const c = figureCentroid(f);
       const p = c && sphereToScreen(c[0], c[1], c[2]);
-      if (p && p[0] > 0 && p[0] < w && p[1] > 0 && p[1] < h) placeLabel(f.display, p[0], p[1], { size: 11, centered: true, color: '#7fa6e8', alpha: 0.6, halo: false });
+      if (p && p[0] > 0 && p[0] < w && p[1] > 0 && p[1] < h) placeLabel(f.zh[0] || f.display, p[0], p[1], { size: 11, centered: true, color: '#9aa8c4', alpha: 0.6, halo: false });
     }
   }
 
@@ -297,18 +301,18 @@ function render(timestamp) {
   if (sp) {
     const [sx, sy] = sp;
     const glow = ctx.createRadialGradient(sx, sy, 0, sx, sy, 22);
-    glow.addColorStop(0, 'rgba(255, 240, 120, 0.45)'); glow.addColorStop(0.5, 'rgba(255, 220, 80, 0.12)'); glow.addColorStop(1, 'rgba(255, 200, 50, 0)');
+    glow.addColorStop(0, 'rgba(255, 236, 214, 0.45)'); glow.addColorStop(0.5, 'rgba(255, 200, 160, 0.12)'); glow.addColorStop(1, 'rgba(255, 180, 130, 0)');
     ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(sx, sy, 22, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#ffe060'; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.fillStyle = '#fff1e0'; ctx.globalAlpha = 0.95; ctx.beginPath(); ctx.arc(sx, sy, 6, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
     labelRects.push({ x: sx - 10, y: sy - 10, w: 20, h: 20 });
-    placeLabel('Sun', sx + 6, sy, { size: 12, color: '#ffe9a0', weight: 600 });
+    placeLabel('太陽', sx + 6, sy, { size: 12, color: '#ffe6cf', weight: 600 });
   }
 
   if (horizonOn) drawCardinals();
 
   if (hoveredObj && hoveredObj._screen && !hoveredObj._below) {
     const sc = hoveredObj._screen;
-    placeLabel(hoveredObj.kind === 'dso' ? hoveredObj.common : hoveredObj.name, sc[0] + 6, sc[1], { size: 12, color: '#ffffff', force: true, weight: 600 });
+    placeLabel(hoveredObj.kind === 'dso' ? dsoLabel(hoveredObj) : starLabel(hoveredObj), sc[0] + 6, sc[1], { size: 12, color: '#ffffff', force: true, weight: 600 });
   }
 
 
@@ -319,12 +323,12 @@ function render(timestamp) {
     ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.arc(w / 2, h / 2, projScale, 0, Math.PI * 2, true);
     ctx.fillStyle = 'rgba(4, 6, 15, 0.85)'; ctx.fill(); ctx.restore();
     ctx.beginPath(); ctx.arc(w / 2, h / 2, projScale, 0, Math.PI * 2);
-    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(80, 130, 220, 0.35)'; ctx.stroke();
+    ctx.lineWidth = 1; ctx.strokeStyle = 'rgba(150, 165, 195, 0.35)'; ctx.stroke();
   }
 
   drawCompassRose(w, h);
   drawSkyDome(w, h);
-  drawFacing(w, h);
+  drawFacing();
 
   requestAnimationFrame(render);
 }
@@ -341,32 +345,28 @@ function drawMarkers(timestamp) {
     if (!proj) return;
     const [px, py] = proj;
     const life = Math.max(0, m.duration ? Math.min(1, el / 250, (m.duration - el) / 400) : Math.min(1, el / 250));
-    const pulse = 0.5 + 0.5 * Math.sin(el * 0.006);
-    const r = 11 + pulse * 5;
+    const r = 14;
     ctx.save();
-    ctx.globalAlpha = life * (0.75 + 0.25 * pulse);
-    ctx.strokeStyle = m.color || ACCENT; ctx.lineWidth = 2;
+    ctx.globalAlpha = life;
+    ctx.strokeStyle = m.color || INK; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
-    ctx.globalAlpha *= 0.55; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(px, py, r + 6, 0, Math.PI * 2); ctx.stroke();
-    ctx.restore();
-    labelRects.push({ x: px - r - 6, y: py - r - 6, w: 2 * r + 12, h: 2 * r + 12 });
+        ctx.restore();
+    labelRects.push({ x: px - r - 4, y: py - r - 4, w: 2 * r + 8, h: 2 * r + 8 });
     const lines = markerLabel(m);
     placeLabel(lines[0], px + r + 4, py - 6, { size: 14, color: '#ffffff', weight: 700, force: true, alpha: life });
-    if (lines[1] && canvas.clientHeight >= 240) placeLabel(lines[1], px + r + 4, py + 11, { size: 11, color: m.below ? '#ffb4a8' : '#a9c8ff', force: true, alpha: life * 0.95, weight: 500 });
+    if (lines[1] && canvas.clientHeight >= 240) placeLabel(lines[1], px + r + 4, py + 11, { size: 11, color: m.below ? '#ffb4a8' : '#c8d0e0', force: true, alpha: life * 0.95, weight: 400 });
   });
   gone.forEach((k) => markers.delete(k));
 }
 
-// "Facing SSW 190 deg - alt 35 deg - FOV 60 deg" strip at the bottom centre
-function drawFacing(w, h) {
-  if (w < 300 || h < 150) return;
-  const va = viewAltAz();
-  const txt = `Facing ${compassName(va.az)} ${Math.round(va.az)}° · alt ${Math.round(va.alt)}° · FOV ${Math.round(view.fov)}°`;
-  ctx.font = `500 11px ${FONT}`;
-  const tw = ctx.measureText(txt).width + 16, x = (w - tw) / 2, y = h - 26;
-  ctx.fillStyle = 'rgba(8, 12, 30, 0.6)'; roundRect(ctx, x, y, tw, 20, 10); ctx.fill();
-  ctx.fillStyle = '#b7c6e4'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(txt, w / 2, y + 10.5);
+// view readout in the status line (throttled): where the view points, how high, how wide
+let lastFacing = 0;
+function drawFacing() {
+  const now = performance.now();
+  if (now - lastFacing < 150) return;
+  lastFacing = now;
+  const va = viewAltAz(), n = (v) => `<span class="num">${Math.round(v)}</span>`;
+  document.getElementById('statusView').innerHTML = `朝向${compassZh(va.az)} ${n(va.az)}°，仰角 ${n(va.alt)}°，視野 ${n(view.fov)}°`;
 }
 function roundRect(c, x, y, w, h, r) {
   c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();

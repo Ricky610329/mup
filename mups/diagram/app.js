@@ -5,19 +5,23 @@
   // Constants
   // =====================================================================
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const FONT = 'Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif';
-  const PALETTE = ['#3B82F6', '#10B981', '#F59E0B', '#8B5CF6', '#EC4899', '#06B6D4', '#EF4444', '#84CC16'];
+  const FONT = '"Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif';
+  // earthy palette: no blue or purple set; shape and line weight carry the type, colour comes second
+  const PALETTE = ['#2F7D6B', '#B5543A', '#8A6A32', '#8E3B4F', '#3E6B73', '#66752F', '#4B5563'];
+  const DEFAULT_COLOR = '#4B5563';
+  const LAYOUT_ZH = { tree: '樹狀', vertical: '樹狀', horizontal: '橫向', lanes: '分層', force: '力導向' };
+  // sw = line weight; dashed + bare (no fill) mark things outside the system or light-weight stores
   const TYPES = {
-    client:   { shape: 'pill',     color: '#8B5CF6' },
-    service:  { shape: 'rect',     color: '#3B82F6' },
-    database: { shape: 'cylinder', color: '#10B981' },
-    queue:    { shape: 'hexagon',  color: '#F59E0B' },
-    cache:    { shape: 'cylinder', color: '#F59E0B' },
-    external: { shape: 'rect',     color: '#64748B', dashed: true },
-    decision: { shape: 'diamond',  color: '#EC4899' },
-    start:    { shape: 'pill',     color: '#10B981' },
-    end:      { shape: 'pill',     color: '#EF4444' },
-    process:  { shape: 'rect',     color: '#3B82F6' }
+    client:   { shape: 'pill',     color: '#8E3B4F', sw: 1.5 },
+    service:  { shape: 'rect',     color: '#2F7D6B', sw: 2.2 },
+    process:  { shape: 'rect',     color: '#3E6B73', sw: 1.5 },
+    database: { shape: 'cylinder', color: '#B5543A', sw: 2.6 },
+    cache:    { shape: 'cylinder', color: '#B5543A', sw: 1.5, dashed: true },
+    queue:    { shape: 'hexagon',  color: '#8A6A32', sw: 2 },
+    external: { shape: 'rect',     color: '#4B5563', sw: 1.5, dashed: true, bare: true },
+    decision: { shape: 'diamond',  color: '#66752F', sw: 2 },
+    start:    { shape: 'pill',     color: '#2F7D6B', sw: 1.5 },
+    end:      { shape: 'pill',     color: '#BE3B30', sw: 3.6 }
   };
   const SHAPES = ['rect', 'circle', 'diamond', 'pill', 'cylinder', 'hexagon'];
   const LAYOUTS = ['tree', 'vertical', 'horizontal', 'lanes', 'force'];
@@ -30,8 +34,8 @@
   const CURVES = ['bezier', 'straight', 'step'];
   const STYLES = ['solid', 'dashed', 'dotted'];
   const DIRECTIONS = ['forward', 'backward', 'both', 'none'];
-  const LIGHT = { bg: '#F8FAFC', surface: '#FFFFFF', text: '#0F172A', edge: '#94A3B8', label: '#475569', groupText: '#475569' };
-  const DARK = { bg: '#0B1220', surface: '#1E293B', text: '#F1F5F9', edge: '#64748B', label: '#CBD5E1', groupText: '#CBD5E1' };
+  const LIGHT = { bg: '#F4F5F3', surface: '#FFFFFF', text: '#17202C', edge: '#7C8696', label: '#4B5563', groupText: '#4B5563' };
+  const DARK = { bg: '#12161C', surface: '#1A2028', text: '#E9EDF2', edge: '#6E7886', label: '#A8B1BD', groupText: '#A8B1BD' };
 
   // =====================================================================
   // State
@@ -55,7 +59,8 @@
   const nodesLayer = document.getElementById('nodesLayer');
   const overlayLayer = document.getElementById('overlayLayer');
   const canvasArea = document.getElementById('canvasArea');
-  const infoSpan = document.getElementById('diagramInfo');
+  const statusLine = document.getElementById('statusLine');
+  let aiText = '', aiTimer = null;   // note about the last model action, shown in the status line for 4s
   const emptyState = document.getElementById('emptyState');
   const nodeEls = new Map();
   let renderedEdgeKeys = new Set();
@@ -115,8 +120,8 @@
   // Node geometry from its label and shape
   function measureNode(n) {
     const maxW = n.shape === 'diamond' ? 150 : n.shape === 'circle' ? 100 : 190;
-    n.lines = wrapLines(n.label, maxW, 13, 600);
-    const tw = Math.max(...n.lines.map(l => textWidth(l, 13, 600)));
+    n.lines = wrapLines(n.label, maxW, 13, 400);
+    const tw = Math.max(...n.lines.map(l => textWidth(l, 13, 400)));
     const th = n.lines.length * 17;
     switch (n.shape) {
       case 'circle': { const d = Math.max(64, Math.ceil(Math.hypot(tw, th) + 18)); n.w = d; n.h = d; break; }
@@ -199,8 +204,10 @@
     const preset = n.type ? TYPES[n.type] : null;
     n.shape = n.shape || (preset ? preset.shape : 'rect');
     n.dashed = !!(preset && preset.dashed);
+    n.bare = !!(preset && preset.bare);
+    n.sw = preset ? preset.sw : 2;
     const g = n.group ? findGroup(n.group) : null;
-    n._color = n.color || (g ? g.color : (preset ? preset.color : PALETTE[0]));
+    n._color = n.color || (g ? g.color : (preset ? preset.color : DEFAULT_COLOR));
     measureNode(n);
   }
 
@@ -655,23 +662,34 @@
     }
   }
 
+  function shapeEl(n, parent, attrs) { const [tag, a] = shapeAttrs(n); return el(tag, { ...a, ...attrs }, parent); }
+
   function buildNodeContent(n) {
     const th = theme();
-    const color = n._color;
-    const fill = mix(th.surface, color, dark ? 0.26 : 0.13);
+    const color = n._color, sw = n.sw || 2;
+    const fill = n.bare ? th.bg : mix(th.surface, color, dark ? 0.26 : 0.13);
     const stroke = dark ? mix(color, '#FFFFFF', 0.15) : color;
     const inner = el('g', { class: 'inner' });
-    const [tag, attrs] = shapeAttrs(n);
-    const shape = el(tag, { ...attrs, class: 'shape', fill, stroke, 'stroke-width': 2 }, inner);
+    // selection ring (2px ink) and the AI's pointer (2px mark, 1px ink outside) sit under the shape; CSS shows them
+    shapeEl(n, inner, { class: 'sel-ring', fill: 'none', stroke: th.text, 'stroke-width': sw + 4 });
+    const ptr = el('g', { class: 'ptr' }, inner);
+    shapeEl(n, ptr, { fill: 'none', stroke: th.text, 'stroke-width': sw + 7 });
+    shapeEl(n, ptr, { fill: 'none', stroke: '#FFD84A', 'stroke-width': sw + 5 });
+    const shape = shapeEl(n, inner, { class: 'shape', fill, stroke, 'stroke-width': sw });
     if (n.dashed) shape.setAttribute('stroke-dasharray', '6 4');
     if (n.shape === 'cylinder') {
       const ry = Math.min(11, n.h * 0.2), hw = n.w / 2, hh = n.h / 2;
-      el('path', { d: `M ${-hw} ${-hh + ry} A ${hw} ${ry} 0 0 0 ${hw} ${-hh + ry}`, fill: 'none', stroke, 'stroke-width': 1.5, opacity: 0.7 }, inner);
+      const arc = el('path', { d: `M ${-hw} ${-hh + ry} A ${hw} ${ry} 0 0 0 ${hw} ${-hh + ry}`, fill: 'none', stroke, 'stroke-width': Math.max(1, sw * 0.7), opacity: 0.8 }, inner);
+      if (n.dashed) arc.setAttribute('stroke-dasharray', '6 4');
     }
     const dy = n.shape === 'cylinder' ? Math.min(11, n.h * 0.2) / 2 + 1 : 0;
     const lh = 17, y0 = -((n.lines.length - 1) * lh) / 2 + dy;
+    // the AI's highlighter stroke behind the label (shown by CSS only while the node is marked)
+    const tw = Math.max(...n.lines.map(l => textWidth(l, 13, 400))), top = y0 - lh / 2 - 1, hlH = n.lines.length * lh + 2;
+    el('rect', { class: 'hl', x: -tw / 2 - 5, y: top, width: tw + 10, height: hlH }, inner);
+    el('rect', { class: 'hl-line', x: -tw / 2 - 5, y: top + hlH - 2, width: tw + 10, height: 2 }, inner);
     n.lines.forEach((ln, i) => {
-      const t = el('text', { x: 0, y: y0 + i * lh, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: th.text, 'font-size': 13, 'font-weight': 600, 'font-family': FONT }, inner);
+      const t = el('text', { x: 0, y: y0 + i * lh, 'text-anchor': 'middle', 'dominant-baseline': 'central', fill: th.text, 'font-size': 13, 'font-weight': 400, 'font-family': FONT }, inner);
       t.textContent = ln;
     });
     return inner;
@@ -683,7 +701,6 @@
     const g = el('g', { class: 'node' + (n.highlight ? ' highlight' : ''), 'data-id': n.id });
     g.style.transform = nodePos(n);
     const body = buildNodeContent(n);
-    if (enter) { body.setAttribute('class', 'inner node-enter'); body.style.animationDelay = delay + 'ms'; }
     g.appendChild(body);
     // connect handle
     const h = el('g', { class: 'handle' }, g);
@@ -748,10 +765,8 @@
       const b = g._box; if (!b) return;
       const c = g.color;
       const gg = el('g', { class: 'group-box', 'data-group': g.id }, groupsLayer);
-      el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 14, fill: rgba(c, dark ? 0.10 : 0.07), stroke: rgba(c, dark ? 0.55 : 0.4), 'stroke-width': 1.5 }, gg);
-      const lw = textWidth(g.label, 12, 700) + 20;
-      el('rect', { x: b.x + 12, y: b.y + 9, width: lw, height: 22, rx: 11, fill: rgba(c, dark ? 0.28 : 0.18) }, gg);
-      const t = el('text', { x: b.x + 22, y: b.y + 20.5, 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 700, 'font-family': FONT, fill: dark ? mix(c, '#FFFFFF', 0.45) : mix(c, '#000000', 0.35) }, gg);
+      el('rect', { x: b.x, y: b.y, width: b.w, height: b.h, rx: 4, fill: rgba(c, dark ? 0.10 : 0.06), stroke: rgba(c, dark ? 0.6 : 0.5), 'stroke-width': 1 }, gg);
+      const t = el('text', { x: b.x + 12, y: b.y + 19, 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 600, 'font-family': FONT, fill: dark ? mix(c, '#FFFFFF', 0.5) : mix(c, '#000000', 0.35) }, gg);
       t.textContent = g.label;
     });
   }
@@ -774,7 +789,8 @@
       const key = edgeKey(e); newKeys.add(key);
       const isNew = opts && opts.animateEdges && !renderedEdgeKeys.has(key);
       const color = e.color || th.edge;
-      const g = el('g', { class: 'edge' + (isNew ? ' edge-enter' : '') + (selection && selection.type === 'edge' && selection.ref === e ? ' selected' : '') + (opts && opts.flashEdges && opts.flashEdges.has(e) ? ' flash' : ''), 'data-from': e.from, 'data-to': e.to }, edgesLayer);
+      const flashing = !!(opts && opts.flashEdges && opts.flashEdges.has(e));
+      const g = el('g', { class: 'edge' + (selection && selection.type === 'edge' && selection.ref === e ? ' selected' : '') + (flashing ? ' flash' : ''), 'data-from': e.from, 'data-to': e.to }, edgesLayer);
       g.__edge = e;
       const line = el('path', { class: 'line' + (e.animated ? ' animated' : ''), d, fill: 'none', stroke: color, 'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, g);
       if (e.style === 'dashed' && !e.animated) line.setAttribute('stroke-dasharray', '7 5');
@@ -783,14 +799,18 @@
       if (dir === 'forward' || dir === 'both') line.setAttribute('marker-end', markerFor(color, 'end'));
       if (dir === 'backward' || dir === 'both') line.setAttribute('marker-start', markerFor(color, 'start'));
       el('path', { class: 'hit', d }, g);
-      if (isNew) { try { g.style.setProperty('--len', Math.ceil(line.getTotalLength()) + 2); } catch (err) {} }
+      if (flashing) {
+        const under = el('path', { class: 'mark-under', d });
+        g.insertBefore(under, line);
+        try { g.style.setProperty('--len', Math.ceil(line.getTotalLength()) + 2); } catch (err) {}
+      }
       e._d = d;
       if (e.label) {
         let mid;
         try { const len = line.getTotalLength(); mid = line.getPointAtLength(len / 2); } catch (err) { mid = { x: 0, y: 0 }; }
-        const w = textWidth(e.label, 11.5, 500) + 14;
-        el('rect', { x: mid.x - w / 2, y: mid.y - 10, width: w, height: 20, rx: 10, fill: th.bg, stroke: rgba(color, 0.35), 'stroke-width': 1 }, g);
-        const t = el('text', { x: mid.x, y: mid.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 11.5, 'font-weight': 500, 'font-family': FONT, fill: th.label }, g);
+        const w = textWidth(e.label, 12, 400) + 10;
+        el('rect', { x: mid.x - w / 2, y: mid.y - 9, width: w, height: 18, fill: th.bg }, g);   // plain text on the line, backed by the canvas colour
+        const t = el('text', { x: mid.x, y: mid.y, 'text-anchor': 'middle', 'dominant-baseline': 'central', 'font-size': 12, 'font-weight': 400, 'font-family': FONT, fill: th.label }, g);
         t.textContent = e.label;
       }
     });
@@ -798,11 +818,26 @@
   }
 
   function updateInfo() {
-    const gtxt = '';
-    infoSpan.textContent = `${nodes.length} node${nodes.length !== 1 ? 's' : ''} · ${edges.filter(e => !e._skip).length} edge${edges.filter(e => !e._skip).length !== 1 ? 's' : ''}${gtxt}`;
     emptyState.classList.toggle('show', nodes.length === 0);
     document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === (layout === 'vertical' ? 'tree' : layout)));
+    renderStatus();
   }
+  // status line: a selection, the size of the diagram, or a note about what the AI just did
+  function renderStatus() {
+    const nE = edges.filter(e => !e._skip).length;
+    if (aiText) { statusLine.innerHTML = '<i class="sq"></i><span class="t"></span>'; statusLine.querySelector('.t').textContent = aiText; return; }
+    let h;
+    if (selection && selection.type === 'node' && getNode(selection.id)) h = '已選取節點「' + escHtml(getNode(selection.id).label) + '」，按 Delete 刪除';
+    else if (selection && selection.type === 'edge' && getNode(selection.ref.from) && getNode(selection.ref.to)) h = '已選取連線「' + escHtml(getNode(selection.ref.from).label) + '」到「' + escHtml(getNode(selection.ref.to).label) + '」，按 Delete 刪除';
+    else if (!nodes.length) h = '尚無圖表';
+    else h = `<span class="num">${nodes.length}</span> 個節點，<span class="num">${nE}</span> 條連線，${LAYOUT_ZH[layout] || layout}版面`;
+    statusLine.innerHTML = `<span class="t">${h}</span>`;
+  }
+  function aiNote(text) {
+    aiText = text; renderStatus();
+    clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+  }
+  function escHtml(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
   function rerenderAll() { nodeEls.forEach(g => g.remove()); nodeEls.clear(); defs.innerHTML = ''; render({ rebuild: true }); }
 
@@ -959,7 +994,7 @@
     edgesLayer.querySelectorAll('.edge').forEach(g => g.classList.toggle('selected', !!(sel && sel.type === 'edge' && g.__edge === sel.ref)));
     updateSelectionUi();
   }
-  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; }
+  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; renderStatus(); }
 
   function userConnect(a, b) {
     if (edges.some(e => e.from === a.id && e.to === b.id)) return;
@@ -992,7 +1027,7 @@
     closeEditor(true);
     const r = svg.getBoundingClientRect(), cr = canvasArea.getBoundingClientRect(); const s = r.width / vbW;
     const input = document.createElement('input');
-    input.className = 'inline-edit'; input.value = isNew ? '' : n.label; input.placeholder = 'Node label'; input.maxLength = 120;
+    input.className = 'inline-edit'; input.value = isNew ? '' : n.label; input.placeholder = '節點名稱'; input.maxLength = 120;
     const w = Math.max(120, n.w * s);
     input.style.width = w + 'px';
     input.style.left = Math.max(4, Math.min(cr.width - w - 4, (n.x - vbX) * s + (r.left - cr.left) - w / 2)) + 'px';
@@ -1026,7 +1061,7 @@
   document.getElementById('addBtn').addEventListener('click', () => {
     let k = nodes.length + 1; while (getNode('n' + k)) k++;
     const id = 'n' + k;
-    const n = { id, label: 'New node', type: null, shape: 'rect', color: null, group: null, highlight: false, x: 0, y: 0, pinned: true };
+    const n = { id, label: '新節點', type: null, shape: 'rect', color: null, group: null, highlight: false, x: 0, y: 0, pinned: true };
     finalizeNode(n);
     const c = { x: vbX + vbW / 2, y: vbY + vbH / 2 };
     n.x = c.x; n.y = c.y; n.px = n.x; n.py = n.y;
@@ -1100,7 +1135,7 @@
       try {
         if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
         if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
-        return await fn(p, source !== 'user');
+        return await fn(p, source === 'llm');
       } catch (e) {
         return fail(`${name} could not be completed. Expected arguments: ${usage}`);
       }
@@ -1166,6 +1201,7 @@
     render({ enterIds: new Set(nodes.map(n => n.id)), animateEdges: true, flashEdges: null });
     autoFit = true; fitView();
     pushState();
+    if (ai) { flashNodes(nodes.map(n => n.id)); aiNote(`建立了圖表：${nodes.length} 個節點，${edges.length} 條連線`); }
     const extra = [];
     if (implicit.length) extra.push(`Created ${implicit.length} node(s) from unknown edge ends: ${[...new Set(implicit)].join(', ')}.`);
     if (hints.length) extra.push(`Notes: ${hints.slice(0, 5).map(h => h.replace(/.$/, '')).join('; ')}.`);
@@ -1185,7 +1221,7 @@
     relayout(false);
     render({ enterIds: new Set([id]), animateMove: true, ghosts: false });
     showChange([id]);
-    flashNodes([id]);
+    if (ai) { flashNodes([id]); aiNote(`新增了節點「${n.label}」`); }
     pushState();
     return ok(`Node "${id}" added (${nodes.length} nodes). Connect it with addEdge, e.g. {"from":"${nodes.find(x => x.id !== id) ? nodes.find(x => x.id !== id).id : 'a'}","to":"${id}"}. ${hints.length ? 'Notes: ' + hints.map(h => h.replace(/.$/, '')).join('; ') + '.' : ''}`.trim(), { id, nodes: nodes.length });
   });
@@ -1201,9 +1237,9 @@
     if (edges.some(x => x.from === e.from && x.to === e.to && x.label === e.label)) return fail(`An edge ${e.from} -> ${e.to}${e.label ? ` labelled "${e.label}"` : ''} already exists. Use updateEdge to change it.`);
     edges.push(e);
     relayout(false);
-    render({ animateMove: true, animateEdges: true, flashEdges: new Set([e]) });
+    render({ animateMove: true, animateEdges: true, flashEdges: ai ? new Set([e]) : null });
     showChange([a.id, b.id]);
-    flashNodes([a.id, b.id]);
+    if (ai) aiNote(`連接了「${a.label}」與「${b.label}」`);
     pushState();
     return ok(`Edge ${e.from} -> ${e.to}${e.label ? ` ("${e.label}")` : ''} added. ${summaryLine()}`, { from: e.from, to: e.to, edges: edges.length });
   });
@@ -1228,8 +1264,8 @@
     const msgErr = applyEdgeFields(e, p); if (msgErr) return fail(`Invalid ${msgErr}`);
     if (JSON.stringify([e.style, e.curve, e.direction, e.animated, e.color]) !== before) done.push('style');
     if (!done.length) return fail('Nothing to change. Pass at least one of: label, style, animated, curve, color, direction. Example: {"from":"api","to":"db","label":"SQL"}');
-    render({ flashEdges: new Set([e]) });
-    flashNodes([f.id, t.id]);
+    render({ flashEdges: ai ? new Set([e]) : null });
+    if (ai) aiNote(`修改了「${f.label}」到「${t.label}」的連線`);
     pushState();
     return ok(`Edge ${e.from} -> ${e.to} updated (${done.join(', ')}).`, { from: e.from, to: e.to, label: e.label });
   });
@@ -1244,7 +1280,7 @@
     relayout(false);
     render({ animateMove: true });
     showChange([]);
-    flashNodes([f.id, t.id]);
+    if (ai) { flashNodes([f.id, t.id]); aiNote(`移除了 ${victims.length} 條連線`); }
     pushState();
     return ok(`Removed ${victims.length} edge(s) ${f.id} -> ${t.id}. ${summaryLine()}`, { removed: victims.length });
   });
@@ -1268,7 +1304,7 @@
     rerenderNode(n);
     render({ animateMove: structural });
     showChange([n.id]);
-    flashNodes([n.id]);
+    if (ai) { flashNodes([n.id]); aiNote(p.highlight === true || p.highlight === 'true' ? `標示了節點「${n.label}」` : `修改了節點「${n.label}」`); }
     pushState();
     return ok(`Node "${n.id}" updated: ${done.join(', ')}.`, { id: n.id, label: n.label, color: n._color, group: n.group });
   });
@@ -1283,6 +1319,7 @@
     relayout(false);
     render({ animateMove: true, ghosts: true });
     showChange([]);
+    if (ai) aiNote(`移除了節點「${n.label}」`);
     pushState();
     return ok(`Node "${n.id}" removed together with ${cnt} edge(s). ${summaryLine()} ${idsHint()}`, { removed: n.id, edgesRemoved: cnt, remaining: nodes.length });
   });
@@ -1298,6 +1335,7 @@
     render({ animateMove: true });
     autoFit = true; fitView();
     pushState();
+    if (ai) aiNote(`改用「${LAYOUT_ZH[lay]}」版面`);
     const note = lay === 'lanes' && !groups.length ? ' (no groups defined, so everything sits in one lane; add groups to get layers)' : '';
     return ok(`Layout is now ${lay}${note}. ${summaryLine()}`, { layout: lay });
   });
@@ -1312,9 +1350,10 @@
     return ok(`Layout ${s.layout}. ${s.nodes.length} nodes: ${nl}${s.nodes.length > 60 ? '; ...' : ''}.\n${s.edges.length} edges: ${el2 || '(none)'}${s.edges.length > 80 ? '; ...' : ''}.${gl ? `\nGroups: ${gl}` : ''}`, data);
   });
 
-  reg('clear', 'no arguments', async () => {
+  reg('clear', 'no arguments', async (p, ai) => {
     const n = nodes.length;
     clearAll(); render({}); fitView(); pushState();
+    if (ai && n) aiNote('清空了圖表');
     return ok(n ? `Diagram cleared (${n} nodes removed).` : 'The diagram was already empty.');
   });
 
@@ -1336,7 +1375,7 @@
     [groupsLayer, edgesLayer, nodesLayer].forEach(layer => {
       const c = layer.cloneNode(true);
       c.removeAttribute('class'); c.removeAttribute('id');
-      c.querySelectorAll('.hit, .handle').forEach(x => x.remove());
+      c.querySelectorAll('.hit, .handle, .sel-ring, .ptr, .hl, .hl-line, .mark-under').forEach(x => x.remove());
       c.querySelectorAll('[style]').forEach(x => { const t = x.style.transform; x.removeAttribute('style'); if (t) x.setAttribute('transform', t.replace(/px/g, '')); });
       c.querySelectorAll('[class]').forEach(x => x.removeAttribute('class'));
       c.querySelectorAll('.edge-enter').forEach(x => x.classList.remove('edge-enter'));
@@ -1370,7 +1409,7 @@
 
   // brief highlight for model-driven changes
   function flashNodes(ids) {
-    ids.forEach(id => { const g = nodeEls.get(id); if (!g) return; g.classList.remove('flash'); void g.getBoundingClientRect(); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 1900); });
+    ids.forEach(id => { const g = nodeEls.get(id); if (!g) return; g.classList.remove('flash'); void g.getBoundingClientRect(); g.classList.add('flash'); setTimeout(() => g.classList.remove('flash'), 2900); });
   }
 
   // =====================================================================

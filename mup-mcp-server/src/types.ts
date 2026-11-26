@@ -13,6 +13,11 @@ export type NotificationLevel = "immediate" | "notify" | "silent";
 export interface MupNotifications {
   level: NotificationLevel;
   overridable: boolean;
+  /**
+   * Interaction action names that are delivered in real time whatever `level` is (unless it is "silent").
+   * Only the agent host acts on it; the MCP entry treats these actions by the panel's level.
+   */
+  immediate?: string[];
 }
 
 export interface MupManifest {
@@ -169,6 +174,8 @@ export type ServerMessage =
   | { type: "chat-commit" }
   /** The streamed text will never be delivered (e.g. the request failed): remove the live bubble. */
   | { type: "chat-discard" }
+  /** A turn was started by something the user did on a panel (not by a chat message): shown in chat as a compact line. */
+  | { type: "agent-trigger"; mupId: string; mupName: string; events: Array<{ action: string; summary: string }> }
   /** Sent by the standalone agent host when the browser is ready: what is driving the dashboard. */
   | { type: "host-info"; mode: "agent"; provider: string; model: string; authoring: boolean }
   | { type: "set-layout"; layout: GridLayoutItem[] }

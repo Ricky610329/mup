@@ -52,13 +52,14 @@ const compassGeom = () => { const w = canvas.clientWidth, h = canvas.clientHeigh
 
 function selectObject(o) {
   selectedObj = o;
-  markers.set('user-select', { ref: o, label: o.kind === 'star' ? o.name : o.common, start: performance.now(), duration: 0, color: '#fbbf24' });
+  markers.set('user-select', { ref: o, label: o.kind === 'star' ? o.name : o.common, start: performance.now(), duration: 0, color: callerColor(false) });
+  document.getElementById('hint').classList.add('hidden');
   const d = o.kind === 'star' ? describeStar(o) : describeDso(o);
   const actions = [];
   if (o.kind === 'star') {
     for (const f of Object.values(figures)) {
       if (f.asterism || !f.stars.includes(o)) continue;
-      actions.push({ label: `Show ${f.display}`, handler: () => {
+      actions.push({ label: `顯示${f.zh[0] || f.display}`, handler: () => {
         showFigure(f.key);
         const c = figureCentroid(f), lv = targetViewCoords(c[0], c[1], c[2]);
         navigateTo(lv.lon, lv.lat, figureFov(f));
@@ -67,10 +68,14 @@ function selectObject(o) {
     }
   }
   const dd = d.data;
-  const head = o.kind === 'star' ? `${conName(o.con)}${conZh(o.con) ? ' ' + conZh(o.con) : ''} · mag ${o.mag.toFixed(2)}${o.spectral ? ' · ' + o.spectral + '-type' : ''}` : `${DSO_TYPE[o.type] || o.type} in ${conName(o.con)} · mag ${o.mag.toFixed(1)}`;
-  const title = o.kind === 'star' ? (o.name + (starZh(o) ? ' ' + starZh(o) : '')) : `${o.common} (${o.name})`;
-  showInfo(title, `${head}\nAlt ${dd.altitude.toFixed(0)}° az ${dd.azimuth.toFixed(0)}° ${dd.direction} · ${dd.aboveHorizon ? 'above the horizon' : 'below the horizon'}`, actions);
-  notifyUser('star-tap', `User clicked ${o.kind === 'star' ? o.name : o.common + ' (' + o.name + ')'} in ${conName(o.con)}: magnitude ${o.mag}, altitude ${dd.altitude.toFixed(0)}° azimuth ${dd.azimuth.toFixed(0)}° ${dd.direction}, ${dd.aboveHorizon ? 'above' : 'below'} the horizon.`, { star: o.name, constellation: conName(o.con), magnitude: o.mag, altitude: dd.altitude, azimuth: dd.azimuth, aboveHorizon: dd.aboveHorizon });
+  const DSO_ZH = { galaxy: '星系', nebula: '星雲', cluster: '星團', planetary: '行星狀星雲', globular: '球狀星團' };
+  const conLabel = conZh(o.con) || conName(o.con);
+  const head = o.kind === 'star'
+    ? `${conLabel}\n視星等 ${o.mag.toFixed(2)}${o.spectral ? '，光譜型 ' + o.spectral : ''}`
+    : `${DSO_ZH[o.type] || o.type}，位於${conLabel}\n視星等 ${o.mag.toFixed(1)}`;
+  const title = o.kind === 'star' ? (starZh(o) || o.name) : ((o.zh && o.zh[0]) || o.common) + `（${o.name}）`;
+  showInfo(title, `${head}\n仰角 ${dd.altitude.toFixed(0)}°，方位 ${dd.azimuth.toFixed(0)}° ${compassZh(dd.azimuth)}，${dd.aboveHorizon ? '在地平線上方' : '在地平線下方'}`, actions);
+  notifyUser('star-tap', `User clicked ${o.kind === 'star' ? o.name : o.common + ' (' + o.name + ')'} in ${conName(o.con)}: magnitude ${o.mag}, altitude ${dd.altitude.toFixed(0)}° azimuth ${dd.azimuth.toFixed(0)}° ${dd.direction}, ${dd.aboveHorizon ? 'above' : 'below'} the horizon, as seen from ${placeText()} at ${formatLocal(nowMs())}.`, { star: o.name, constellation: conName(o.con), magnitude: o.mag, altitude: dd.altitude, azimuth: dd.azimuth, aboveHorizon: dd.aboveHorizon });
 }
 
 function initInteraction() {

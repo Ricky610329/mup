@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Progress</title>
+  <title>進度</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "Progress",
+    "name": "進度",
     "description": "Live task/step tracker. Use it to show the user a multi-step job as it happens: add the steps (addTasks), then move each one through waiting -> running -> completed (or failed, with a reason) using updateTask. Each task has a taskId, a name, a status (waiting | running | completed | failed), progress 0-100 and an optional detail line. An overall progress bar summarises everything. The user can remove tasks or clear the list; those actions are reported back to you. State is kept in the browser between sessions.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
@@ -101,277 +101,164 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #FFFFFF;
-      --bg-subtle: #F8FAFC;
-      --bg-inset: #F1F5F9;
-      --border: #E2E8F0;
-      --border-strong: #CBD5E1;
-      --text: #0F172A;
-      --text-2: #475569;
-      --text-muted: #94A3B8;
-      --accent: #2563EB;
-      --accent-hover: #1D4ED8;
-      --accent-soft: #DBEAFE;
-      --success: #10B981;
-      --success-soft: #D1FAE5;
-      --warning: #F59E0B;
-      --danger: #EF4444;
-      --danger-soft: #FEE2E2;
-      --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-      --focus: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+      --paper: #F4F5F3; --surface: #FFFFFF;
+      --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0;
+      --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+      --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
     }
-
     body.dark {
-      --bg: #0F172A;
-      --bg-subtle: #1E293B;
-      --bg-inset: #0B1220;
-      --border: #334155;
-      --border-strong: #475569;
-      --text: #F1F5F9;
-      --text-2: #94A3B8;
-      --text-muted: #64748B;
-      --accent: #60A5FA;
-      --accent-hover: #93C5FD;
-      --accent-soft: #1E3A5F;
-      --success: #34D399;
-      --success-soft: #12372B;
-      --danger: #F87171;
-      --danger-soft: #3F1D26;
-      --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+      --paper: #12161C; --surface: #1A2028;
+      --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E;
+      --mark: #FFD84A; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
+      --mh: 2px;
     }
 
     html, body { height: 100%; }
     body {
-      font-family: var(--font);
-      font-size: 13px;
-      line-height: 1.5;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      transition: background 160ms, color 160ms;
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
+      background: var(--surface); color: var(--ink);
+      display: flex; flex-direction: column; overflow: hidden;
     }
-
     button { font: inherit; color: inherit; }
-    button:focus-visible { outline: none; box-shadow: var(--focus); }
+    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* Toolbar: one 40px row */
-    .toolbar {
-      height: 40px;
-      flex-shrink: 0;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 0 12px;
-      border-bottom: 1px solid var(--border);
-      background: var(--bg);
-    }
-    .toolbar-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
-    .toolbar h1 { font-size: 13px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .badge {
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 11px;
-      font-weight: 600;
-      line-height: 18px;
-      padding: 0 8px;
-      border-radius: 9px;
-      min-width: 22px;
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-    }
-    .btn {
-      height: 28px;
-      padding: 0 8px;
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--bg);
-      color: var(--text-2);
-      font-size: 12px;
-      font-weight: 500;
-      cursor: pointer;
-      white-space: nowrap;
-      transition: background 140ms, color 140ms, border-color 140ms;
-    }
-    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
-    .btn:hover { background: var(--bg-inset); color: var(--text); border-color: var(--border-strong); }
-    .btn[hidden] { display: none; }
+    /* Tool row: only when there is something to act on */
+    .toolrow { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+    .toolrow[hidden] { display: none; }
+    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; white-space: nowrap; }
+    .btn:hover { border-color: var(--line-strong); }
 
-    /* List */
-    .task-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px; position: relative; }
+    /* The overall reading */
+    .readout { flex-shrink: 0; padding: 10px 12px 10px; border-bottom: 1px solid var(--line); }
+    .readout[hidden] { display: none; }
+    .ro-row { display: flex; align-items: flex-end; gap: 12px; }
+    .ro-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 36px; line-height: 1; font-weight: 600; min-width: 3ch; }
+    .ro-meta { display: flex; flex-direction: column; gap: 0; padding-bottom: 2px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
+    .ro-meta .num { color: var(--ink); font-size: 15px; line-height: 18px; }
+    .ro-meta .bad { color: var(--bad); }
+    .readout.done .ro-pct { color: var(--ok); }
+    .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width 300ms ease-out; }
+    .readout .bar { height: 6px; margin-top: 8px; }
+    .readout.done .bar i { background: var(--ok); }
+
+    /* List: rows separated by hairlines */
+    .task-list { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
     .task-list::-webkit-scrollbar { width: 6px; }
-    .task-list::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 3px; }
+    .task-list::-webkit-scrollbar-thumb { background: var(--line-strong); }
 
-    .task {
-      display: flex;
-      align-items: flex-start;
-      gap: 8px;
-      padding: 8px 8px 8px 10px;
-      margin-bottom: 4px;
-      background: var(--bg-subtle);
-      border: 1px solid var(--border);
-      border-left-width: 3px;
-      border-radius: 12px;
-      box-shadow: var(--shadow);
-      transition: opacity 160ms, transform 160ms, background 160ms, border-color 160ms;
-    }
-    .task.enter { animation: taskIn 160ms ease-out; }
-    .task.removing { opacity: 0; transform: translateX(16px); }
-    .task.waiting { border-left-color: var(--border-strong); }
-    .task.running { border-left-color: var(--accent); }
-    .task.completed { border-left-color: var(--success); }
-    .task.failed { border-left-color: var(--danger); background: var(--danger-soft); }
-
-    .task.flash { animation: flash 1.6s ease-out; }
-    @keyframes flash {
-      0% { box-shadow: 0 0 0 0 var(--accent); background: var(--accent-soft); }
-      25% { box-shadow: 0 0 0 3px var(--accent); background: var(--accent-soft); }
-      100% { box-shadow: 0 0 0 0 transparent; }
-    }
-    @keyframes taskIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-
-    .t-icon { width: 20px; height: 20px; flex-shrink: 0; margin-top: 0; color: var(--text-muted); }
-    .t-icon svg { width: 20px; height: 20px; display: block; }
-    .task.running .t-icon { color: var(--accent); }
-    .task.running .t-icon svg { animation: spin 1s linear infinite; }
-    .task.completed .t-icon { color: var(--success); }
-    .task.failed .t-icon { color: var(--danger); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .t-main { flex: 1; min-width: 0; }
-    .t-row { display: flex; align-items: baseline; gap: 8px; }
-    .t-name {
-      flex: 1; min-width: 0;
-      font-size: 13px; font-weight: 500; line-height: 20px;
-      overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-      word-break: break-word; overflow-wrap: anywhere;
-    }
-    .task.waiting .t-name { color: var(--text-2); }
-    .t-pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); flex-shrink: 0; }
-    .task.running .t-pct { color: var(--accent); }
-    .task.completed .t-pct { color: var(--success); }
-    .task.failed .t-pct { color: var(--danger); }
-
-    .t-bar { height: 6px; margin-top: 4px; background: var(--bg-inset); border-radius: 3px; overflow: hidden; border: 1px solid transparent; }
-    body.dark .t-bar { background: var(--border); }
-    .t-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--border-strong); transition: width 400ms cubic-bezier(0.4, 0, 0.2, 1), background-color 160ms; position: relative; overflow: hidden; }
-    .task.running .t-bar i { background: var(--accent); }
-    .task.completed .t-bar i { background: var(--success); }
-    .task.failed .t-bar i { background: var(--danger); }
-    .task.running .t-bar i::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, rgba(255,255,255,0.45), transparent); animation: shimmer 1.4s infinite; }
-    @keyframes shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
-
-    .t-detail { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .task { position: relative; padding: 8px 12px 9px; border-bottom: 1px solid var(--line); }
+    .task.removing { opacity: 0; transition: opacity 160ms; }
+    .t-row { display: flex; align-items: baseline; gap: 10px; }
+    .t-name { flex: 1; min-width: 0; font-size: 13px; line-height: 20px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; overflow-wrap: anywhere; }
+    .task.running .t-name { font-weight: 600; }
+    .task.waiting .t-name { color: var(--ink-2); }
+    .t-status { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+    .t-status i { width: 8px; height: 8px; background: var(--ink-3); flex-shrink: 0; }
+    .task.running .t-status { color: var(--ink); } .task.running .t-status i { background: var(--ink); }
+    .task.completed .t-status { color: var(--ok); } .task.completed .t-status i { background: var(--ok); }
+    .task.failed .t-status { color: var(--bad); } .task.failed .t-status i { background: var(--bad); }
+    .t-pct { flex-shrink: 0; min-width: 4ch; text-align: right; font-size: 13px; color: var(--ink-2); }
+    .task.running .t-pct { color: var(--ink); }
+    .task.completed .t-pct { color: var(--ok); }
+    .task.failed .t-pct { color: var(--bad); }
+    .t-del { width: 20px; height: 20px; flex-shrink: 0; align-self: center; margin: -2px -4px -2px 0; padding: 0; border: none; background: transparent; color: var(--ink-3); cursor: pointer; visibility: hidden; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); }
+    .t-del svg { width: 12px; height: 12px; }
+    .task:hover .t-del, .t-del:focus-visible { visibility: visible; }
+    .t-del:hover { color: var(--bad); }
+    .task .bar { margin-top: 4px; }
+    .task.completed .bar i { background: var(--ok); }
+    .task.failed .bar i { background: var(--bad); }
+    .task.waiting .bar i { background: var(--ink-3); }
+    .t-detail { margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .t-detail:empty { display: none; }
-    .task.failed .t-detail { color: var(--danger); font-weight: 500; }
+    .task.failed .t-detail { color: var(--bad); }
+    @media (hover: none) { .t-del { visibility: visible; } }
 
-    .t-del {
-      width: 24px; height: 24px; flex-shrink: 0; margin: -2px -2px 0 0;
-      display: inline-flex; align-items: center; justify-content: center;
-      border: none; background: transparent; border-radius: 6px;
-      color: var(--text-muted); cursor: pointer; opacity: 0;
-      transition: opacity 140ms, background 140ms, color 140ms;
+    /* The AI's mark: a highlighter stroke sweeps behind what it changed, holds, then fades (an edge underline in the dark) */
+    @property --ma { syntax: '<number>'; inherits: false; initial-value: 1; }
+    .t-txt.ai-mark {
+      background-image: linear-gradient(rgba(255, 216, 74, var(--ma)), rgba(255, 216, 74, var(--ma)));
+      background-repeat: no-repeat; background-position: left bottom; background-size: 0% var(--mh);
+      animation: markText 2.8s linear forwards;
     }
-    .t-del svg { width: 14px; height: 14px; }
-    .task:hover .t-del, .t-del:focus-visible { opacity: 1; }
-    .t-del:hover { background: var(--danger-soft); color: var(--danger); }
-    @media (hover: none) { .t-del { opacity: 0.6; } }
+    @keyframes markText {
+      0% { background-size: 0% var(--mh); --ma: 1; }
+      8.6% { background-size: 100% var(--mh); --ma: 1; }
+      43% { background-size: 100% var(--mh); --ma: 1; }
+      100% { background-size: 100% var(--mh); --ma: 0; }
+    }
+    @keyframes markTextStill { 0%, 99% { background-size: 100% var(--mh); --ma: 1; } 100% { background-size: 100% var(--mh); --ma: 0; } }
+    @media (prefers-reduced-motion: reduce) { .t-txt.ai-mark { animation: markTextStill 2.8s steps(1, end) forwards; } }
 
     /* Empty state */
-    .empty-state {
-      position: absolute; inset: 0;
-      display: flex; flex-direction: column; align-items: center; justify-content: center;
-      gap: 4px; padding: 16px; text-align: center; color: var(--text-muted);
-    }
-    .empty-state svg { width: 32px; height: 32px; margin-bottom: 4px; color: var(--text-muted); }
-    .empty-state .e-title { font-size: 13px; color: var(--text-2); font-weight: 500; }
-    .empty-state .e-hint { font-size: 12px; line-height: 1.5; max-width: 220px; }
-    .empty-state .e-hint b { color: var(--text-2); font-weight: 500; }
+    .empty-state { padding: 16px; }
+    .empty-state .e-line { font-size: 13px; line-height: 1.6; color: var(--ink); }
+    .empty-state .e-ex { font-size: 13px; line-height: 1.6; color: var(--ink-2); }
+    .empty-state .e-line + .e-ex { margin-top: 8px; }
 
-    /* Footer / overall */
-    .footer { flex-shrink: 0; padding: 8px 12px 10px; border-top: 1px solid var(--border); background: var(--bg); }
-    .footer-row { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-    .footer-label { font-size: 12px; color: var(--text-2); flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .footer-count { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
-    .footer-percent { font-size: 14px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; min-width: 38px; text-align: right; }
-    .footer.done .footer-percent { color: var(--success); }
-    .footer.has-failed .footer-percent { color: var(--danger); }
-    .footer .t-bar { height: 8px; border-radius: 4px; margin-top: 0; }
-    .footer .t-bar i { background: var(--accent); }
-    .footer.done .t-bar i { background: var(--success); }
-    .footer.has-failed .t-bar i { background: var(--danger); }
+    /* Status line */
+    .statusline { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-    /* Compact (about 1x1): one-line rows, progress as a hairline under each row */
-    @media (max-height: 320px) {
-      .task-list { padding: 6px 8px; }
-      .task { position: relative; align-items: center; padding: 3px 4px 5px 8px; margin-bottom: 3px; border-radius: 8px; gap: 6px; }
-      .t-icon, .t-icon svg { width: 16px; height: 16px; }
-      .t-main { display: flex; align-items: center; min-width: 0; }
-      .t-row { flex: 1; min-width: 0; }
-      .t-name { -webkit-line-clamp: 1; font-size: 12px; line-height: 20px; }
-      .t-bar { position: absolute; left: 8px; right: 8px; bottom: 2px; height: 3px; margin: 0; border: none; }
+    /* Smallest size: the reading stays large, rows shrink to one line */
+    @media (max-height: 380px) {
+      .readout { padding: 6px 12px 7px; }
+      .ro-pct { font-size: 28px; }
+      .readout .bar { margin-top: 5px; height: 5px; }
+      .task { padding: 4px 12px 5px; }
       .t-detail { display: none; }
-      .t-del { width: 20px; height: 20px; margin: 0; }
-      .footer { padding: 4px 12px 6px; }
-      .footer-row { margin-bottom: 2px; }
-      .footer .t-bar { position: static; height: 4px; }
-      .empty-state .e-hint { font-size: 11px; }
+      .t-name { -webkit-line-clamp: 1; }
+      .empty-state .e-ex { display: none; }
     }
-    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <svg class="toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-    <h1>任務進度</h1>
-    <div class="badge" id="taskCount">0</div>
-    <button class="btn" id="btnClear" hidden title="清除全部任務">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
-      清除
-    </button>
+  <div class="toolrow" id="toolRow" hidden>
+    <button class="btn" id="btnClear" title="移除所有任務">清除全部</button>
+  </div>
+
+  <div class="readout" id="footer" hidden>
+    <div class="ro-row">
+      <span class="ro-pct" id="overallPercent">0%</span>
+      <span class="ro-meta"><span>整體進度</span><span class="num" id="overallCount"></span></span>
+    </div>
+    <div class="bar"><i id="overallBar"></i></div>
   </div>
 
   <div class="task-list" id="taskList">
     <div class="empty-state" id="emptyState">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      <div class="e-title">尚無任務</div>
-      <div class="e-hint">試試對 AI 說：<b>「幫我追蹤部署的五個步驟」</b></div>
+      <div class="e-line">把一項工作拆成步驟，進度會一步步顯示在這裡。</div>
+      <div class="e-ex">「幫我追蹤部署的五個步驟」</div>
+      <div class="e-ex">「列出論文寫作的每個階段，隨進度更新」</div>
     </div>
   </div>
 
-  <div class="footer" id="footer" hidden>
-    <div class="footer-row">
-      <span class="footer-label">整體進度</span>
-      <span class="footer-count" id="overallCount"></span>
-      <span class="footer-percent" id="overallPercent">0%</span>
-    </div>
-    <div class="t-bar"><i id="overallBar"></i></div>
-  </div>
+  <div class="statusline" id="statusLine"></div>
 
   <script>
     const STATUSES = ['waiting', 'running', 'completed', 'failed'];
-    const STATUS_LABELS = { waiting: '等待中', running: '執行中', completed: '已完成', failed: '失敗' };
+    const STATUS_LABELS = { waiting: '等待中', running: '執行中', completed: '完成', failed: '失敗' };
     const STATUS_ALIASES = {
       waiting: 'waiting', wait: 'waiting', pending: 'waiting', queued: 'waiting', todo: 'waiting', not_started: 'waiting', idle: 'waiting', planned: 'waiting',
       running: 'running', run: 'running', in_progress: 'running', inprogress: 'running', active: 'running', started: 'running', doing: 'running', working: 'running', processing: 'running',
       completed: 'completed', complete: 'completed', done: 'completed', finished: 'completed', success: 'completed', succeeded: 'completed', ok: 'completed',
       failed: 'failed', fail: 'failed', failure: 'failed', error: 'failed', errored: 'failed', aborted: 'failed', cancelled: 'failed', canceled: 'failed'
     };
-    const ICONS = {
-      waiting: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="7.5" stroke-dasharray="3 3"/></svg>',
-      running: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10" cy="10" r="7.5" opacity="0.25"/><path d="M10 2.5a7.5 7.5 0 0 1 7.5 7.5"/></svg>',
-      completed: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5" fill="currentColor" fill-opacity="0.15"/><polyline points="6.5 10.5 9 13 13.5 7.5"/></svg>',
-      failed: '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="7.5" fill="currentColor" fill-opacity="0.15"/><line x1="7.5" y1="7.5" x2="12.5" y2="12.5"/><line x1="12.5" y1="7.5" x2="7.5" y2="12.5"/></svg>'
-    };
     const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
 
     const tasks = new Map();   // taskId -> { name, progress, status, detail }
     let nextAuto = 1;
+    let aiText = '', aiTimer = null;   // note about the last model action, shown in the status line for 4s
 
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
@@ -457,8 +344,8 @@
     function pushState() {
       const c = counts();
       const summary = c.total
-        ? `${c.total} 項任務 | ${c.completed} 已完成 | ${c.running} 執行中 | ${c.failed} 失敗 | ${c.waiting} 等待中 | 整體 ${c.overall}%`
-        : '沒有任務';
+        ? `${c.total} tasks | ${c.completed} completed | ${c.running} running | ${c.failed} failed | ${c.waiting} waiting | overall ${c.overall}%`
+        : 'No tasks';
       mup.updateState(summary, { ...c, tasks: [...tasks.entries()].map(([id, t]) => ({ taskId: id, name: t.name, status: t.status, progress: t.progress })) });
     }
 
@@ -468,10 +355,9 @@
     function render(flashIds) {
       const list = $('taskList');
       const c = counts();
-      $('taskCount').textContent = c.total;
-      $('emptyState').style.display = c.total ? 'none' : 'flex';
+      $('emptyState').style.display = c.total ? 'none' : 'block';
       $('footer').hidden = !c.total;
-      $('btnClear').hidden = !c.total;
+      $('toolRow').hidden = !c.total;
 
       // remove stale rows
       list.querySelectorAll('.task').forEach(row => {
@@ -486,16 +372,11 @@
         let row = el(id);
         if (!row) {
           row = document.createElement('div');
-          row.className = 'task enter';
-          setTimeout(() => row.classList.remove('enter'), 220);
+          row.className = 'task';
           row.dataset.id = id;
-          row.innerHTML = `<div class="t-icon"></div>
-            <div class="t-main">
-              <div class="t-row"><span class="t-name"></span><span class="t-pct"></span></div>
-              <div class="t-bar"><i></i></div>
-              <div class="t-detail"></div>
-            </div>
-            <button class="t-del" title="移除" aria-label="移除">${X_ICON}</button>`;
+          row.innerHTML = `<div class="t-row"><span class="t-name"><span class="t-txt"></span></span><span class="t-status"><i></i><span class="t-word"></span></span><span class="t-pct num"></span><button class="t-del" title="移除這項任務" aria-label="移除這項任務">${X_ICON}</button></div>
+            <div class="bar"><i></i></div>
+            <div class="t-detail"></div>`;
           row.querySelector('.t-del').addEventListener('click', () => userRemove(id));
         }
         // keep DOM order = Map order
@@ -503,13 +384,12 @@
         if (row !== want) list.insertBefore(row, want);
         prev = row;
 
-        const wasStatus = row.dataset.status;
         STATUSES.forEach(k => row.classList.toggle(k, k === t.status));
-        if (wasStatus !== t.status) { row.dataset.status = t.status; row.querySelector('.t-icon').innerHTML = ICONS[t.status]; }
-        row.querySelector('.t-name').textContent = t.name;
+        row.querySelector('.t-txt').textContent = t.name;
         row.querySelector('.t-name').title = t.name;
+        row.querySelector('.t-word').textContent = STATUS_LABELS[t.status];
         row.querySelector('.t-pct').textContent = `${Math.round(t.progress)}%`;
-        row.querySelector('.t-bar i').style.width = `${t.progress}%`;
+        row.querySelector('.bar i').style.width = `${t.progress}%`;
         row.querySelector('.t-detail').textContent = t.detail || '';
         row.querySelector('.t-detail').title = t.detail || '';
         row.setAttribute('aria-label', `${t.name}: ${STATUS_LABELS[t.status]} ${Math.round(t.progress)}%`);
@@ -520,20 +400,35 @@
       footer.classList.toggle('has-failed', c.failed > 0);
       $('overallPercent').textContent = `${c.overall}%`;
       $('overallBar').style.width = `${c.overall}%`;
-      $('overallCount').textContent = c.total ? `${c.completed}/${c.total}` : '';
+      $('overallCount').innerHTML = c.total ? `${c.completed}/${c.total} 完成${c.failed ? ` <span class="bad">${c.failed} 失敗</span>` : ''}` : '';
 
-      if (flashIds && flashIds.length) flash(flashIds);
+      renderStatus();
+      if (flashIds && flashIds.length) mark(flashIds);
       save();
       pushState();
     }
 
-    // model-driven changes: bring into view + brief highlight
-    function flash(ids) {
+    // status line: the counts, or a note about what the AI just did
+    function renderStatus() {
+      const line = $('statusLine'), c = counts();
+      if (aiText) { line.innerHTML = '<i class="sq"></i><span class="t"></span>'; line.querySelector('.t').textContent = aiText; return; }
+      if (!c.total) { line.innerHTML = '<span class="t">尚無任務</span>'; return; }
+      const part = (n, w) => (n ? `，${w} <span class="num">${n}</span>` : '');
+      line.innerHTML = `<span class="t"><span class="num">${c.total}</span> 項任務${part(c.completed, '完成')}${part(c.running, '執行中')}${part(c.failed, '失敗')}${part(c.waiting, '等待中')}</span>`;
+    }
+    function aiNote(text) {
+      aiText = text; renderStatus();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+    }
+
+    // model-driven changes: highlighter stroke on the task name, and bring the last one into view
+    function mark(ids) {
       ids.forEach((id, i) => {
         const row = el(id);
         if (!row) return;
-        row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
-        setTimeout(() => row.classList.remove('flash'), 1700);
+        const txt = row.querySelector('.t-txt');
+        txt.classList.remove('ai-mark'); void txt.offsetWidth; txt.classList.add('ai-mark');
+        setTimeout(() => txt.classList.remove('ai-mark'), 2900);
         if (i === ids.length - 1) row.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       });
     }
@@ -560,7 +455,7 @@
         try {
           if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
           if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
-          return await fn(p, source !== 'user');
+          return await fn(p, source === 'llm');
         } catch (e) {
           return fail(`${name} could not be completed. Expected arguments: ${usage}`);
         }
@@ -590,7 +485,7 @@
       if (t.status === 'completed') { t.progress = 100; if (s.detail === undefined && prevStatus !== null && prevStatus !== 'completed') t.detail = ''; }
     }
 
-    reg('addTask', '{"name":"Build the app","taskId":"build"?,"status":"waiting|running|completed|failed"?,"progress":0-100?,"detail":"..."?}', async (p) => {
+    reg('addTask', '{"name":"Build the app","taskId":"build"?,"status":"waiting|running|completed|failed"?,"progress":0-100?,"detail":"..."?}', async (p, ai) => {
       const r = parseSpec(p, true);
       if (r.error) return fail(`${r.error} Example: {"taskId":"build","name":"Build the app","status":"running","progress":30}`);
       let id = normId(p.taskId ?? p.id);
@@ -599,11 +494,12 @@
       const t = existing ? tasks.get(id) : { name: r.spec.name, progress: 0, status: 'waiting', detail: '' };
       applyTo(t, r.spec, !existing);
       tasks.set(id, t);
-      render([id]);
+      if (ai) aiNote(existing ? `更新了任務「${t.name}」` : `新增了任務「${t.name}」`);
+      render(ai ? [id] : null);
       return ok(`${existing ? `Task "${id}" already existed - updated instead` : `Task "${t.name}" added`}: taskId "${id}", ${t.status}, ${Math.round(t.progress)}%${r.note}. ${boardLine()}`, { task: snapshot(id), counts: counts() });
     });
 
-    reg('addTasks', '{"tasks":[{"name":"Step 1","taskId":"s1"?},...],"replace":true?}', async (p) => {
+    reg('addTasks', '{"tasks":[{"name":"Step 1","taskId":"s1"?},...],"replace":true?}', async (p, ai) => {
       let list = p.tasks ?? p.steps ?? p.items;
       if (typeof list === 'string') { try { list = JSON.parse(list); } catch (e) { list = list.split(/\r?\n|,/).map(s => s.trim()).filter(Boolean); } }
       if (!Array.isArray(list) || !list.length) return fail('tasks must be a non-empty array. Example: {"replace":true,"tasks":[{"taskId":"fetch","name":"Fetch data"},{"name":"Clean data"}]}');
@@ -626,11 +522,12 @@
         tasks.set(id, t);
         ids.push(id);
       });
-      render(ids);
+      if (ai) aiNote(`新增了 ${ids.length} 項任務`);
+      render(ai ? ids : null);
       return ok(`Added ${ids.length} tasks: ${ids.join(', ')}. ${boardLine()}`, { taskIds: ids, counts: counts() });
     });
 
-    reg('updateTask', '{"taskId":"build","status":"waiting|running|completed|failed"?,"progress":0-100?,"name":"..."?,"detail":"..."?}', async (p) => {
+    reg('updateTask', '{"taskId":"build","status":"waiting|running|completed|failed"?,"progress":0-100?,"name":"..."?,"detail":"..."?}', async (p, ai) => {
       const ref = p.taskId ?? p.id;
       if (normId(ref) === '') return fail(`taskId is required. Existing ids: ${idList()}. Example: {"taskId":"build","status":"running","progress":60}`);
       const id = findTask(ref);
@@ -642,25 +539,28 @@
         return fail(`Nothing to update for "${id}". Pass at least one of: status, progress, name, detail. Example: {"taskId":"${id}","status":"completed"}`);
       }
       applyTo(tasks.get(id), s, false);
-      render([id]);
       const t = tasks.get(id);
+      if (ai) aiNote(`更新了「${t.name}」：${STATUS_LABELS[t.status]} ${Math.round(t.progress)}%`);
+      render(ai ? [id] : null);
       return ok(`Task "${t.name}" (${id}) is now ${t.status} ${Math.round(t.progress)}%${r.note}. ${boardLine()}`, { task: snapshot(id), counts: counts() });
     });
 
-    reg('removeTask', '{"taskId":"build"}', async (p) => {
+    reg('removeTask', '{"taskId":"build"}', async (p, ai) => {
       const ref = p.taskId ?? p.id;
       if (normId(ref) === '') return fail(`taskId is required. Existing ids: ${idList()}. Example: {"taskId":"build"}`);
       const id = findTask(ref);
       if (id === null) return fail(`Task "${normId(ref)}" not found. Existing ids: ${idList()}.`);
       const name = tasks.get(id).name;
       tasks.delete(id);
+      if (ai) aiNote(`移除了任務「${name}」`);
       render();
       return ok(`Task "${name}" (${id}) removed. Remaining ids: ${idList()}. ${boardLine()}`, { counts: counts() });
     });
 
-    reg('clearAll', 'no arguments', async () => {
+    reg('clearAll', 'no arguments', async (p, ai) => {
       const n = tasks.size;
       tasks.clear(); nextAuto = 1;
+      if (ai && n) aiNote(`清除了全部 ${n} 項任務`);
       render();
       return ok(n ? `Cleared ${n} tasks. The list is empty.` : 'The list was already empty.', { counts: counts() });
     });

@@ -104,7 +104,7 @@ describe("streaming through the agent loop", () => {
     const log: string[] = [];
     agent.hooks = { onTextDelta: () => { log.push("delta"); }, onTextDiscard: () => { log.push("discard"); }, onText: (t) => { log.push(`text:${t}`); } };
     await agent.submit(chat("x"));
-    assert.deepEqual(log, ["delta", "discard", "text:The model request failed: connection reset"]);
+    assert.deepEqual(log, ["delta", "discard", "text:模型請求失敗：connection reset"]);
   });
 
   it("a throwing streaming hook never breaks the turn", async () => {

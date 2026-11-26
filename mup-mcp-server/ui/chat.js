@@ -16,21 +16,19 @@ const chatCalls = new Map();  // callId -> row element
 let chatBuild = null;         // the "building a panel" card of the current turn
 let _chatTick = null;
 
-const CHAT_ICON_CHECK = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
-const CHAT_ICON_X = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-const CHAT_ICON_DOT = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="3" opacity="0.35"/></svg>';
-const CHAT_SPINNER = '<span class="spinner"></span>';
+// The AI's running step is marked with a small yellow square (see style.css .mark-sq); finished steps carry no mark.
+const CHAT_MARK = '<i class="mark-sq blink"></i>';
 
 function chatEsc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 function chatFormatTime(ts) {
-  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return new Date(ts).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
 function chatFormatDate(ts) {
-  return new Date(ts).toLocaleString([], {
+  return new Date(ts).toLocaleString('zh-TW', {
     year: 'numeric', month: '2-digit', day: '2-digit',
-    hour: '2-digit', minute: '2-digit'
+    hour: '2-digit', minute: '2-digit', hour12: false
   });
 }
 function chatAutoLink(text) {
@@ -124,7 +122,7 @@ function chatSyncState() {
 }
 
 function chatNotifyInteraction(action, summary, data) {
-  if (typeof shellChatVisible === 'function' && !shellChatVisible()) addEventBadge("Chat", summary);
+  if (typeof shellChatVisible === 'function' && !shellChatVisible()) addEventBadge("對話", summary);
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: "interaction", mupId: "mup-chat", action, summary, data }));
   }
@@ -158,7 +156,7 @@ function chatCreateMsgEl(m) {
   if (m.image) {
     const img = document.createElement('img');
     img.src = m.image;
-    img.alt = m.text || 'image';
+    img.alt = m.text || '圖片';
     img.addEventListener('click', () => window.open(m.image, '_blank'));
     img.addEventListener('load', () => chatScroll(false));
     bubble.appendChild(img);
@@ -201,12 +199,12 @@ function chatUpdateEmpty() {
   if (!chatWidget) return;
   const emptyEl = chatWidget.querySelector('#chatEmpty');
   const msgsEl = chatMsgsEl();
-  if (emptyEl && msgsEl) emptyEl.style.display = msgsEl.querySelector('.chat-item') ? 'none' : 'flex';
+  if (emptyEl && msgsEl) emptyEl.style.display = msgsEl.querySelector('.chat-item') ? 'none' : 'block';
 }
 
 // While the AI answers, the conversation follows the newest text, but never past the point where the user's own
 // message would leave the top of the view (a long reply must not push the question out of sight).
-// Reading control (wheel, touch, keys) releases the pin; the "Latest" button jumps to the true bottom.
+// Reading control (wheel, touch, keys) releases the pin; the "回到最新" button jumps to the true bottom.
 function chatScroll(force) {
   const msgsEl = chatMsgsEl();
   if (!msgsEl) return;
@@ -266,7 +264,7 @@ function chatRenderHistoryPanel() {
   if (!listEl) return;
   listEl.innerHTML = '';
   if (chatHistory.length === 0) {
-    listEl.innerHTML = '<div class="chat-history-empty">No archived sessions</div>';
+    listEl.innerHTML = '<div class="chat-history-empty">還沒有封存的對話。</div>';
     return;
   }
   chatHistory.forEach((session, idx) => {
@@ -276,9 +274,9 @@ function chatRenderHistoryPanel() {
       <div class="chat-history-item-info">
         <div class="chat-history-item-date">${chatFormatDate(new Date(session.date).getTime())}</div>
         <div class="chat-history-item-preview">${chatEsc(session.preview)}</div>
-        <div class="chat-history-item-count">${session.messageCount} messages</div>
+        <div class="chat-history-item-count">${session.messageCount} 則訊息</div>
       </div>
-      <button class="chat-history-delete" title="Delete" aria-label="Delete session">&times;</button>
+      <button class="btn bare chat-history-delete" title="刪除這段對話" aria-label="刪除這段對話">刪除</button>
     `;
     item.querySelector('.chat-history-item-info').addEventListener('click', () => {
       chatMessages = [...session.messages];
@@ -376,7 +374,7 @@ function chatRefreshLive() {
   if (want && !existing) {
     const row = document.createElement('div');
     row.className = 'chat-msg-row assistant chat-thinking-row';
-    row.innerHTML = `<div class="chat-msg assistant chat-thinking"><span class="chat-thinking-dots"><span></span><span></span><span></span></span></div>`;
+    row.innerHTML = `<div class="chat-msg assistant chat-thinking">${CHAT_MARK}<span>思考中</span></div>`;
     msgsEl.appendChild(row);
     chatScroll(false);
   } else if (!want && existing) {
@@ -395,7 +393,7 @@ function setThinkingIndicator(active) {
   if (!active) {
     chatHandleDiscard();
     chatBuildStop(false);
-    for (const row of chatCalls.values()) if (row.classList.contains('running')) chatActFinishRow(row, { ok: false });
+    for (const row of chatCalls.values()) if (row.classList.contains('running')) chatActFinishRow(row, { ok: false, stopped: true });
   } else {
     _thinkingTimer = setTimeout(() => setThinkingIndicator(false), THINKING_TIMEOUT_MS);
   }
@@ -409,12 +407,17 @@ function chatPanelName(mupId) {
   return typeof panelDisplayName === 'function' ? panelDisplayName(mupId) : mupId;
 }
 
+// A call is shown as columns: the panel's name, what was done (the real function name, in a secondary weight), the duration.
+function chatActParts(m) {
+  if (m.tool === 'open_panel') return { name: chatPanelName(m.mupId) || '面板', fn: '開啟' };
+  if (m.tool === 'read_panel_source') return { name: chatPanelName(m.mupId) || '面板', fn: '讀取原始碼' };
+  if (m.mupId && m.fn) return { name: chatPanelName(m.mupId), fn: m.fn };
+  return { name: m.tool, fn: '' };
+}
+
 function chatActLabelHtml(m) {
-  const sep = '<span class="sep">·</span>';
-  if (m.tool === 'open_panel') return `<b>Open panel</b>${sep}${chatEsc(chatPanelName(m.mupId) || 'panel')}`;
-  if (m.tool === 'read_panel_source') return `<b>Read source</b>${sep}${chatEsc(chatPanelName(m.mupId) || 'panel')}`;
-  if (m.mupId && m.fn) return `<b>${chatEsc(chatPanelName(m.mupId))}</b>${sep}<span class="fn">${chatEsc(m.fn)}</span>`;
-  return `<b>${chatEsc(m.tool)}</b>`;
+  const { name, fn } = chatActParts(m);
+  return `<span class="act-name" title="${chatEsc(name)}">${chatEsc(name)}</span><span class="act-fn">${chatEsc(fn)}</span>`;
 }
 
 function chatActGroupEl() {
@@ -443,7 +446,7 @@ function chatCompactGroup(g) {
   const more = g.querySelector('.act-more');
   const foldable = Math.max(0, hideUpTo);
   g.classList.toggle('has-more', foldable > 0);
-  if (more) more.textContent = expanded ? 'Show fewer steps' : `${hidden} earlier step${hidden === 1 ? '' : 's'}`;
+  if (more) more.textContent = expanded ? '收合較早的步驟' : `另有 ${hidden} 個較早的步驟`;
 }
 
 function chatActStart(m) {
@@ -451,7 +454,7 @@ function chatActStart(m) {
   const row = document.createElement('div');
   row.className = 'act-row running';
   row.dataset.callId = m.callId;
-  row.innerHTML = `<span class="act-icon">${CHAT_SPINNER}</span><span class="act-label">${chatActLabelHtml(m)}</span><span class="act-ms"></span>`;
+  row.innerHTML = `<span class="act-icon">${CHAT_MARK}</span><span class="act-label">${chatActLabelHtml(m)}</span><span class="act-ms"></span>`;
   g.insertBefore(row, g.querySelector('.act-more'));
   chatCalls.set(m.callId, row);
   chatCompactGroup(g);
@@ -462,9 +465,12 @@ function chatActStart(m) {
 function chatActFinishRow(row, m) {
   row.classList.remove('running');
   row.classList.add(m.ok ? 'ok' : 'err');
-  row.querySelector('.act-icon').innerHTML = m.ok ? CHAT_ICON_CHECK : CHAT_ICON_X;
+  row.querySelector('.act-icon').innerHTML = '';
   const ms = row.querySelector('.act-ms');
-  if (ms && typeof m.ms === 'number') ms.textContent = chatFormatMs(m.ms);
+  if (ms) {
+    ms.textContent = typeof m.ms === 'number' ? chatFormatMs(m.ms) : '';
+    if (!m.ok) ms.insertAdjacentHTML('afterbegin', `<span class="bad">${m.stopped ? '中斷' : '失敗'}</span>`);
+  }
   const g = row.closest('.chat-activity');
   if (g) chatCompactGroup(g);
 }
@@ -479,6 +485,23 @@ function chatActEnd(m) {
   chatRefreshLive();
 }
 
+// ---- A turn that something on a panel started (not a chat message): say what the person did ----
+
+function chatHandleTrigger(m) {
+  if (!chatWidget || !m || !m.mupId) return;
+  const events = Array.isArray(m.events) ? m.events : [];
+  const last = events[events.length - 1] || {};
+  const name = chatPanelName(m.mupId) || m.mupName || m.mupId;
+  const summary = String(last.summary || last.action || '');
+  const what = events.length > 1 ? `你的 <span class="trg-count">${events.length}</span> 項操作` : '你的操作';
+  const el = document.createElement('div');
+  el.className = 'chat-trigger';
+  el.title = events.map((e) => `${e.action}: ${e.summary}`).join('\n');
+  el.innerHTML = `<i class="person-sq"></i><span class="trg-name">${chatEsc(name)}</span><span class="trg-what">${what}</span><span class="trg-summary">${chatEsc(summary)}</span>`;
+  chatAppend(el);
+  chatScroll(false);
+}
+
 // ---- Panel authoring: reading the guide, writing, checking, fixing ----
 
 const CHAT_GUIDE_TOOL = 'get_panel_authoring_guide';
@@ -489,8 +512,7 @@ function chatBuildEnsure() {
   const el = document.createElement('div');
   el.className = 'chat-build working';
   el.innerHTML = `
-    <div class="build-head"><span class="act-icon">${CHAT_SPINNER}</span><span class="build-head-text">Building a new panel</span><span class="act-ms"></span></div>
-    <div class="build-bar"></div>
+    <div class="build-head"><span class="build-head-text">正在建立新面板</span><span class="act-ms"></span></div>
     <ul class="build-steps"></ul>`;
   chatAppend(el);
   chatBuild = { el, steps: [], working: true, attempt: 1, t0: Date.now(), name: '' };
@@ -508,8 +530,8 @@ function chatBuildRenderSteps() {
   for (const s of b.steps) {
     const li = document.createElement('li');
     li.className = `build-step ${s.state}`;
-    const icon = s.state === 'running' ? CHAT_SPINNER : s.state === 'ok' ? CHAT_ICON_CHECK : s.state === 'err' ? CHAT_ICON_X : CHAT_ICON_DOT;
-    li.innerHTML = `<span class="act-icon">${icon}</span><span class="build-step-text">${chatEsc(s.label)}${s.sub ? `<span class="build-step-sub">${chatEsc(s.sub)}</span>` : ''}</span><span class="act-ms"></span>`;
+    const icon = s.state === 'running' ? CHAT_MARK : '';
+    li.innerHTML = `<span class="act-icon">${icon}</span><span class="build-step-text">${chatEsc(s.label)}${s.sub && s.state === 'running' ? `<span class="build-step-sub">${chatEsc(s.sub)}</span>` : ''}</span><span class="act-ms"></span>`;
     li.dataset.key = s.key;
     ul.appendChild(li);
   }
@@ -550,10 +572,9 @@ function chatBuildPush(key, label, sub) {
   chatBuildRenderSteps();
 }
 
-function chatBuildHead(text, icon) {
+function chatBuildHead(text, mark) {
   const b = chatBuild;
   b.el.querySelector('.build-head-text').textContent = text;
-  if (icon != null) b.el.querySelector('.build-head .act-icon').innerHTML = icon;
 }
 
 function chatBuildStop(silent) {
@@ -563,7 +584,7 @@ function chatBuildStop(silent) {
   b.end = Date.now();
   for (const s of b.steps) chatBuildSettle(s, 'err');
   b.el.classList.remove('working');
-  if (!silent) { chatBuildHead('Stopped', CHAT_ICON_X); chatBuildRenderSteps(); }
+  if (!silent) { chatBuildHead('已中止', false); chatBuildRenderSteps(); }
   if (_chatTick) { clearInterval(_chatTick); _chatTick = null; }
   chatRefreshLive();
 }
@@ -575,15 +596,15 @@ function chatHandleCompose(m) {
   let w = chatBuildLast('running');
   if (!w || (w.key !== 'write' && w.key !== 'fix')) {
     w = null;
-    chatBuildPush(b.attempt > 1 ? 'fix' : 'write', b.attempt > 1 ? 'Writing the fix' : 'Writing the panel');
+    chatBuildPush(b.attempt > 1 ? 'fix' : 'write', b.attempt > 1 ? '撰寫修正' : '撰寫面板');
     w = chatBuildLast('running');
   }
-  if (w.key === 'write' && w.label !== 'Writing the panel') {
-    w.label = 'Writing the panel';
+  if (w.key === 'write' && w.label !== '撰寫面板') {
+    w.label = '撰寫面板';
     const t = b.el.querySelector('.build-step.running .build-step-text');
     if (t && t.firstChild) t.firstChild.textContent = w.label;
   }
-  const kb = typeof m.chars === 'number' && m.chars > 0 ? (m.chars >= 1000 ? (m.chars / 1000).toFixed(1) + 'k' : String(m.chars)) + ' characters' : '';
+  const kb = typeof m.chars === 'number' && m.chars > 0 ? (m.chars >= 1000 ? (m.chars / 1000).toFixed(1) + 'k' : String(m.chars)) + ' 字元' : '';
   if (kb && w.sub !== kb) {
     w.sub = kb;
     const li = b.el.querySelector('.build-step.running .build-step-text');
@@ -600,39 +621,39 @@ function chatBuildEvent(m) {
   if (m.phase === 'start') {
     if (isGuide) {
       const b = chatBuildEnsure();
-      if (b.steps.length === 0) chatBuildPush('guide', 'Reading the authoring guide');
+      if (b.steps.length === 0) chatBuildPush('guide', '讀取面板撰寫指南');
       return;
     }
     const b = chatBuildEnsure();
     chatBuildSettle(chatBuildLast('running'), 'ok');
-    chatBuildPush('check', b.attempt > 1 ? 'Checking the fix' : 'Checking and loading the panel');
+    chatBuildPush('check', b.attempt > 1 ? '檢查修正' : '檢查並載入面板');
     return;
   }
   const b = chatBuild;
   if (!b || !b.working) return;
   if (isGuide) {
     chatBuildSettle(chatBuildLast('running'), 'ok');
-    chatBuildPush('write', 'Planning the panel');
+    chatBuildPush('write', '規劃面板');
     return;
   }
   const check = chatBuildLast('running');
   if (m.ok) {
     chatBuildSettle(check, 'ok');
-    const name = chatPanelName(m.mupId) || 'panel';
+    const name = chatPanelName(m.mupId) || '面板';
     b.name = name;
-    b.steps.push({ key: 'done', label: `${name} is ready`, sub: '', state: 'ok', t0: Date.now(), ms: undefined });
+    b.steps.push({ key: 'done', label: `${name}已就緒`, sub: '', state: 'ok', t0: Date.now(), ms: undefined });
     b.working = false;
     b.end = Date.now();
     b.el.classList.remove('working');
-    chatBuildHead(`Built ${name}`, CHAT_ICON_CHECK);
+    chatBuildHead(`已建立「${name}」`, false);
     chatBuildRenderSteps();
     if (_chatTick) { clearInterval(_chatTick); _chatTick = null; }
     chatRefreshLive();
   } else {
     chatBuildSettle(check, 'err');
-    if (check) check.label = 'The check found problems';
+    if (check) check.label = '檢查發現問題';
     b.attempt++;
-    chatBuildPush('fix', 'Fixing the problems');
+    chatBuildPush('fix', '修正問題');
   }
 }
 
@@ -665,9 +686,9 @@ function chatRenderImagePreview() {
   } else {
     preview.style.display = 'flex';
     preview.innerHTML = `
-      <img src="${chatStagedImage.dataUrl}" alt="preview">
+      <img src="${chatStagedImage.dataUrl}" alt="預覽">
       <span class="chat-img-preview-name">${chatEsc(chatStagedImage.fileName)}</span>
-      <button class="chat-img-preview-remove" title="Remove" aria-label="Remove image">&times;</button>
+      <button class="btn bare chat-img-preview-remove" title="移除圖片" aria-label="移除圖片">移除</button>
     `;
     preview.querySelector('.chat-img-preview-remove').addEventListener('click', () => {
       chatStagedImage = null;
@@ -809,39 +830,33 @@ function handleChatFunctionCall(fn, args) {
 
 const CHAT_DOCK_HTML = `
   <div class="chat-head">
-    <div class="chat-title"><span>Chat</span><span class="chat-model" id="chatModel" hidden></span></div>
+    <div class="chat-title"><span>對話</span><span class="chat-model" id="chatModel" hidden></span></div>
     <div class="chat-head-actions">
-      <button class="icon-btn" id="chatClearBtn" title="New chat" aria-label="New chat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg></button>
-      <button class="icon-btn" id="chatHistoryBtn" title="Chat history" aria-label="Chat history"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg></button>
-      <button class="icon-btn" id="chatCollapseBtn" title="Hide chat" aria-label="Hide chat"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 17l-5-5 5-5M18 17l-5-5 5-5"/></svg></button>
+      <button class="btn bare" id="chatClearBtn" title="開始新的對話" type="button">新對話</button>
+      <button class="btn bare" id="chatHistoryBtn" title="對話紀錄" type="button">紀錄</button>
+      <button class="btn bare" id="chatCollapseBtn" title="隱藏對話" type="button">隱藏</button>
     </div>
   </div>
   <div class="chat-history-panel" id="chatHistoryPanel">
     <div class="chat-head">
-      <div class="chat-title"><span>History</span></div>
-      <button class="icon-btn" id="chatHistoryCloseBtn" title="Close" aria-label="Close history"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      <div class="chat-title"><span>對話紀錄</span></div>
+      <button class="btn bare" id="chatHistoryCloseBtn" title="關閉" type="button">關閉</button>
     </div>
     <div class="chat-history-list" id="chatHistoryList"></div>
   </div>
   <div class="chat-messages" id="chatMessages" aria-live="polite">
-    <div class="chat-empty" id="chatEmpty">
-      <div>
-        <div class="chat-empty-mark"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div>
-        <b>Send a message to start chatting</b>
-        Ask the AI to open a panel, fill it in, or work on it together with you.
-      </div>
-    </div>
+    <div class="chat-empty" id="chatEmpty">直接說你想做什麼，AI 會開啟面板並動手；你也可以隨時自己操作，AI 看得到。</div>
   </div>
-  <button class="chat-jump" id="chatJump" type="button" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>Latest</button>
+  <button class="btn chat-jump" id="chatJump" type="button" hidden>回到最新</button>
   <div class="chat-img-preview" id="chatImgPreview" style="display:none;"></div>
   <div class="chat-composer">
     <div class="chat-input-wrap">
-      <textarea id="chatInput" placeholder="Type a message..." rows="1" autocomplete="off" aria-label="Message"></textarea>
+      <textarea id="chatInput" placeholder="輸入訊息" rows="1" autocomplete="off" aria-label="訊息"></textarea>
       <div class="chat-input-row">
-        <button class="icon-btn" id="chatImgBtn" title="Send image" aria-label="Send image"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg></button>
+        <button class="btn bare" id="chatImgBtn" title="傳送圖片" type="button">圖片</button>
         <input type="file" id="chatImgInput" accept="image/*" style="display:none">
-        <span class="chat-input-hint">Enter to send, Shift+Enter for a new line</span>
-        <button id="chatSendBtn" title="Send" aria-label="Send" disabled><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+        <span class="chat-input-hint">Enter 送出，Shift+Enter 換行</span>
+        <button class="btn primary" id="chatSendBtn" title="送出" type="button" disabled>送出</button>
       </div>
     </div>
   </div>`;
@@ -961,31 +976,30 @@ function showPermissionRequest(requestId, toolName, description, inputPreview) {
   row.setAttribute('data-permission-id', requestId);
   row.innerHTML = `
     <div class="chat-msg assistant chat-permission">
-      <div class="chat-permission-header">Permission Request</div>
+      <div class="chat-permission-header">需要你的授權</div>
       <div class="chat-permission-tool">${chatEsc(toolName)}</div>
       <div class="chat-permission-desc">${chatEsc(description)}</div>
       ${inputPreview ? `<pre class="chat-permission-preview">${chatEsc(inputPreview)}</pre>` : ''}
       <div class="chat-permission-actions">
-        <button class="chat-permission-btn allow" data-request-id="${chatEsc(requestId)}">Allow</button>
-        <button class="chat-permission-btn deny" data-request-id="${chatEsc(requestId)}">Deny</button>
+        <button class="btn primary chat-permission-btn allow" data-request-id="${chatEsc(requestId)}">允許</button>
+        <button class="btn chat-permission-btn deny" data-request-id="${chatEsc(requestId)}">拒絕</button>
       </div>
     </div>`;
 
   row.querySelector('.chat-permission-btn.allow').addEventListener('click', (e) => {
     e.stopPropagation();
     sendPermissionVerdict(requestId, 'allow');
-    resolvePermissionUI(row, 'Allowed');
+    resolvePermissionUI(row, '已允許');
   });
   row.querySelector('.chat-permission-btn.deny').addEventListener('click', (e) => {
     e.stopPropagation();
     sendPermissionVerdict(requestId, 'deny');
-    resolvePermissionUI(row, 'Denied');
+    resolvePermissionUI(row, '已拒絕');
   });
 
   chatAppend(row);
   chatScroll(true);
   if (typeof shellRevealChat === 'function') shellRevealChat();
-  addEventBadge("Permission", `${toolName}: ${description.slice(0, 60)}`);
 }
 
 function sendPermissionVerdict(requestId, behavior) {
@@ -997,7 +1011,7 @@ function sendPermissionVerdict(requestId, behavior) {
 function resolvePermissionUI(row, label) {
   const actions = row.querySelector('.chat-permission-actions');
   if (actions) {
-    const isAllow = label === 'Allowed';
+    const isAllow = label === '已允許';
     actions.innerHTML = `<span class="chat-permission-resolved ${isAllow ? 'allow' : 'deny'}">${label}</span>`;
   }
 }

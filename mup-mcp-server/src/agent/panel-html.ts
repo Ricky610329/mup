@@ -101,6 +101,12 @@ function checkManifestFields(m: Record<string, any>, id: string, errors: string[
       if (m.grid.resizable !== undefined && typeof m.grid.resizable !== "boolean") errors.push("manifest.grid.resizable must be a boolean.");
     }
   }
+  if (isObj(m.notifications) && m.notifications.immediate !== undefined) {
+    const list = m.notifications.immediate;
+    if (!Array.isArray(list) || list.length === 0 || !list.every(nonEmpty)) {
+      errors.push('manifest.notifications.immediate must be a non-empty array of interaction action names (strings), for example ["answer-correct", "answer-wrong"]; or leave it out.');
+    }
+  }
   if (Array.isArray(m.functions)) {
     const undescribed: string[] = [];
     m.functions.forEach((fn: unknown, i: number) => {
@@ -276,6 +282,12 @@ export function validatePanelHtml(html: string, id: string): PanelValidation {
   }
   if (/addEventListener|\bon(?:click|input|change|keydown|pointerdown)\s*=/.test(html) && !/notifyInteraction/.test(html)) {
     warnings.push("The UI handles user input but never calls mup.notifyInteraction(...), so the model will not learn what the user did.");
+  }
+  const immediate: string[] = manifest && isObj(manifest.notifications) && Array.isArray(manifest.notifications.immediate) ? manifest.notifications.immediate.filter(nonEmpty) : [];
+  if (immediate.length > 0) {
+    const body = html.replace(MANIFEST_RE, "");
+    const unused = immediate.filter((a) => !body.includes(`"${a}"`) && !body.includes(`'${a}'`));
+    if (unused.length > 0) warnings.push(`notifications.immediate lists action names that mup.notifyInteraction never uses: ${unused.join(", ")}. The action string in the manifest must be exactly the one the code passes to notifyInteraction.`);
   }
   if (manifest && manifest.darkMode !== true && /body\.dark\b/.test(html)) {
     warnings.push('The CSS defines body.dark but the manifest lacks "darkMode": true, so the host never sends theme changes.');

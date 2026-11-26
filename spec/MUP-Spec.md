@@ -131,7 +131,7 @@ Every MUP declares a JSON manifest inside a `<script type="application/mup-manif
 | `author` | string | — | Your name. |
 | `icon` | string | — | URL or data URI for an icon. |
 | `multiInstance` | boolean | `false` | Allow multiple instances of this MUP. |
-| `notifications` | object | — | Default notification level configuration. Has `level` (`"immediate"` \| `"notify"` \| `"silent"`) and `overridable` (boolean). |
+| `notifications` | object | — | Default notification level configuration. Has `level` (`"immediate"` \| `"notify"` \| `"silent"`) and `overridable` (boolean), and optionally `immediate` (array of interaction action names that are delivered in real time; see Real-time actions). |
 
 ---
 
@@ -426,6 +426,14 @@ The `overridable` field controls whether the LLM can dynamically change the leve
 If `notifications` is omitted from the manifest, the MUP defaults to `notify` with `overridable: true`.
 
 **Self-notification prevention:** When the LLM calls a function on a MUP, interactions from that same MUP during the call should be suppressed to avoid circular notifications.
+
+**Real-time actions (`notifications.immediate`, optional):** A MUP can mark particular interaction actions as real-time without making everything it reports urgent. `immediate` is an array of `action` names (the first argument of `notifyInteraction`):
+
+```json
+{ "notifications": { "level": "notify", "overridable": true, "immediate": ["user-move"] } }
+```
+
+When the MUP reports an interaction whose `action` is in the list, a host that supports the field treats that one interaction as `immediate` (it hands it to the LLM at once, and the LLM is expected to respond; rapid ones from the same MUP are batched into one turn), whatever the MUP's level is, unless the level is `silent`: a silent MUP stays silent. Every other action is delivered according to the level, as before. Self-notification prevention still applies: what the MUP reports during, or just after, an LLM call to it is not delivered. Use it for the few actions that expect an answer now (a game move, a finished timer, a selection), not for ordinary edits. Hosts that do not know the field ignore it. The agent host (`mup-agent`) implements it; the MCP entry (`mup-mcp-server`) does not yet and treats the listed actions according to the MUP's level.
 
 ```javascript
 // Chat MUP: always immediate, not overridable

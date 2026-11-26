@@ -22,7 +22,8 @@ import { defaultEnvFiles, loadEnvFiles } from "./env.js";
 import { createProvider, resolveProviderName, StartupError } from "./providers/index.js";
 import { runChunks, splitForSpeech } from "./speech.js";
 import { registerVoiceActions } from "./voice.js";
-import { routeInteraction } from "./routing.js";
+import { routeInteraction, InteractionBatcher } from "./routing.js";
+import { ImmediateActions } from "./immediate.js";
 
 const TAG = "[mup-agent]";
 const log = (message: string) => console.error(`${TAG} ${message}`);
@@ -217,7 +218,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   manager.registerSystemMup({
     protocol: "mup/2026-03-17",
     id: "mup-chat",
-    name: "Chat",
+    name: "對話",
     version: "1.0.0",
     description: "Chat with the LLM. User types messages, LLM responds via sendMessage. Supports markdown rendering in assistant messages.",
     functions: [
@@ -315,7 +316,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       return result;
     },
   };
-  const agent = new Agent({ provider, tools, manager, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
+  // notifications.immediate: actions a panel lists start a turn on their own, whatever the panel's level is.
+  const immediate = new ImmediateActions(manager);
+  const echoGrace = Number(process.env.MUP_AGENT_ECHO_GRACE_MS);
+  const agent = new Agent({ provider, tools, manager, immediate, echoGraceMs: process.env.MUP_AGENT_ECHO_GRACE_MS?.trim() && Number.isFinite(echoGrace) && echoGrace >= 0 ? echoGrace : undefined, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
 
   // While the host speaks, the microphone may hear it: the Voice panel's interactions must not start a new turn.
   // (sendMessage causes no chat interaction, and a user message typed meanwhile must never be dropped.)
@@ -345,7 +349,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     if (failed) log(`Could not speak (is the Voice panel open?): ${failed.content.map((c) => c.text ?? "").join(" ")}`);
   };
   agent.hooks = {
-    onTurnStart: (input) => { trace({ type: "turn-start", source: input.source }); bridge.sendRaw({ type: "thinking", active: true }); },
+    onTurnStart: (input) => {
+      trace({ type: "turn-start", source: input.source, ...(input.trigger ? { panel: input.trigger.mupId, actions: input.trigger.events.map((e) => e.action) } : {}) });
+      // A turn that a panel interaction started: tell the chat why the AI is about to speak.
+      if (input.trigger) bridge.sendRaw({ type: "agent-trigger", ...input.trigger });
+      bridge.sendRaw({ type: "thinking", active: true });
+    },
     onText: async (text, { input, final }) => {
       // The text may have been streamed into a live bubble: tell the browser that this message replaces it.
       bridge.sendRaw({ type: "chat-commit" });
@@ -373,12 +382,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   // --- Interactions that start a turn ---
   const submit = (input: TurnInput) => { void agent.submit(input); };
-  const panelTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; summaries: string[] }>();
+  // Rapid interactions from one panel become a single turn (same debounce as the MCP entry).
+  const batcher = new InteractionBatcher({
+    debounceMs: CONFIG.channelDebounceMs,
+    submit,
+    nameOf: (mupId) => ws.customNames[mupId] ?? manager.get(mupId)?.manifest.name ?? mupId,
+  });
 
   bridge.typedOn("interaction", (mupId, action, summary, data) => {
     const route = routeInteraction({ mupId, action, summary, data }, {
       activeCallMupId: toolHost.activeCallMupId ?? hostCallMupId,
       level: manager.getNotificationLevel(mupId),
+      immediateActions: immediate.of(mupId),
+      recentCall: agent.echo.isEcho(mupId),
     });
     switch (route.type) {
       case "ignore": return;
@@ -387,18 +403,8 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
         if (route.thinking) bridge.sendRaw({ type: "thinking", active: true });
         submit(route.input);
         return;
-      case "panel": {
-        // Batch rapid interactions from one panel into a single turn (same debounce as the MCP entry).
-        const pending = panelTimers.get(mupId) ?? { timer: undefined as unknown as ReturnType<typeof setTimeout>, summaries: [] };
-        clearTimeout(pending.timer);
-        pending.summaries.push(route.summary);
-        pending.timer = setTimeout(() => {
-          panelTimers.delete(mupId);
-          const name = manager.get(mupId)?.manifest.name ?? mupId;
-          submit({ text: `[${name}] User: ${pending.summaries.slice(-5).join(" | ")}`, source: "panel" });
-        }, CONFIG.channelDebounceMs);
-        panelTimers.set(mupId, pending);
-      }
+      case "panel":
+        batcher.add(mupId, { action: route.action, summary: route.summary });
     }
   });
 

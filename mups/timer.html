@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Timer</title>
+  <title>計時器</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "Timer",
-    "description": "A big, styleable countdown timer shared by the user and the AI. The AI sets it with setTimer (duration as seconds, minutes, or text such as '25:00' / '1h30m'), then controls it with start, pause, resume, reset and stop; the user can do the same with the on-screen buttons or the quick presets, and every user action is reported back. Status is one of idle (nothing set), ready (set, not started), running, paused, done. When the countdown reaches zero the panel chimes, flashes and sends a 'timer-complete' notification to the AI (also emitted as the 'timer-complete' event, so onEvent can chain actions). setStyle changes colours/font to match the mood (focus, cooking, meditation). getStatus reads the current state.",
+    "name": "計時器",
+    "description": "A big, styleable countdown timer shared by the user and the AI. The AI sets it with setTimer (duration as seconds, minutes, or text such as '25:00' / '1h30m'), then controls it with start, pause, resume, reset and stop; the user can do the same with the on-screen buttons or the quick presets, and every user action is reported back. Status is one of idle (nothing set), ready (set, not started), running, paused, done. When the countdown reaches zero the panel chimes and sends a 'timer-complete' notification to the AI (also emitted as the 'timer-complete' event, so onEvent can chain actions). setStyle changes colours/font to match the mood (focus, cooking, meditation). getStatus reads the current state.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 2, "preferredHeight": 3 },
     "darkMode": true,
-    "notifications": { "level": "notify", "overridable": true },
+    "notifications": { "level": "notify", "overridable": true, "immediate": ["timer-complete"] },
     "functions": [
       {
         "name": "setTimer",
@@ -86,237 +86,168 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      /* shared chrome tokens */
-      --c-bg: #FFFFFF; --c-subtle: #F8FAFC; --c-inset: #F1F5F9;
-      --border: #E2E8F0; --border-strong: #CBD5E1;
-      --c-text: #0F172A; --c-text-2: #475569; --c-muted: #94A3B8;
-      --c-accent: #2563EB; --c-accent-soft: #DBEAFE;
-      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
-      --focus: 0 0 0 2px #fff, 0 0 0 4px #2563EB;
-      /* timer character (user/LLM-styleable) */
+      --paper: #F4F5F3; --surface: #FFFFFF;
+      --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0;
+      --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+      --mh: 100%;   /* the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
+      /* the timer's own character: the warm face and terracotta ring of the original (user/LLM-styleable) */
       --accent: #E07A5F;
       --accent-glow: rgba(224, 122, 95, 0.35);
       --bg: #FFFBF7;
       --text: #2D2A26;
-      --text-dim: rgba(45, 42, 38, 0.5);
-      --card: rgba(0,0,0,0.04);
-      --ring-track: rgba(0,0,0,0.07);
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-      --ring: clamp(88px, min(80vw, calc(100vh - 220px)), 480px);
+      --text-dim: rgba(45, 42, 38, 0.6);
+      --ring-track: rgba(0, 0, 0, 0.07);
+      --ring: clamp(88px, min(80vw, calc(100vh - 150px)), 480px);
     }
 
     body.dark {
-      --c-bg: #0F172A; --c-subtle: #1E293B; --c-inset: #0B1220;
-      --border: #334155; --border-strong: #475569;
-      --c-text: #F1F5F9; --c-text-2: #94A3B8; --c-muted: #64748B;
-      --c-accent: #60A5FA; --c-accent-soft: #1E3A5F;
-      --focus: 0 0 0 2px #0F172A, 0 0 0 4px #60A5FA;
+      --paper: #12161C; --surface: #1A2028;
+      --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E;
+      --mark: #FFD84A; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
+      --mh: 2px;
       --bg: #1C1917;
       --text: #F5F0EB;
-      --text-dim: rgba(245, 240, 235, 0.5);
-      --card: rgba(255,255,255,0.05);
-      --ring-track: rgba(255,255,255,0.09);
+      --text-dim: rgba(245, 240, 235, 0.6);
+      --ring-track: rgba(255, 255, 255, 0.1);
     }
 
     html, body { height: 100%; }
     body {
-      font-family: var(--font);
-      font-size: 13px;
-      line-height: 1.5;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      transition: background 400ms, color 160ms;
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
+      background: var(--surface); color: var(--ink);
+      display: flex; flex-direction: column; overflow: hidden;
     }
     button { font: inherit; color: inherit; }
-    button:focus-visible { outline: none; box-shadow: var(--focus); }
+    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* Toolbar: single 40px row */
-    .toolbar {
-      height: 40px; flex-shrink: 0;
-      display: flex; align-items: center; gap: 8px; padding: 0 12px;
-      border-bottom: 1px solid var(--border);
-    }
-    .toolbar svg.tb-icon { width: 16px; height: 16px; color: var(--accent); flex-shrink: 0; }
-    .tb-name { font-size: 13px; font-weight: 600; white-space: nowrap; }
-    .tb-title { display: none; font-size: 13px; font-weight: 600; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .spacer { flex: 1; }
-    .chip {
-      display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 8px;
-      border-radius: 11px; font-size: 11px; font-weight: 600; letter-spacing: 0.02em;
-      background: var(--card); color: var(--text-dim); border: 1px solid var(--border);
-      transition: background 160ms, color 160ms, border-color 160ms;
-    }
-    .chip i { width: 6px; height: 6px; border-radius: 50%; background: var(--c-muted); }
-    .chip.running { color: var(--success); border-color: var(--success); }
-    .chip.running i { background: var(--success); animation: blink 1.2s ease-in-out infinite; }
-    .chip.paused { color: var(--warning); border-color: var(--warning); }
-    .chip.paused i { background: var(--warning); }
-    .chip.ready { color: var(--c-accent); border-color: var(--c-accent); }
-    .chip.ready i { background: var(--c-accent); }
-    .chip.done { color: #fff; background: var(--accent); border-color: var(--accent); }
-    .chip.done i { background: #fff; }
-    .chip.flash { animation: chipFlash 1.4s ease-out; }
-    @keyframes chipFlash { 0% { box-shadow: 0 0 0 0 var(--accent); } 30% { box-shadow: 0 0 0 4px var(--accent-glow); } 100% { box-shadow: 0 0 0 0 transparent; } }
+    /* Tool row */
+    .toolrow { height: 36px; flex-shrink: 0; display: none; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+    body.active .toolrow { display: flex; }
+    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+    .btn:hover { border-color: var(--line-strong); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); min-width: 64px; }
+    .btn.bare { border-color: transparent; background: transparent; color: var(--ink-2); padding: 0 8px; }
+    .btn.bare:hover { color: var(--ink); border-color: transparent; }
 
-    .main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 12px 12px; }
+    /* The timer's face */
+    .main { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 8px 12px 12px; background: var(--bg); color: var(--text); transition: background 300ms; }
 
-    /* Idle / empty */
-    .idle-state { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; max-width: 280px; }
-    .idle-state svg { width: 40px; height: 40px; color: var(--text-dim); opacity: 0.8; }
-    .idle-state .i-title { font-size: 14px; font-weight: 600; }
-    .idle-state .i-hint { font-size: 12px; color: var(--text-dim); line-height: 1.5; }
-    .presets { display: flex; gap: 8px; margin-top: 4px; flex-wrap: wrap; justify-content: center; }
-    .preset {
-      height: 28px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--border-strong);
-      background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; color: var(--text);
-      transition: background 140ms, border-color 140ms, color 140ms;
-    }
-    .preset:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    /* Empty state */
+    .idle-state { align-self: stretch; padding: 4px; max-width: 360px; color: var(--text); }
+    .idle-state .i-line { font-size: 13px; line-height: 1.6; }
+    .idle-state .i-ex { font-size: 13px; line-height: 1.6; color: var(--text-dim); }
+    .idle-state .i-line + .i-ex { margin-top: 8px; }
+    .presets { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    body.active .idle-state { display: none; }
+    body:not(.active) .main { align-items: flex-start; justify-content: flex-start; padding: 12px; }
 
     /* Stage */
-    .stage { display: none; flex-direction: column; align-items: center; justify-content: center; gap: clamp(8px, 2.4vh, 20px); width: 100%; min-height: 0; }
+    .stage { display: none; flex-direction: column; align-items: center; justify-content: center; gap: clamp(6px, 2vh, 18px); width: 100%; min-height: 0; }
     body.active .stage { display: flex; }
-    body.active .idle-state { display: none; }
 
     .title {
-      font-weight: 600; letter-spacing: 0.03em; text-align: center; max-width: 94%;
+      font-family: var(--timer-font, inherit); font-weight: 600; text-align: center; max-width: 94%;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      font-size: clamp(15px, calc(var(--ring) * 0.075), 30px); line-height: 1.3;
+      font-size: clamp(15px, calc(var(--ring) * 0.075), 28px); line-height: 1.3;
     }
 
-    .ring-wrap { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; border-radius: 50%; }
-    .ring-wrap.pulse::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 2px solid var(--accent); animation: aiPulse 1.2s ease-out; pointer-events: none; }
-    @keyframes aiPulse { from { opacity: 0.9; transform: scale(0.96); } to { opacity: 0; transform: scale(1.08); } }
-
-    .ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); transition: filter 400ms; overflow: visible; }
-    .ring-svg.glow { filter: drop-shadow(0 0 calc(var(--ring) * 0.05) var(--accent-glow)); }
-    .ring-track { fill: none; stroke: var(--ring-track); stroke-width: 6; }
-    .ring-fill { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke 400ms; }
-    .ring-knob { fill: var(--bg); stroke: var(--accent); stroke-width: 3; transition: opacity 160ms; }
-    .ring-wrap.paused .ring-fill, .ring-wrap.paused .ring-knob { opacity: 0.55; }
-    .ring-wrap.done .ring-svg { animation: donePulse 1.1s ease-in-out infinite; }
-    @keyframes donePulse { 0%, 100% { transform: rotate(-90deg) scale(1); } 50% { transform: rotate(-90deg) scale(1.025); } }
+    .ring-wrap { position: relative; width: var(--ring); height: var(--ring); flex-shrink: 0; }
+    .ring-svg { width: 100%; height: 100%; transform: rotate(-90deg); overflow: visible; }
+    .ring-halo { fill: none; stroke: var(--accent); stroke-width: 12; opacity: 0.13; }
+    .ring-track { fill: none; stroke: var(--ring-track); stroke-width: 5; }
+    .ring-fill { fill: none; stroke: var(--accent); stroke-width: 5; stroke-linecap: round; transition: stroke 400ms; }
+    .ring-wrap.paused .ring-fill { opacity: 0.5; }
 
     .time-display { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .time-wrap { display: inline-block; padding: 0 0.08em; }
     .time-text {
-      font-size: calc(var(--ring) * 0.27); font-weight: 300; line-height: 1; letter-spacing: 0.01em;
-      font-variant-numeric: tabular-nums; white-space: nowrap; transition: color 300ms;
+      font-family: var(--timer-font, var(--font-num)); font-variant-numeric: tabular-nums;
+      font-size: calc(var(--ring) * 0.27); font-weight: 400; line-height: 1.05;
+      white-space: nowrap; transition: color 300ms;
     }
     .time-text.long { font-size: calc(var(--ring) * 0.19); }
-    .time-text.paused { opacity: 0.6; }
-    .time-text.done { color: var(--accent); font-weight: 500; }
-    .time-text .colon { display: inline-block; transform: translateY(-0.04em); }
-    .time-text.running .colon { animation: blink 1s steps(1, end) infinite; }
-    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-    .time-sub { margin-top: calc(var(--ring) * 0.03); font-size: clamp(10px, calc(var(--ring) * 0.055), 18px); color: var(--text-dim); font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; }
+    .time-text.paused { opacity: 0.55; }
+    .time-text.done { color: var(--accent); }
+    .time-sub { margin-top: calc(var(--ring) * 0.025); font-size: 12px; line-height: 1.4; color: var(--text-dim); }
 
-    /* Controls */
-    .controls { display: flex; gap: clamp(12px, 3vw, 24px); align-items: center; flex-shrink: 0; }
-    .ctrl-btn {
-      border: 1.5px solid var(--ring-track); border-radius: 50%; cursor: pointer;
-      display: flex; align-items: center; justify-content: center;
-      background: var(--card); color: var(--text); opacity: 0.75;
-      transition: opacity 140ms, background 140ms, transform 140ms, box-shadow 140ms;
-      width: clamp(30px, calc(var(--ring) * 0.2), 56px); height: clamp(30px, calc(var(--ring) * 0.2), 56px);
+    /* The AI's mark: a highlighter stroke sweeps behind the digits, holds, then fades (an edge underline in the dark) */
+    @property --ma { syntax: '<number>'; inherits: false; initial-value: 1; }
+    .time-wrap.ai-mark {
+      background-image: linear-gradient(rgba(255, 216, 74, var(--ma)), rgba(255, 216, 74, var(--ma)));
+      background-repeat: no-repeat; background-position: left bottom; background-size: 0% var(--mh);
+      animation: markText 2.8s linear forwards;
     }
-    .ctrl-btn svg { width: 46%; height: 46%; }
-    .ctrl-btn:hover { opacity: 1; background: var(--ring-track); }
-    .ctrl-btn:active { transform: scale(0.92); }
-    .ctrl-btn.main {
-      width: clamp(40px, calc(var(--ring) * 0.3), 84px); height: clamp(40px, calc(var(--ring) * 0.3), 84px);
-      background: var(--accent); border: none; color: #fff; opacity: 1;
-      box-shadow: 0 3px 16px var(--accent-glow);
+    .time-wrap.ai-mark .time-text { color: #2D2A26; }
+    body.dark .time-wrap.ai-mark .time-text { color: var(--text); }
+    @keyframes markText {
+      0% { background-size: 0% var(--mh); --ma: 1; }
+      8.6% { background-size: 100% var(--mh); --ma: 1; }
+      43% { background-size: 100% var(--mh); --ma: 1; }
+      100% { background-size: 100% var(--mh); --ma: 0; }
     }
-    .ctrl-btn.main svg { width: 42%; height: 42%; }
-    .ctrl-btn.main:hover { transform: scale(1.06); box-shadow: 0 5px 24px var(--accent-glow); }
-    .ctrl-btn.main:active { transform: scale(0.94); }
+    @keyframes markTextStill { 0%, 99% { background-size: 100% var(--mh); --ma: 1; } 100% { background-size: 100% var(--mh); --ma: 0; } }
+    @media (prefers-reduced-motion: reduce) { .time-wrap.ai-mark { animation: markTextStill 2.8s steps(1, end) forwards; } }
 
-    /* AI toast */
-    .ai-toast {
-      position: absolute; top: 8px; left: 50%; transform: translate(-50%, -6px);
-      display: inline-flex; align-items: center; gap: 6px; max-width: 90%;
-      height: 24px; padding: 0 10px; border-radius: 12px; font-size: 11px; font-weight: 600;
-      background: var(--c-accent); color: #fff; opacity: 0; pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-      transition: opacity 160ms, transform 160ms; z-index: 3;
-    }
-    body.dark .ai-toast { color: #0F172A; }
-    .ai-toast.show { opacity: 1; transform: translate(-50%, 0); }
+    /* Status line */
+    .statusline { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 
-    /* Completion flash */
-    @keyframes completePulse { 0% { opacity: 0; } 35% { opacity: 0.22; } 100% { opacity: 0; } }
-    .completion-flash { position: fixed; inset: 0; background: var(--accent); pointer-events: none; opacity: 0; }
-    .completion-flash.active { animation: completePulse 0.9s ease-out 2; }
-
-    /* Compact (about 1x1) */
-    @media (max-height: 330px) {
-      :root { --ring: clamp(72px, min(70vw, calc(100vh - 130px)), 480px); }
-      .tb-name { display: none; }
-      .tb-title { display: block; }
-      .tb-title:empty::before { content: 'Timer'; }
+    /* Smallest size */
+    @media (max-height: 340px) {
+      :root { --ring: clamp(72px, min(70vw, calc(100vh - 100px)), 480px); }
       .title { display: none; }
       .main { padding: 4px 8px 8px; }
-      .idle-state .i-hint { display: none; }
-      .idle-state svg { width: 28px; height: 28px; }
+      .idle-state .i-ex { display: none; }
       .time-sub { display: none; }
-      .stage { gap: 6px; }
-      .ring-track, .ring-fill { stroke-width: 7; }
+      .stage { gap: 4px; }
     }
-    @media (prefers-reduced-motion: reduce) { * { animation-duration: 1ms !important; } }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <svg class="tb-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 14.5"/><line x1="9" y1="2" x2="15" y2="2"/></svg>
-    <span class="tb-name">Timer</span>
-    <span class="tb-title" id="tbTitle"></span>
-    <span class="spacer"></span>
-    <span class="chip" id="chip"><i></i><b id="chipText">Idle</b></span>
+  <div class="toolrow">
+    <button class="btn primary" id="btnMain">開始</button>
+    <button class="btn" id="btnReset" title="回到完整時間並停止">重設</button>
+    <button class="btn bare" id="btnStop" title="停止並清除計時器">停止</button>
   </div>
 
   <div class="main">
     <div class="idle-state" id="idle">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 14.5 14.5"/><line x1="9" y1="2" x2="15" y2="2"/></svg>
-      <div class="i-title">No timer set</div>
-      <div class="i-hint">Ask the AI: <b>&ldquo;Start a 25-minute focus timer&rdquo;</b></div>
+      <div class="i-line">設定一段倒數時間，剩餘時間會顯示在這裡。</div>
+      <div class="i-ex">「幫我開一個 25 分鐘的專注計時」</div>
+      <div class="i-ex">「泡麵三分鐘，時間到叫我」</div>
       <div class="presets" id="presets">
-        <button class="preset" data-min="5">5 min</button>
-        <button class="preset" data-min="10">10 min</button>
-        <button class="preset" data-min="25">25 min</button>
+        <button class="btn" data-min="5">5 分鐘</button>
+        <button class="btn" data-min="10">10 分鐘</button>
+        <button class="btn" data-min="25">25 分鐘</button>
       </div>
     </div>
 
     <div class="stage" id="stage">
       <div class="title" id="title"></div>
       <div class="ring-wrap" id="ringWrap">
-        <svg class="ring-svg glow" viewBox="0 0 180 180" id="ringSvg">
+        <svg class="ring-svg" viewBox="0 0 180 180" id="ringSvg">
+          <circle class="ring-halo" cx="90" cy="90" r="84" id="ringHalo"/>
           <circle class="ring-track" cx="90" cy="90" r="84"/>
           <circle class="ring-fill" cx="90" cy="90" r="84" id="ringFill"/>
-          <circle class="ring-knob" cx="174" cy="90" r="5" id="ringKnob"/>
         </svg>
         <div class="time-display">
-          <div class="time-text" id="timeText" role="timer" aria-live="off">--:--</div>
+          <div class="time-wrap" id="timeWrap"><div class="time-text" id="timeText" role="timer" aria-live="off">--:--</div></div>
           <div class="time-sub" id="timeSub"></div>
         </div>
       </div>
-      <div class="controls">
-        <button class="ctrl-btn" id="btnReset" title="Reset to full time" aria-label="Reset">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/></svg>
-        </button>
-        <button class="ctrl-btn main" id="btnMain" title="Start" aria-label="Start">
-          <svg viewBox="0 0 24 24" fill="currentColor" id="mainIcon"><polygon points="7,4 20,12 7,20"/></svg>
-        </button>
-        <button class="ctrl-btn" id="btnStop" title="Stop and clear" aria-label="Stop">
-          <svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
-        </button>
-      </div>
     </div>
-    <div class="ai-toast" id="aiToast"></div>
   </div>
 
-  <div class="completion-flash" id="completionFlash"></div>
+  <div class="statusline" id="statusLine"></div>
 
   <script>
     const C = 2 * Math.PI * 84;
@@ -324,12 +255,12 @@
     const PAUSE = '<rect x="5" y="4" width="5" height="16" rx="1"/><rect x="14" y="4" width="5" height="16" rx="1"/>';
     const REPLAY = '<path d="M12 5V2L7 6l5 4V7a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z"/>';
     const MAX_SECS = 24 * 3600;
-    const CHIP_LABEL = { idle: 'Idle', ready: 'Ready', running: 'Running', paused: 'Paused', done: 'Done' };
+    const STATUS_ZH = { idle: '尚未設定', ready: '待開始', running: '計時中', paused: '已暫停', done: '時間到' };
 
     // status: idle | ready | running | paused | done
     let T = { status: 'idle', total: 0, remainingMs: 0, endAt: 0, title: '', glow: true };
     let styleLock = { bg: false, text: false, accent: false, font: false };
-    let audioCtx = null, rafId = null, lastShown = -1, lastPush = 0, toastTimer = null;
+    let audioCtx = null, rafId = null, lastShown = -1, lastPush = 0, aiText = '', aiTimer = null, tickWorker = null;
     const $ = (id) => document.getElementById(id);
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
@@ -390,13 +321,13 @@
 
     function applyAccent(color) {
       const rgb = toRGB(color);
-      const root = document.documentElement.style;
+      const root = document.body.style;
       root.setProperty('--accent', color);
       root.setProperty('--accent-glow', `rgba(${rgb.r},${rgb.g},${rgb.b},0.4)`);
     }
     function applyBg(color) {
       const rgb = toRGB(color);
-      const root = document.documentElement.style;
+      const root = document.body.style;
       root.setProperty('--bg', color);
       if (!styleLock.text) {
         const light = lum(rgb) < 0.5;
@@ -408,9 +339,8 @@
     }
     function releaseStyle() {
       styleLock = { bg: false, text: false, accent: false, font: false };
-      const root = document.documentElement.style;
-      ['--bg', '--text', '--text-dim', '--accent', '--accent-glow', '--card', '--ring-track'].forEach(k => root.removeProperty(k));
-      document.body.style.fontFamily = '';
+      const root = document.body.style;
+      ['--bg', '--text', '--text-dim', '--accent', '--accent-glow', '--card', '--ring-track', '--timer-font'].forEach(k => root.removeProperty(k));
       T.glow = true;
     }
 
@@ -421,37 +351,56 @@
       const ring = $('ringFill');
       ring.style.strokeDasharray = C;
       ring.style.strokeDashoffset = C * (1 - frac);
-      const knob = $('ringKnob');
-      knob.setAttribute('transform', `rotate(${frac * 360} 90 90)`);
-      knob.style.display = frac <= 0.001 || T.status === 'done' ? 'none' : '';
+      $('ringHalo').style.display = T.glow ? '' : 'none';
     }
 
+    const numSpan = (t) => `<span class="num">${t}</span>`;
     function renderUI() {
       const idle = T.status === 'idle';
       document.body.classList.toggle('active', !idle);
-      $('chip').className = 'chip ' + (T.status === 'idle' ? '' : T.status);
-      $('chipText').textContent = CHIP_LABEL[T.status];
-      $('tbTitle').textContent = T.title || '';
-      $('title').textContent = T.title || 'Timer';
-      if (idle) { renderRing(); return; }
-
-      const secs = T.status === 'done' ? 0 : remSecs();
-      const text = fmt(secs);
-      const t = $('timeText');
-      t.innerHTML = text.replace(/:/g, '<span class="colon">:</span>');
-      t.className = 'time-text' + (text.length > 5 ? ' long' : '') + (T.status === 'running' ? ' running' : '') + (T.status === 'paused' ? ' paused' : '') + (T.status === 'done' ? ' done' : '');
-      t.setAttribute('aria-label', `${text} ${CHIP_LABEL[T.status]}`);
-      $('timeSub').textContent = T.status === 'running' ? `ends ${clock(T.endAt).slice(0, 5)}` : T.status === 'done' ? "time's up" : T.status === 'ready' ? `${fmt(T.total)} ready` : 'paused';
-      const wrap = $('ringWrap');
-      wrap.classList.toggle('paused', T.status === 'paused');
-      wrap.classList.toggle('done', T.status === 'done');
-      $('ringSvg').classList.toggle('glow', T.glow);
-
-      const main = $('btnMain');
-      $('mainIcon').innerHTML = T.status === 'running' ? PAUSE : T.status === 'done' ? REPLAY : PLAY;
-      const act = T.status === 'running' ? 'Pause' : T.status === 'done' ? 'Restart' : T.status === 'paused' ? 'Resume' : 'Start';
-      main.title = act; main.setAttribute('aria-label', act);
+      $('title').textContent = T.title || '計時器';
+      if (!idle) {
+        const secs = T.status === 'done' ? 0 : remSecs();
+        const text = fmt(secs);
+        const t = $('timeText');
+        t.textContent = text;
+        t.className = 'time-text' + (text.length > 5 ? ' long' : '') + (T.status === 'paused' ? ' paused' : '') + (T.status === 'done' ? ' done' : '');
+        t.setAttribute('aria-label', `${text} ${STATUS_ZH[T.status]}`);
+        $('timeSub').innerHTML = T.status === 'running' ? `預計 ${numSpan(clock(T.endAt).slice(0, 5))} 結束` : T.status === 'done' ? '時間到' : T.status === 'ready' ? `${numSpan(fmt(T.total))} 待開始` : '已暫停';
+        const wrap = $('ringWrap');
+        wrap.classList.toggle('paused', T.status === 'paused');
+        wrap.classList.toggle('done', T.status === 'done');
+        $('btnMain').textContent = T.status === 'running' ? '暫停' : T.status === 'done' ? '重新開始' : T.status === 'paused' ? '繼續' : '開始';
+      }
       renderRing();
+      renderStatus();
+      syncTicker();
+    }
+
+    // status line: where the timer stands, or a note about what the AI just did
+    function renderStatus() {
+      const line = $('statusLine');
+      if (aiText) { line.innerHTML = '<i class="sq"></i><span class="t"></span>'; line.querySelector('.t').textContent = aiText; return; }
+      let h;
+      switch (T.status) {
+        case 'idle': h = '尚未設定計時'; break;
+        case 'ready': h = `已設定 ${numSpan(fmt(T.total))}，尚未開始`; break;
+        case 'running': h = `計時中，預計 ${numSpan(clock(T.endAt).slice(0, 5))} 結束`; break;
+        case 'paused': h = `已暫停，剩下 ${numSpan(fmt(remSecs()))}`; break;
+        default: h = `時間到，共 ${numSpan(fmt(T.total))}`;
+      }
+      line.innerHTML = `<span class="t">${h}</span>`;
+    }
+
+    // A dedicated worker keeps ticking while the panel is in the background, where page timers are throttled
+    function syncTicker() {
+      if (T.status === 'running') {
+        if (tickWorker) return;
+        try {
+          tickWorker = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},250)'], { type: 'text/javascript' })));
+          tickWorker.onmessage = tick;
+        } catch (e) { tickWorker = null; }
+      } else if (tickWorker) { tickWorker.terminate(); tickWorker = null; }
     }
 
     function summaryText() {
@@ -519,14 +468,15 @@
     }
 
     function complete() {
+      if (T.status !== 'running') return;   // reported exactly once per completion
       if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
       T.remainingMs = 0; T.status = 'done'; lastShown = -1;
-      chime(); flash();
+      chime();
       renderUI(); pushState();
       const when = clock(Date.now());
       const data = { status: 'done', title: T.title, total: T.total, totalText: fmt(T.total), finishedAt: new Date().toISOString() };
       mup.notifyInteraction('timer-complete',
-        `Timer ${label()} (${fmt(T.total)}) finished at ${when} - time is up. The timer now shows done; call reset (or setTimer) to run it again, or stop to clear it.`, data);
+        `${T.title ? `Timer "${T.title}"` : 'The timer'} (${fmt(T.total)}) has finished at ${when} - time is up. The timer now shows done; call reset (or setTimer) to run it again, or stop to clear it.`, data);
       mup.emitEvent('timer-complete', { title: T.title, total: T.total });
     }
 
@@ -546,22 +496,13 @@
         });
       } catch (e) {}
     }
-    function flash() {
-      const el = $('completionFlash');
-      el.classList.remove('active'); void el.offsetWidth; el.classList.add('active');
-      el.addEventListener('animationend', () => el.classList.remove('active'), { once: true });
-    }
-
-    // Model-driven change feedback: ring pulse, chip glow, toast
+    // Model-driven change: highlighter stroke on the digits, and a note in the status line (4s)
     function aiFeedback(msg) {
-      const wrap = $('ringWrap'), chip = $('chip'), toast = $('aiToast');
-      wrap.classList.remove('pulse'); chip.classList.remove('flash'); void wrap.offsetWidth;
-      wrap.classList.add('pulse'); chip.classList.add('flash');
-      setTimeout(() => { wrap.classList.remove('pulse'); chip.classList.remove('flash'); }, 1500);
-      toast.textContent = 'AI · ' + msg;
-      toast.classList.add('show');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+      const wrap = $('timeWrap');
+      wrap.classList.remove('ai-mark'); void wrap.offsetWidth; wrap.classList.add('ai-mark');
+      setTimeout(() => wrap.classList.remove('ai-mark'), 2900);
+      aiText = msg; renderStatus();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
     }
 
     // ---------- user actions (reported to the AI) ----------
@@ -581,9 +522,9 @@
       const l = label(); doStop(); userNotify('timer-stop', `User cleared the timer ${l}; the panel is idle.`);
     });
     $('presets').addEventListener('click', (e) => {
-      const b = e.target.closest('.preset'); if (!b) return;
+      const b = e.target.closest('button[data-min]'); if (!b) return;
       const mins = Number(b.dataset.min);
-      doSet(mins * 60, `${mins} min`, true);
+      doSet(mins * 60, `${mins} 分鐘`, true);
       userNotify('timer-start', `User started a ${mins}-minute timer; ends ${clock(T.endAt)}.`);
     });
 
@@ -593,7 +534,7 @@
         try {
           if (typeof p === 'string') { try { p = JSON.parse(p); } catch (e) { p = {}; } }
           if (!p || typeof p !== 'object' || Array.isArray(p)) p = {};
-          return await fn(p, source !== 'user');
+          return await fn(p, source === 'llm');
         } catch (e) {
           return fail(`${name} could not be completed. Expected arguments: ${usage}`);
         }
@@ -617,7 +558,7 @@
       else title = '';
       const auto = !(p.autoStart === false || p.autoStart === 'false');
       doSet(r.secs, title, auto);
-      if (ai) aiFeedback(auto ? `started ${fmt(r.secs)}` : `set ${fmt(r.secs)}`);
+      if (ai) aiFeedback(auto ? `開始計時 ${fmt(r.secs)}` : `設定了 ${fmt(r.secs)}`);
       return ok(`Timer set: ${label()} ${fmt(r.secs)}, ${T.status}${T.status === 'running' ? `, ends ${clock(T.endAt)}` : ' (call start to begin)'}.`, statusData());
     });
 
@@ -626,7 +567,7 @@
       if (T.status === 'done') return fail(`${label()} already finished. Call reset (or {"start":true}) to run it again, or setTimer for a new one.`);
       if (T.status === 'running') return ok(`Already running. ${statusLine()}`, statusData());
       doStart();
-      if (ai) aiFeedback('started the timer');
+      if (ai) aiFeedback('開始計時');
       return ok(`Started. ${statusLine()}`, statusData());
     });
 
@@ -635,7 +576,7 @@
       if (T.status === 'done') return fail(`${label()} already finished. Call reset (or {"start":true}) to run it again, or setTimer for a new one.`);
       if (T.status === 'running') return ok(`Already running. ${statusLine()}`, statusData());
       doStart();
-      if (ai) aiFeedback('resumed the timer');
+      if (ai) aiFeedback('繼續計時');
       return ok(`Resumed. ${statusLine()}`, statusData());
     });
 
@@ -645,7 +586,7 @@
       if (T.status === 'ready') return fail(`${label()} has not been started yet, so there is nothing to pause. Call start first.`);
       if (T.status === 'done') return fail(`${label()} already finished; nothing to pause. Call reset to run it again.`);
       doPause();
-      if (ai) aiFeedback(`paused at ${fmt(remSecs())}`);
+      if (ai) aiFeedback(`暫停在 ${fmt(remSecs())}`);
       return ok(`Paused at ${fmt(remSecs())}. ${statusLine()}`, statusData());
     });
 
@@ -653,14 +594,14 @@
       if (T.status === 'idle') return fail(NO_TIMER);
       const go = p.start === true || p.start === 'true';
       doReset(go);
-      if (ai) aiFeedback(go ? 'restarted the timer' : `reset to ${fmt(T.total)}`);
+      if (ai) aiFeedback(go ? '重設並重新開始' : `重設為 ${fmt(T.total)}`);
       return ok(`Reset to ${fmt(T.total)}${go ? ' and started' : ' (not running; call start)'}. ${statusLine()}`, statusData());
     });
 
     reg('stop', 'no arguments', async (p, ai) => {
       if (T.status === 'idle') return ok('Timer was already idle.', statusData());
       doStop();
-      if (ai) aiFeedback('cleared the timer');
+      if (ai) aiFeedback('清除了計時器');
       return ok('Timer cleared; the panel is idle and default styling is restored.', statusData());
     });
 
@@ -673,14 +614,14 @@
       const changes = [];
       if (p.reset === true) { releaseStyle(); changes.push('reset'); }
       if (p.accent) { applyAccent(p.accent.trim()); styleLock.accent = true; changes.push('accent'); }
-      if (p.text) { document.documentElement.style.setProperty('--text', p.text.trim()); document.documentElement.style.setProperty('--text-dim', `color-mix(in srgb, ${p.text.trim()} 55%, transparent)`); styleLock.text = true; changes.push('text'); }
+      if (p.text) { document.body.style.setProperty('--text', p.text.trim()); document.body.style.setProperty('--text-dim', `color-mix(in srgb, ${p.text.trim()} 55%, transparent)`); styleLock.text = true; changes.push('text'); }
       if (p.bg) { applyBg(p.bg.trim()); styleLock.bg = true; changes.push('bg'); }
-      if (p.font) { document.body.style.fontFamily = String(p.font).replace(/[;{}<>]/g, '').slice(0, 120); styleLock.font = true; changes.push('font'); }
+      if (p.font) { document.body.style.setProperty('--timer-font', String(p.font).replace(/[;{}<>]/g, '').slice(0, 120)); styleLock.font = true; changes.push('font'); }
       if (p.glow !== undefined) { T.glow = p.glow === true || p.glow === 'true'; changes.push(`glow ${T.glow ? 'on' : 'off'}`); }
       if (p.title !== undefined && p.title !== null) { T.title = String(p.title).replace(/\s+/g, ' ').trim().slice(0, 80); changes.push('title'); }
       if (!changes.length) return fail('Nothing to change. Pass at least one of: accent, bg, text, font, glow, title, reset. Example: {"accent":"#10B981","glow":true}.');
       renderUI(); pushState();
-      if (ai) aiFeedback('changed style');
+      if (ai) aiFeedback('更換了計時器樣式');
       return ok(`Style updated: ${changes.join(', ')}.`, statusData());
     });
 

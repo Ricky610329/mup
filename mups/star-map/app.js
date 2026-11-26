@@ -95,10 +95,26 @@ new ResizeObserver(resize).observe(canvas);
 const hemi = (v, pos, neg) => `${Math.abs(v).toFixed(1)}°${v >= 0 ? pos : neg}`;
 const placeText = () => `${observer.name ? observer.name + ' ' : ''}${hemi(observer.lat, 'N', 'S')} ${hemi(observer.lon, 'E', 'W')}`;
 const formatClockLocal = (ms) => formatClock(ms);
+// Display-only helpers: what the person reads is Traditional Chinese; placeText / formatLocal / compassName stay English for the model.
+const PHASE_ZH = { 'day': '白天', 'civil twilight': '民用曙暮光', 'nautical twilight': '航海曙暮光', 'astronomical twilight': '天文曙暮光', 'night': '夜晚' };
+const COMPASS_ZH = ['北', '北北東', '東北', '東北東', '東', '東南東', '東南', '南南東', '南', '南南西', '西南', '西南西', '西', '西北西', '西北', '北北西'];
+const compassZh = (az) => COMPASS_ZH[Math.round(norm360(az) / 22.5) % 16];
+const hemiZh = (v, pos, neg) => `${v >= 0 ? pos : neg} ${Math.abs(v).toFixed(1)}°`;
+const placeZhName = () => { const q = PLACES.find((x) => x[0][0] === observer.name); const zh = q && q[0].find((n) => /[㐀-鿿]/.test(n)); return zh || observer.name || ''; };
+const placeZh = () => (placeZhName() ? placeZhName() + '，' : '') + hemiZh(observer.lat, '北緯', '南緯') + '，' + hemiZh(observer.lon, '東經', '西經');
+const timeZh = (ms, withZone = true) => { const q = localParts(ms); return `${q.y} 年 ${q.mo} 月 ${q.d} 日 ${pad2(q.h)}:${pad2(q.mi)}` + (withZone ? `（${offsetLabel(observerOffsetMin(ms))}）` : ''); };
+// Status line: place, time and sky phase; a model action shows as a short note with a highlighter square for 4 seconds.
+let capHtml = '', statusNote = '', statusNoteTimer = null;
+function renderStatus() {
+  document.getElementById('statusLine').classList.toggle('note', !!statusNote);
+  const t = document.getElementById('statusText');
+  if (statusNote) t.textContent = statusNote; else t.innerHTML = capHtml;
+}
+function aiNote(text) { statusNote = text; renderStatus(); clearTimeout(statusNoteTimer); statusNoteTimer = setTimeout(() => { statusNote = ''; renderStatus(); }, 4000); }
 function updateCaption() {
   const sun = sunState(nowMs());
-  document.getElementById('capPlace').textContent = placeText();
-  document.getElementById('capTime').textContent = formatLocal(nowMs()) + (simTime === null ? ' · live' : '') + ' · ' + sun.phase;
+  capHtml = `${placeZh()}，<span class="num">${timeZh(nowMs())}</span>，${simTime === null ? '即時' : '固定時間'}，${PHASE_ZH[sun.phase] || sun.phase}`;
+  renderStatus();
   document.getElementById('timeNow').classList.toggle('active', simTime === null);
 }
 setInterval(updateCaption, 1000);
@@ -170,30 +186,33 @@ function eqOfRef(ref) {
   return null;
 }
 function markerSphere(m) { const q = eqOfRef(m.ref); return q ? raDecToSphere(q.ra, q.dec) : null; }
+function markerTitle(m) {
+  const r = m.ref;
+  if (r.kind === 'star') return starZh(r) || r.name;
+  if (r.kind === 'dso') return (r.zh && r.zh[0]) || r.common;
+  if (r.kind === 'figure') return r.fig.zh[0] || r.fig.display;
+  if (r.kind === 'sun') return '太陽';
+  return m.labelZh || m.label;
+}
 function markerLabel(m) {
   const q = eqOfRef(m.ref);
-  if (!q) return [m.label, ''];
+  if (!q) return [markerTitle(m), ''];
   const aa = altAzAt(q.ra, q.dec, nowMs());
   m.below = aa.alt < 0;
-  return [m.label, `alt ${Math.round(aa.alt)}° ${compassName(aa.az)}${m.below ? ' · below horizon' : ''}`];
+  return [markerTitle(m), `仰角 ${Math.round(aa.alt)}° ${compassZh(aa.az)}${m.below ? '，在地平線下' : ''}`];
 }
-function addMarker(key, ref, label, seconds, color) {
-  markers.set(key, { ref, label, start: performance.now(), duration: seconds ? seconds * 1000 : 0, color });
+function addMarker(key, ref, label, seconds, color, labelZh) {
+  markers.set(key, { ref, label, labelZh, start: performance.now(), duration: seconds ? seconds * 1000 : 0, color });
 }
-let chipTimer = null;
-function aiChip(text) {
-  const el = document.getElementById('aiChip');
-  el.textContent = text; el.classList.add('show');
-  clearTimeout(chipTimer); chipTimer = setTimeout(() => el.classList.remove('show'), 6000);
-}
-const callerColor = (ai) => (ai ? undefined : '#fbbf24');
+// The AI's marks are highlighter yellow; the person's own selection is ink-light (the sky is always dark).
+const callerColor = (ai) => (ai ? '#FFD84A' : '#E9EDF2');
 
 // ---- Info card ----
 const infoCard = document.getElementById('infoCard'), infoTitle = document.getElementById('infoTitle'), infoText = document.getElementById('infoText'), infoActions = document.getElementById('infoActions');
 function showInfo(title, text, actions) {
   infoTitle.textContent = title; infoText.textContent = text; infoActions.innerHTML = '';
   (actions || []).forEach(({ label, handler }) => {
-    const btn = document.createElement('button'); btn.className = 'btn text sm'; btn.type = 'button'; btn.textContent = label; btn.addEventListener('click', handler); infoActions.appendChild(btn);
+    const btn = document.createElement('button'); btn.className = 'btn sm'; btn.type = 'button'; btn.textContent = label; btn.addEventListener('click', handler); infoActions.appendChild(btn);
   });
   infoCard.classList.remove('hidden');
 }
@@ -201,10 +220,10 @@ function hideInfo() { infoCard.classList.add('hidden'); }
 
 // ---- Constellations on/off ----
 function hideAllConstellations() { const now = performance.now(); activeConstellations.forEach((v) => { if (!v.fadeOutStart) v.fadeOutStart = now; }); }
-function showFigure(key) {
+function showFigure(key, ai) {
   const now = performance.now();
   activeConstellations.forEach((v, k) => { if (k !== key && !v.fadeOutStart) v.fadeOutStart = now; });
-  activeConstellations.set(key, { revealStart: now, fadeOutStart: null });
+  activeConstellations.set(key, { revealStart: now, fadeOutStart: null, ai: !!ai });
 }
 
 // =====================================================================
@@ -482,7 +501,7 @@ const argsOf = (raw) => {
 const pick = (a, keys) => { for (const k of keys) if (a[k] !== undefined && a[k] !== null && a[k] !== '') return a[k]; return undefined; };
 function reg(name, example, handler) {
   mup.registerFunction(name, async (raw, source) => {
-    try { return await handler(argsOf(raw), source !== 'user'); }
+    try { const res = await handler(argsOf(raw), source !== 'user'); if (source !== 'user') document.getElementById('hint').classList.add('hidden'); return res; }
     catch (e) {
       if (e instanceof UserError) return fail(e.message + (e.plain || !example ? '' : ' Example: ' + example));
       console.warn('star-map: unexpected failure in ' + name, e);
@@ -530,10 +549,10 @@ reg('showConstellation', '{"name":"Orion"}', (a, ai) => {
   }
   if (r.kind === 'figure') {
     const d = describeFigure(r.fig), c = figureCentroid(r.fig);
-    showFigure(r.fig.key);
+    showFigure(r.fig.key, ai);
     const lv = targetViewCoords(c[0], c[1], c[2]);
     navigateTo(lv.lon, lv.lat, figureFov(r.fig));
-    if (ai) aiChip(`Showing ${r.fig.display}`);
+    if (ai) aiNote(`顯示${r.fig.zh[0] || r.fig.display}`);
     return ok(`Showing ${d.text}`, d.data);
   }
   if (r.kind === 'region') {
@@ -541,8 +560,8 @@ reg('showConstellation', '{"name":"Orion"}', (a, ai) => {
     if (d.none) bad(d.text);
     const lv = targetViewCoords(d.c[0], d.c[1], d.c[2]);
     navigateTo(lv.lon, lv.lat, 40);
-    addMarker('region', { kind: 'altaz', ...altAzAt(d.ra, d.dec, nowMs()) }, conName(r.abbr), 6, callerColor(ai));
-    if (ai) aiChip(`Showing ${conName(r.abbr)}`);
+    addMarker('region', { kind: 'altaz', ...altAzAt(d.ra, d.dec, nowMs()) }, conName(r.abbr), 6, callerColor(ai), conZh(r.abbr) || conName(r.abbr));
+    if (ai) aiNote(`顯示${conZh(r.abbr) || conName(r.abbr)}`);
     return ok(`No line figure exists for ${conName(r.abbr)} in this map, so no lines are drawn; the view is centred on its catalogued stars instead. ${d.text}`, d.data);
   }
   bad(notFoundMessage(raw, r, 'a constellation'));
@@ -559,8 +578,8 @@ reg('navigate', '{"target":"Betelgeuse","zoom":3}', (a, ai) => {
     const lv = altAzToView(alt, az);
     navigateTo(lv.lon, lv.lat, zoom ? 60 / zoom : 85);
     const nm = r.kind === 'zenith' ? 'Zenith' : compassName(az);
-    addMarker('dir', { kind: 'altaz', alt: r.kind === 'zenith' ? 90 : 0, az }, nm, 6, callerColor(ai));
-    if (ai) aiChip(`Looking ${nm}`);
+    addMarker('dir', { kind: 'altaz', alt: r.kind === 'zenith' ? 90 : 0, az }, nm, 6, callerColor(ai), r.kind === 'zenith' ? '天頂' : compassZh(az));
+    if (ai) aiNote(`望向${r.kind === 'zenith' ? '天頂' : compassZh(az)}`);
     const sun = sunState(nowMs());
     return ok(`Looking ${r.kind === 'zenith' ? 'straight up (zenith)' : `${compassName(az)} (azimuth ${az}°), altitude ${alt}°`} from ${placeText()} at ${formatLocal(nowMs())}. Sun: ${sun.phase}. Use findObject or whatsVisible to learn what is there.`, { direction: nm, azimuth: az, altitude: alt });
   }
@@ -577,7 +596,7 @@ reg('navigate', '{"target":"Betelgeuse","zoom":3}', (a, ai) => {
   navigateTo(p.lv.lon, p.lv.lat, p.fov);
   const already = r.kind === 'figure' && activeConstellations.has(r.fig.key) && !activeConstellations.get(r.fig.key).fadeOutStart;
   if (!already) addMarker('target', p.ref, p.label, 9, callerColor(ai));
-  if (ai) aiChip(`Looking at ${p.label}`);
+  if (ai) aiNote(`注視${markerTitle({ ref: p.ref })}`);
   if (r.kind === 'figure') return ok(`Turning to ${d.text} (marked on the sky; showConstellation draws its lines).`, d.data);
   return ok(`Turning to ${d.text} It is marked with a ring and label on the sky.`, d.data);
 });
@@ -601,7 +620,7 @@ reg('highlightStar', '{"name":"Polaris","duration":8}', (a, ai) => {
   if (!(r.kind === 'star' || r.kind === 'dso' || r.kind === 'sun')) bad(notFoundMessage(raw, r, 'a star or deep-sky object'));
   const d = describeResolved(r), p = pointAt(r);
   addMarker('hl-' + (r.obj ? r.obj.name : 'sun'), p.ref, p.label, dur, callerColor(ai));
-  if (ai) aiChip(`Marked ${p.label}`);
+  if (ai) aiNote(`標示了${markerTitle({ ref: p.ref })}`);
   const vt = viewTarget(), ve = viewEquatorial(vt), c = raDecToSphere(ve.ra, ve.dec), qe = eqOfRef(p.ref), v = raDecToSphere(qe.ra, qe.dec);
   const inView = Math.acos(Math.max(-1, Math.min(1, v[0] * c[0] + v[1] * c[1] + v[2] * c[2]))) < vt.fov / 2 * DEG;
   return ok(`Marked ${p.label} for ${dur} s. ${d.text}${inView ? '' : ' It is outside the current field of view; call navigate to turn to it.'}`, d.data);
@@ -684,7 +703,7 @@ reg('setLocation', '{"place":"Tokyo"} or {"latitude":35.68,"longitude":139.69}',
   } else bad('Give a place name (place) or both latitude and longitude.');
   applyPlace(name, lat, lon, tz);
   setViewToLocalSky(true);
-  if (ai) aiChip(`Location: ${placeText()}`);
+  if (ai) aiNote(`地點改為${placeZhName() || placeZh()}`);
   return ok(`Observer set to ${placeText()}. ${placeFacts()} The view is turning to the local ${observer.lat >= 0 ? 'southern' : 'northern'} sky.`, stateBrief());
 });
 
@@ -697,7 +716,7 @@ reg('setTime', '{"time":"2026-12-21T21:00"} or {"time":"tonight"}', (a, ai) => {
   simTime = r.live ? null : r.ms;
   refreshCoords(true); updateCaption(); queueState();
   const t = nowMs(), sun = sunState(t);
-  if (ai) aiChip(r.live ? 'Clock: live' : `Time: ${formatLocal(t, false)}`);
+  if (ai) aiNote(r.live ? '改回即時時間' : `時間改為 ${timeZh(t, false)}`);
   const notes = [];
   if (r.localAssumed) notes.push(`no UTC offset was given, so it was read as local time at ${observer.name || 'the observer'} (${offsetLabel(observerOffsetMin(t))})`);
   if (r.defaultedHour) notes.push('no time of day was given, so 21:00 was used');

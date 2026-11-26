@@ -1,15 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Chess</title>
+  <title>西洋棋</title>
   <script type="application/mup-manifest">
   {
-    "name": "Chess",
+    "name": "西洋棋",
     "description": "A complete chess game shared by a human and an AI. The user clicks or drags pieces, you call the functions below, and both act on the same board. Full rules are enforced: legal moves only (a move can never leave your own king in check), check, checkmate, stalemate, castling, en passant, promotion, and draws by insufficient material, threefold repetition and the fifty-move rule. White moves first. Typical flow: reset -> move (SAN like 'e4' or 'Nf3', or from/to squares) -> read the result, which states the move, whose turn it is, check/mate/draw and the legal replies. When unsure what is legal call getLegalMoves; getPosition returns the FEN, an ASCII board and the move list. loadFen / loadPgn set up a position or a game; undo takes moves back. When the user moves a piece you are told the move in SAN and the resulting state. The mascot (a smiling pixel-art square with a speech bubble) is for in-panel commentary.",
     "grid": { "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
+    "notifications": { "level": "notify", "overridable": true, "immediate": ["move"] },
     "functions": [
       {
         "name": "move",
@@ -135,287 +136,197 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --bg: #FFFFFF; --subtle: #F8FAFC; --inset: #F1F5F9;
-      --border: #E2E8F0; --border-strong: #CBD5E1;
-      --text: #0F172A; --text-2: #475569; --muted: #94A3B8;
-      --accent: #2563EB; --accent-hover: #1D4ED8; --accent-soft: #DBEAFE;
-      --success: #10B981; --warning: #F59E0B; --danger: #EF4444;
-      --font: Inter, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
-      --shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 12px -4px rgba(15, 23, 42, .12);
-      /* board palette (not themed) */
-      --sq-light: #f0d9b5; --sq-dark: #b58863;
+      --paper: #F4F5F3; --surface: #FFFFFF; --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
+      --line: #D8DCE0; --line-strong: #AEB6C0; --mark: #FFD84A; --mark-ink: #6B5200;
+      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
+      --radius: 4px; --radius-case: 6px;
+      --float: 0 8px 24px rgba(15, 23, 32, .14);
+      --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
+      --font-piece: "Segoe UI Symbol", "Noto Sans Symbols 2", "Apple Symbols", "DejaVu Sans", "Arial Unicode MS", sans-serif;
+      /* the board keeps its own materials (not themed) */
+      --sq-light: #f0d9b5; --sq-dark: #b58863; --board-ink: #17202C;
       --bs: 240px;
     }
     body.dark {
-      --bg: #0F172A; --subtle: #1E293B; --inset: #0B1220;
-      --border: #334155; --border-strong: #475569;
-      --text: #F1F5F9; --text-2: #94A3B8; --muted: #64748B;
-      --accent: #60A5FA; --accent-hover: #93C5FD; --accent-soft: #1E3A5F;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px -4px rgba(0, 0, 0, .5);
+      --paper: #12161C; --surface: #1A2028; --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
+      --line: #2C3440; --line-strong: #46505E; --mark-ink: #FFE9A0;
+      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
     }
 
     html, body { width: 100%; height: 100%; }
     body {
       display: flex; flex-direction: column; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font: 13px/1.4 var(--font);
-      transition: background 140ms, color 140ms;
+      background: var(--surface); color: var(--ink);
+      font: 13px/1.5 var(--font-ui);
     }
-    svg { display: block; }
     button { font: inherit; color: inherit; }
-    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
-    /* ---- Toolbar ---- */
-    .toolbar {
-      flex: none; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0 12px;
-      border-bottom: 1px solid var(--border); background: var(--bg); min-width: 0;
-    }
-    .tb-title { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; color: var(--text); min-width: 0; }
-    .tb-title svg { color: var(--accent); flex: none; }
-    .spacer { flex: 1; }
+    /* ---- Tool row ---- */
+    .toolrow { flex: none; height: 36px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); min-width: 0; overflow: hidden; }
     .btn {
-      flex: none; height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      padding: 0 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text);
-      border-radius: 8px; cursor: pointer; white-space: nowrap;
-      transition: background 140ms, border-color 140ms, color 140ms, box-shadow 140ms;
+      flex: none; height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: var(--radius); cursor: pointer; white-space: nowrap;
     }
-    .btn svg { flex: none; }
-    .btn:hover:not(:disabled) { background: var(--subtle); border-color: var(--border-strong); }
-    .btn:active:not(:disabled) { background: var(--inset); }
-    .btn:disabled { opacity: .45; cursor: default; }
-    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn:hover:not(:disabled) { border-color: var(--line-strong); }
+    .btn:disabled { color: var(--ink-3); cursor: default; }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
 
     /* ---- Stage ---- */
-    #stage { flex: 1; min-height: 0; display: flex; padding: 8px; gap: 12px; background: var(--subtle); transition: background 140ms; }
+    #stage { flex: 1; min-height: 0; display: flex; padding: 8px; gap: 12px; background: var(--paper); }
     #stage.mode-wide { flex-direction: row; align-items: center; justify-content: center; }
     #stage.mode-tall { flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px; }
-    #stage.mode-mini { flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
-    #boardCol { flex: none; width: var(--bs); display: flex; flex-direction: column; gap: 6px; }
+    #stage.mode-mini { flex-direction: column; align-items: center; justify-content: center; }
+    #boardCol { flex: none; width: var(--bs); }
 
     /* ---- Board ---- */
-    #board {
-      position: relative; width: var(--bs); height: var(--bs); border-radius: 6px; overflow: hidden;
-      box-shadow: var(--shadow); touch-action: none; user-select: none; -webkit-user-select: none;
-      background: var(--sq-dark);
-    }
+    #board { position: relative; width: var(--bs); height: var(--bs); border-radius: var(--radius-case); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; background: var(--sq-dark); box-shadow: 0 0 0 1px var(--line-strong); }
     .sq { position: absolute; width: 12.5%; height: 12.5%; }
     .sq.light { background: var(--sq-light); }
     .sq.dark { background: var(--sq-dark); }
-    .sq i { position: absolute; font-style: normal; font-weight: 700; line-height: 1; pointer-events: none; font-size: max(8px, calc(var(--bs) / 46)); opacity: .85; }
+    .sq i { position: absolute; font-style: normal; font-family: var(--font-num); font-weight: 600; line-height: 1; pointer-events: none; font-size: max(8px, calc(var(--bs) / 46)); opacity: .9; }
     .sq i.rk { top: 4%; left: 6%; }
     .sq i.fl { bottom: 4%; right: 6%; }
     .sq.light i { color: var(--sq-dark); }
     .sq.dark i { color: var(--sq-light); }
     .sq::before { content: ''; position: absolute; inset: 0; pointer-events: none; }
-    .sq.last::before { background: rgba(155, 199, 0, .42); }
-    .sq.sel::before { background: rgba(255, 221, 51, .62); }
-    .sq.check { background-image: radial-gradient(ellipse at center, rgba(255, 0, 0, 1) 0%, rgba(231, 0, 0, 1) 25%, rgba(169, 0, 0, 0) 89%, rgba(158, 0, 0, 0) 100%); }
-    .sq.ai::before { background: rgba(37, 99, 235, .30); box-shadow: inset 0 0 0 max(2px, calc(var(--bs) / 150)) rgba(37, 99, 235, .95); animation: aiPulse 1.1s ease-out 2; }
-    @keyframes aiPulse { 0% { box-shadow: inset 0 0 0 calc(var(--bs) / 16) rgba(37, 99, 235, .95); } 100% { box-shadow: inset 0 0 0 max(2px, calc(var(--bs) / 150)) rgba(37, 99, 235, .95); } }
-    .sq.tgt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 30%; height: 30%; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(20, 30, 20, .28); pointer-events: none; }
-    .sq.tgtcap::after { content: ''; position: absolute; inset: 0; background: radial-gradient(circle, transparent 58%, rgba(20, 30, 20, .28) 60%); pointer-events: none; }
-    .sq.tgt:hover::before, .sq.tgtcap:hover::before { background: rgba(20, 85, 30, .32); }
+    .sq.last::before { background: rgba(23, 32, 44, .16); }
+    .sq.check::before { background: rgba(190, 59, 48, .62); }
+    .sq.sel { box-shadow: inset 0 0 0 2px var(--board-ink); }
+    /* where the AI moved: 2px highlighter outline with a 1px ink edge so it stays visible on the tan squares */
+    .sq.ai { box-shadow: inset 0 0 0 1px var(--board-ink), inset 0 0 0 3px var(--mark); }
+    .sq.sel.ai { box-shadow: inset 0 0 0 2px var(--board-ink); }
+    .sq.tgt::after { content: ''; position: absolute; left: 50%; top: 50%; width: 28%; height: 28%; border-radius: 50%; transform: translate(-50%, -50%); background: rgba(0, 0, 0, .18); pointer-events: none; }
+    .sq.tgtcap::after { content: ''; position: absolute; left: 50%; top: 50%; width: 86%; height: 86%; border-radius: 50%; transform: translate(-50%, -50%); border: max(3px, calc(var(--bs) / 100)) solid rgba(0, 0, 0, .18); pointer-events: none; z-index: 1; }
 
     #pieces { position: absolute; inset: 0; pointer-events: none; }
-    .piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; padding: 3%; transition: transform 320ms cubic-bezier(.4, .1, .2, 1), opacity 260ms; will-change: transform; z-index: 1; }
+    .piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; font-family: var(--font-piece); font-size: calc(var(--bs) * 0.1); line-height: 1; transition: transform 320ms cubic-bezier(.4, .1, .2, 1), opacity 260ms; will-change: transform; z-index: 1; }
     .piece.moving { z-index: 3; }
-    .piece svg { width: 100%; height: 100%; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .25)); }
     .piece.captured { opacity: 0; z-index: 0; transition: opacity 260ms; }
     .piece.dragging-src { opacity: .35; }
     .piece.ghost { transition: none; z-index: 6; pointer-events: none; cursor: grabbing; }
-    .piece.ghost svg { filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35)); transform: scale(1.12); }
-    .white { --pf: #f8f8f2; --ps: #1d1d22; --pd: #1d1d22; }
-    .black { --pf: #3a3b45; --ps: #0c0c10; --pd: #dcdce4; }
-    .pc { fill: var(--pf); stroke: var(--ps); stroke-width: 1.5; stroke-linejoin: round; }
-    .pd { fill: none; stroke: var(--pd); stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
-    .pe { fill: var(--pd); stroke: none; }
-    .pk { fill: none; stroke: var(--ps); stroke-width: 2.4; stroke-linecap: round; }
+    .piece.ghost .g { transform: scale(1.12); }
+    .g { display: block; }
+    .white .g, .cg.white, .promo-btn.white { color: #fafafa; text-shadow: -1px -1px 0 #1a1a1a, 1px -1px 0 #1a1a1a, -1px 1px 0 #1a1a1a, 1px 1px 0 #1a1a1a, 0 2px 3px rgba(0, 0, 0, .25); }
+    .black .g, .cg.black, .promo-btn.black { color: #1a1a1a; text-shadow: 0 2px 3px rgba(0, 0, 0, .25); }
     #board.can-move .sq { cursor: pointer; }
 
     /* promotion chooser */
-    .promo-scrim { position: absolute; inset: 0; background: rgba(15, 23, 42, .5); z-index: 8; display: none; }
+    .promo-scrim { position: absolute; inset: 0; background: rgba(23, 32, 44, .45); z-index: 8; display: none; }
     .promo-scrim.open { display: block; }
-    .promo-col { position: absolute; width: 12.5%; height: 50%; display: flex; background: #f1f5f9; box-shadow: var(--shadow); border-radius: 6px; overflow: hidden; }
-    .promo-btn { flex: 1; min-height: 0; border: 0; background: #f1f5f9; cursor: pointer; padding: 6%; transition: background 140ms; }
-    .promo-btn:hover, .promo-btn:focus-visible { background: #DBEAFE; outline-offset: -2px; }
-    .promo-btn svg { width: 100%; height: 100%; }
+    .promo-col { position: absolute; width: 12.5%; height: 50%; display: flex; background: var(--surface); box-shadow: var(--float); border-radius: var(--radius-case); overflow: hidden; }
+    .promo-btn { flex: 1; min-height: 0; border: 0; background: var(--sq-light); cursor: pointer; display: flex; align-items: center; justify-content: center; font-family: var(--font-piece); font-size: calc(var(--bs) * 0.1); line-height: 1; padding: 0; }
+    .promo-btn + .promo-btn { box-shadow: 0 -1px 0 var(--board-ink) inset; }
+    .promo-btn:hover, .promo-btn:focus-visible { background: var(--sq-dark); outline: 2px solid var(--board-ink); outline-offset: -2px; }
 
-    /* AI tag + game-over banner */
-    .tb-tag { flex: 0 1 auto; min-width: 0; background: var(--accent); color: #fff; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: none; }
-    .tb-tag.show { display: block; }
-    .tb-status { display: none; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--text-2); }
-    .tb-status span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    body.tiny .tb-status { display: flex; }
-    body.tiny #strip { display: none !important; }
-    @media (max-width: 519px) { .tb-tag.show { display: none; } }
-    .over { position: absolute; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(15, 23, 42, .42); }
+    /* game over, an inline dialog on the board */
+    .over { position: absolute; inset: 0; z-index: 9; display: none; align-items: center; justify-content: center; background: rgba(23, 32, 44, .4); }
     .over.show { display: flex; }
-    .over-card { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow); padding: max(8px, calc(var(--bs) / 32)) max(12px, calc(var(--bs) / 22)); text-align: center; max-width: 88%; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .over-title { font-weight: 700; font-size: max(14px, calc(var(--bs) / 18)); }
-    .over-sub { color: var(--text-2); font-size: max(11px, calc(var(--bs) / 34)); }
+    .over-card { background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); padding: 12px 16px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; max-width: 88%; }
+    .over-title { font-weight: 600; font-size: 15px; }
+    .over-sub { color: var(--ink-2); font-size: 12px; }
+    .over-card .btn { margin-top: 8px; }
 
-    /* ---- Side panel ---- */
-    #panel { display: none; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+    /* ---- Side panel (wide and tall layouts) ---- */
+    #panel { display: none; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; }
     #stage.mode-wide #panel { display: flex; flex: 0 0 auto; width: var(--pw, 200px); height: var(--bs); }
     #stage.mode-tall #panel { display: flex; flex: 1 1 0; width: var(--bs); }
-    .card { background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 8px 12px; min-width: 0; }
-    #statusCard { flex: none; display: flex; align-items: center; gap: 10px; }
-    .dot { flex: none; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--border-strong); background: #f8f8f2; transition: background 140ms; }
-    .dot.b { background: #2b2c35; border-color: #0f172a; }
-    .dot.done { background: var(--muted); }
-    .st-title { font-weight: 600; font-size: 14px; line-height: 1.25; }
-    .st-title.alert { color: var(--danger); }
-    .st-sub { color: var(--text-2); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #capCard { flex: none; display: flex; flex-direction: column; gap: 4px; }
-    #panel.short #capCard { display: none; }
-    .cap-row { display: flex; align-items: center; gap: 6px; min-height: 18px; }
-    .cap-lbl { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--border-strong); background: #f8f8f2; }
-    .cap-lbl.b { background: #2b2c35; border-color: #0f172a; }
-    .cap-icons { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
-    .cap-icons svg { width: 16px; height: 16px; margin-right: -4px; }
-    .cap-diff { margin-left: auto; padding-left: 4px; font-weight: 600; font-size: 12px; color: var(--text-2); font-variant-numeric: tabular-nums; }
-    body.dark .dot.b, body.dark .cap-lbl.b { border-color: #94A3B8; }
-    body.dark .cap-icons svg.black { filter: drop-shadow(0 0 .6px #e2e8f0) drop-shadow(0 0 .6px #e2e8f0); }
-    .cap-empty { color: var(--muted); font-size: 12px; }
-    #movesCard { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; padding: 0; overflow: hidden; }
-    .card-h { flex: none; padding: 6px 12px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border); }
-    #moves { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px; line-height: 1.9; font-variant-numeric: tabular-nums; }
-    #moves .n { color: var(--muted); margin: 0 3px 0 6px; font-size: 12px; }
-    #moves .mv { display: inline-block; padding: 0 5px; border-radius: 6px; font-weight: 500; }
-    #moves .mv.cur { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
-    #moves .mv.ai { box-shadow: inset 0 0 0 1px var(--accent); }
-    #moves .empty { color: var(--muted); padding: 2px 4px; }
+    #capSec { flex: none; display: flex; flex-direction: column; gap: 4px; padding: 0 0 12px; border-bottom: 1px solid var(--line); }
+    #panel.short #capSec { display: none; }
+    .cap-row { display: flex; align-items: center; gap: 8px; min-height: 20px; }
+    .cap-lbl { flex: none; width: 8px; height: 8px; border: 1px solid var(--ink-2); background: #fafafa; }
+    .cap-lbl.b { background: #1a1a1a; border-color: var(--ink-2); }
+    .cap-icons { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; font-family: var(--font-piece); font-size: 16px; line-height: 18px; }
+    .cap-icons .cg { display: inline-block; width: 12px; text-shadow: none; }
+    .cg.white { text-shadow: -.5px -.5px 0 #1a1a1a, .5px -.5px 0 #1a1a1a, -.5px .5px 0 #1a1a1a, .5px .5px 0 #1a1a1a; }
+    body.dark .cg.black { text-shadow: -.5px -.5px 0 #cfd5dd, .5px -.5px 0 #cfd5dd, -.5px .5px 0 #cfd5dd, .5px .5px 0 #cfd5dd; }
+    .cap-diff { margin-left: auto; padding-left: 4px; font-size: 12px; color: var(--ink-2); }
+    .cap-empty { color: var(--ink-3); font-size: 12px; }
+    #movesSec { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+    #movesSec h2 { flex: none; font-size: 15px; font-weight: 600; line-height: 24px; padding-bottom: 4px; }
+    #moves { flex: 1; min-height: 0; overflow-y: auto; line-height: 1.9; }
+    #moves .n { color: var(--ink-3); margin: 0 3px 0 6px; font-size: 12px; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+    #moves .n:first-child { margin-left: 0; }
+    #moves .mv { position: relative; z-index: 0; display: inline-block; padding: 0 5px; border-radius: 2px; }
+    #moves .mv.cur { font-weight: 600; box-shadow: inset 0 0 0 1px var(--ink); }
+    #moves .empty { color: var(--ink-2); line-height: 1.5; }
+    #moves .empty p + p { margin-top: 8px; }
+    #moves .empty .ex { color: var(--ink); }
 
-    /* status strip (small panels) */
-    #strip { display: none; align-items: center; gap: 8px; height: 22px; min-width: 0; font-size: 12px; color: var(--text-2); }
-    #stage.mode-mini #strip { display: flex; }
-    #strip .dot { width: 12px; height: 12px; border-width: 1.5px; }
-    #strip b { color: var(--text); font-weight: 600; white-space: nowrap; }
-    #strip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+    /* the AI's highlighter on what it just changed: sweeps in, holds, fades (2.8s in all) */
+    .mv.ai::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--mark); transform-origin: left center; animation: mark-sweep 2800ms linear var(--mark-delay, 0ms) forwards; }
+    body.dark .mv.ai::before { inset: auto 0 0 0; height: 2px; }
+    @keyframes mark-sweep { 0% { transform: scaleX(0); opacity: 1; } 8.57% { transform: scaleX(1); opacity: 1; } 42.86% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
 
-    /* ---- Mascot ---- */
-    .mascot-container { position: fixed; bottom: 12px; right: 12px; display: flex; align-items: flex-end; gap: 12px; opacity: 0; transform: translateY(24px) scale(.92); transition: opacity 420ms cubic-bezier(.34, 1.56, .64, 1), transform 420ms cubic-bezier(.34, 1.56, .64, 1); pointer-events: none; z-index: 100; max-width: calc(100% - 24px); }
+    /* ---- Status line ---- */
+    .statusline { flex: none; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 12px; white-space: nowrap; overflow: hidden; min-width: 0; }
+    .statusline span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .statusline .alert { color: var(--bad); font-weight: 600; }
+    .statusline .markdot { flex: none; width: 8px; height: 8px; background: var(--mark); box-shadow: 0 0 0 1px var(--ink); display: none; }
+    .statusline.note .markdot { display: block; }
+    .statusline.note { color: var(--ink); }
+
+    /* ---- Mascot: the AI speaking, so it keeps its own yellow ---- */
+    .mascot-container { position: fixed; bottom: 36px; right: 12px; display: flex; align-items: flex-end; gap: 12px; opacity: 0; transform: translateY(24px) scale(.92); transition: opacity 420ms cubic-bezier(.34, 1.56, .64, 1), transform 420ms cubic-bezier(.34, 1.56, .64, 1); pointer-events: none; z-index: 100; }
     .mascot-container.visible { opacity: 1; transform: translateY(0) scale(1); }
-    .speech-bubble { background: var(--bg); color: var(--text); border: 2px solid var(--text); padding: 8px 14px; border-radius: 16px; font-size: 15px; font-weight: 500; max-width: 280px; position: relative; box-shadow: var(--shadow); line-height: 1.35; overflow-wrap: anywhere; }
-    .speech-bubble::before { content: ''; position: absolute; bottom: 14px; right: -12px; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 11px solid var(--text); }
-    .speech-bubble::after { content: ''; position: absolute; bottom: 16px; right: -8px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 8px solid var(--bg); }
-    .mascot { width: 72px; height: 72px; flex: none; animation: bob 2.4s ease-in-out infinite; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .2)); }
+    .speech-bubble { background: var(--surface); color: var(--ink); border: 2px solid var(--ink); padding: 8px 12px; border-radius: var(--radius-case); font-size: 15px; max-width: 280px; position: relative; box-shadow: var(--float); line-height: 1.5; }
+    .speech-bubble::before { content: ''; position: absolute; bottom: 14px; right: -12px; border-top: 9px solid transparent; border-bottom: 9px solid transparent; border-left: 11px solid var(--ink); }
+    .speech-bubble::after { content: ''; position: absolute; bottom: 16px; right: -8px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-left: 8px solid var(--surface); }
+    .mascot { display: block; width: 72px; height: 72px; flex: none; animation: bob 2.4s ease-in-out infinite; }
     @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
     @media (max-width: 420px), (max-height: 420px) {
       .mascot { width: 44px; height: 44px; }
-      .speech-bubble { font-size: 11px; padding: 5px 8px; max-width: 120px; border-radius: 10px; line-height: 1.25; }
-      .mascot-container { bottom: 6px; right: 6px; gap: 10px; }
+      .speech-bubble { font-size: 12px; padding: 4px 8px; max-width: 120px; line-height: 1.4; }
+      .mascot-container { bottom: 30px; right: 6px; gap: 10px; }
     }
-    @media (max-width: 439px) { .toolbar .btn .lbl { display: none; } .toolbar .btn { padding: 0; width: 28px; } }
-    @media (max-width: 300px) { .tb-title span { display: none; } .toolbar { padding: 0 8px; } }
-    /* Reduced motion: keep every highlight (static ring), only drop the pulsing. */
+    @media (max-width: 250px) { .toolrow { padding: 0 8px; gap: 6px; } .btn { padding: 0 8px; } .statusline { padding: 0 8px; } }
     @media (prefers-reduced-motion: reduce) {
-      .sq.ai::before { animation: none; }
+      .mv.ai::before { animation: none; }
       .mascot { animation: none; }
+      .piece { transition: none; }
     }
   </style>
 </head>
 <body>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
-    <defs>
-      <symbol id="pc-P" viewBox="0 0 45 45">
-        <path class="pc" d="M22.500 9.500c-2.700 0-4.800 2.100-4.800 4.700 0 1.500.7 2.800 1.800 3.700-3 1.500-4.800 4.400-4.800 7.500 0 2.200 1 4.100 2.700 5.400-3.700 1.700-6.400 5.300-6.400 9.200h23c0-3.900-2.700-7.500-6.400-9.200 1.700-1.300 2.700-3.200 2.700-5.400 0-3.100-1.800-6-4.800-7.500 1.100-.9 1.800-2.200 1.800-3.700 0-2.600-2.100-4.700-4.800-4.700z"/>
-      </symbol>
-      <symbol id="pc-N" viewBox="0 0 45 45">
-        <path class="pc" d="M11.500 39.500c-.5-6.500 2.500-10.500 6.500-13.500-3.500.5-6.500.5-8.500-2-1-1.500-.5-2.500.5-3.500 2-2 4.500-4.500 6.500-7l.5-5 3.500 2.500c1.500-1 3.500-1.500 5.500-1 7 2 10 12 9 29.500z"/>
-        <circle class="pe" cx="18.200" cy="15.200" r="1.300"/>
-        <path class="pe" d="M10.800 21.200a1 1 0 1 0 1.600.8a1 1 0 1 0-1.600-.8z"/>
-        <path class="pd" d="M24 14c3.500 1.500 6 5 6.500 10M27 13.500c3 2.500 4.500 6.500 4.500 11M14 35c1-3 3.200-5.500 6-7.500"/>
-      </symbol>
-      <symbol id="pc-B" viewBox="0 0 45 45">
-        <circle class="pc" cx="22.500" cy="8.800" r="2.800"/>
-        <path class="pc" d="M22.500 11.500c-4.900 3.500-8.700 8-8.700 13 0 2.900 1.300 4.900 3.300 6.300-2.700.6-5.100 1.900-6.100 4.200-.6 1.400-.6 2.800-.6 4.500h24.200c0-1.700 0-3.100-.6-4.500-1-2.300-3.400-3.600-6.100-4.200 2-1.400 3.300-3.400 3.300-6.300 0-5-3.800-9.500-8.700-13z"/>
-        <path class="pd" d="M22.500 16.500v7M19 20h7M13 35h19"/>
-      </symbol>
-      <symbol id="pc-R" viewBox="0 0 45 45">
-        <path class="pc" d="M10.500 39.500v-3.500c0-1.700 1.300-3 3-3h18c1.700 0 3 1.300 3 3v3.500z"/>
-        <path class="pc" d="M14.500 33c.4-2.200.6-4.500.6-7v-7h14.800v7c0 2.500.2 4.800.6 7z"/>
-        <path class="pc" d="M12 19.500v-9.500h4.800v3h3.700v-3h4v3h3.700v-3H33v9.500z"/>
-        <path class="pd" d="M15 19.500h15M15.200 26h14.600"/>
-      </symbol>
-      <symbol id="pc-Q" viewBox="0 0 45 45">
-        <path class="pc" d="M9.500 39.500c0-1.300.1-2.600.1-3.500h25.800c0 .9.100 2.200.1 3.500z"/>
-        <path class="pc" d="M9 14.500l5.200 14.800c.3.900.1 1.700-.5 2.700H31.300c-.6-1-.8-1.800-.5-2.700L36 14.500l-6.800 8.700-1.700-12.300-5 11.600-5-11.600-1.700 12.300z"/>
-        <path class="pc" d="M12.500 32h20v4h-20z"/>
-        <circle class="pc" cx="8.500" cy="13" r="2.300"/>
-        <circle class="pc" cx="15.500" cy="8.800" r="2.300"/>
-        <circle class="pc" cx="22.500" cy="7.500" r="2.300"/>
-        <circle class="pc" cx="29.500" cy="8.800" r="2.300"/>
-        <circle class="pc" cx="36.500" cy="13" r="2.300"/>
-      </symbol>
-      <symbol id="pc-K" viewBox="0 0 45 45">
-        <path class="pc" d="M22.500 12.500c-5.500 0-10 3.900-10 9 0 2.300.9 4.100 2.200 5.500-4.500.9-7.200 3.600-7.200 7 0 2 .5 4 .9 6h28.200c.4-2 .9-4 .9-6 0-3.400-2.700-6.100-7.200-7 1.300-1.400 2.200-3.200 2.200-5.500 0-5.100-4.500-9-10-9z"/>
-        <path class="pd" d="M22.500 13.500v6.500M16.500 27c4 1.600 8 1.600 12 0M13.500 37.500h18"/>
-        <path class="pk" d="M22.500 12.500V5M18.800 8.300h7.400"/>
-      </symbol>
-    </defs>
-  </svg>
-
-  <header class="toolbar">
-    <div class="tb-title">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a3 3 0 0 0-1.6 5.500C8.600 9.300 8 11 8 12.500c0 1.200.5 2.200 1.300 3L7 19h10l-2.300-3.500c.8-.8 1.300-1.800 1.300-3 0-1.500-.6-3.200-2.400-4A3 3 0 0 0 12 3z"/><path d="M6 21h12"/></svg>
-      <span>Chess</span>
-    </div>
-    <div class="tb-status" id="tbStatus"><span class="dot" id="tbDot"></span><span id="tbText"></span></div>
-    <span class="tb-tag" id="aiTag"></span>
-    <span class="spacer"></span>
-    <button class="btn" id="btnUndo" type="button" title="Take back the last move">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.500a5.500 5.500 0 0 1 0 11H11"/></svg>
-      <span class="lbl">Undo</span>
-    </button>
-    <button class="btn" id="btnFlip" type="button" title="Flip the board">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 4 3 3-3 3"/><path d="M20 7H8a4 4 0 0 0-4 4"/><path d="m7 20-3-3 3-3"/><path d="M4 17h12a4 4 0 0 0 4-4"/></svg>
-      <span class="lbl">Flip</span>
-    </button>
-    <button class="btn primary" id="btnNew" type="button" title="Start a new game">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-      <span class="lbl">New game</span>
-    </button>
+  <header class="toolrow">
+    <button class="btn" id="btnUndo" type="button" title="復原上一步">復原</button>
+    <button class="btn" id="btnFlip" type="button" title="翻轉棋盤">翻轉</button>
+    <button class="btn" id="btnNew" type="button" title="開始新遊戲">新遊戲</button>
   </header>
 
   <main id="stage" class="mode-mini">
     <section id="boardCol">
-      <div id="board" role="application" aria-label="Chess board">
+      <div id="board" role="application" aria-label="棋盤">
         <div id="pieces"></div>
         <div class="promo-scrim" id="promoScrim"><div class="promo-col" id="promoCol"></div></div>
         <div class="over" id="over">
           <div class="over-card">
             <div class="over-title" id="overTitle"></div>
             <div class="over-sub" id="overSub"></div>
-            <button class="btn primary" id="overNew" type="button">New game</button>
+            <button class="btn primary" id="overNew" type="button">新遊戲</button>
           </div>
         </div>
       </div>
-      <div id="strip"><span class="dot" id="stripDot"></span><b id="stripTitle"></b><span id="stripSub"></span></div>
     </section>
-    <aside id="panel" aria-label="Game information">
-      <div class="card" id="statusCard">
-        <span class="dot" id="stDot"></span>
-        <div style="min-width:0">
-          <div class="st-title" id="stTitle"></div>
-          <div class="st-sub" id="stSub"></div>
-        </div>
-      </div>
-      <div class="card" id="capCard">
-        <div class="cap-row"><span class="cap-lbl"></span><span class="cap-icons" id="capW"></span><span class="cap-diff" id="diffW"></span></div>
-        <div class="cap-row"><span class="cap-lbl b"></span><span class="cap-icons" id="capB"></span><span class="cap-diff" id="diffB"></span></div>
-      </div>
-      <div class="card" id="movesCard">
-        <div class="card-h">Moves</div>
+    <aside id="panel" aria-label="對局資訊">
+      <section id="capSec">
+        <div class="cap-row"><span class="cap-lbl" title="白方"></span><span class="cap-icons" id="capW"></span><span class="cap-diff num" id="diffW"></span></div>
+        <div class="cap-row"><span class="cap-lbl b" title="黑方"></span><span class="cap-icons" id="capB"></span><span class="cap-diff num" id="diffB"></span></div>
+      </section>
+      <section id="movesSec">
+        <h2>棋譜</h2>
         <div id="moves"></div>
-      </div>
+      </section>
     </aside>
   </main>
 
+  <footer class="statusline" id="statusLine"><i class="markdot"></i><span id="statusText"></span></footer>
+
   <div class="mascot-container" id="mascot-container" aria-hidden="true">
     <div class="speech-bubble" id="speech-bubble">Hi!</div>
-    <svg class="mascot" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-label="Smiling square mascot">
+    <svg class="mascot" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-label="微笑方塊吉祥物">
       <rect x="0" y="0" width="8" height="8" fill="#FFD93D"/>
       <rect x="2" y="3" width="1" height="1" fill="#1a1a1a"/>
       <rect x="5" y="3" width="1" height="1" fill="#1a1a1a"/>
@@ -891,7 +802,7 @@
 
     let G = newGame().game;
     let cur = { list: [], status: null };
-    const ui = { flipped: false, sel: -1, targets: new Map(), last: null, ai: null, promo: null, drag: null, pieceEls: new Map(), sqEls: [], mode: '' };
+    const ui = { flipped: false, sel: -1, targets: new Map(), last: null, ai: null, aiPly: -1, aiAt: 0, aiTimer: null, note: '', promo: null, drag: null, pieceEls: new Map(), sqEls: [], mode: '' };
 
     function refresh() { cur = { list: sanList(G.pos), status: gameStatus(G) }; }
 
@@ -953,7 +864,9 @@
     // ---- board DOM ----
     const boardEl = $('board'), piecesEl = $('pieces');
     const vis = (sq) => ({ col: ui.flipped ? 7 - (sq & 7) : (sq & 7), row: ui.flipped ? (sq >> 3) : 7 - (sq >> 3) });
-    const pieceSvg = (p) => `<svg viewBox="0 0 45 45" aria-hidden="true"><use href="#pc-${TYPE_CHARS[p & 7]}"/></svg>`;
+    const GLYPH = ['', '♟', '♞', '♝', '♜', '♛', '♚'];
+    const glyphOf = (p) => GLYPH[p & 7] + '︎';
+    const pieceGlyph = (p) => `<span class="g" aria-hidden="true">${glyphOf(p)}</span>`;
     function place(el, sq) { const v = vis(sq); el.style.transform = `translate(${v.col * 100}%, ${v.row * 100}%)`; el.dataset.sq = sq; }
     function buildSquares() {
       for (let sq = 0; sq < 64; sq++) {
@@ -981,7 +894,7 @@
         if (!p) continue;
         const el = document.createElement('div');
         el.className = 'piece ' + ((p & 8) ? 'black' : 'white');
-        el.innerHTML = pieceSvg(p);
+        el.innerHTML = pieceGlyph(p);
         el.style.transition = 'none';
         place(el, sq);
         piecesEl.appendChild(el);
@@ -1000,7 +913,7 @@
       byEl.delete(m.f); byEl.set(m.t, mover);
       mover.classList.add('moving');
       place(mover, m.t);
-      if (m.pr) setTimeout(() => { mover.innerHTML = pieceSvg(m.pr); }, 220);
+      if (m.pr) setTimeout(() => { mover.innerHTML = pieceGlyph(m.pr); }, 220);
       setTimeout(() => mover.classList.remove('moving'), 420);
       if (m.fl & (FLAG_OO | FLAG_OOO)) {
         const rf = (m.fl & FLAG_OO) ? m.t + 1 : m.t - 2, rt = (m.fl & FLAG_OO) ? m.t - 1 : m.t + 1;
@@ -1025,52 +938,64 @@
       boardEl.classList.toggle('can-move', !!cur.status && !cur.status.over);
     }
 
-    const smallPiece = (p) => `<svg viewBox="0 0 45 45" class="${(p & 8) ? 'black' : 'white'}" aria-hidden="true"><use href="#pc-${TYPE_CHARS[p & 7]}"/></svg>`;
+    const smallPiece = (p) => `<span class="cg ${(p & 8) ? 'black' : 'white'}" aria-hidden="true">${glyphOf(p)}</span>`;
+    // What the person reads is Traditional Chinese. These maps are separate from the English text the model reads.
+    const SIDE_ZH = (c) => c === WHITE ? '白方' : '黑方';
+    const PIECE_ZH = ['', '兵', '騎士', '主教', '城堡', '皇后', '國王'];
+    const DRAW_ZH = { 'insufficient material': '子力不足', 'threefold repetition': '三次重複局面', 'fifty-move rule': '五十步規則' };
+    let noteTimer = null;
+    function renderStatus() {
+      const st = cur.status, last = G.hist[G.hist.length - 1];
+      const line = $('statusLine'), t = $('statusText');
+      if (ui.note) { line.classList.add('note'); t.textContent = ui.note; return; }
+      line.classList.remove('note');
+      let h;
+      if (st.over) h = st.reason === 'checkmate' ? `<span class="alert">將死，${SIDE_ZH(st.winner)}獲勝</span>` : st.reason === 'stalemate' ? '逼和，和棋' : `和棋，${DRAW_ZH[st.reason] || st.reason}`;
+      else h = `輪到${SIDE_ZH(G.pos.turn)}` + (st.check ? '<span class="alert">，將軍</span>' : '');
+      h += last ? `，第 <span class="num">${last.num}</span> 手，上一手 ${last.san}` : '，尚未走子';
+      t.innerHTML = h;
+    }
+    // The AI's note in the status line: a small highlighter square and a short sentence, for 4 seconds.
+    function aiNote(text) { ui.note = text; renderStatus(); clearTimeout(noteTimer); noteTimer = setTimeout(clearNote, 4000); }
+    function clearNote() { clearTimeout(noteTimer); if (!ui.note) return; ui.note = ''; renderStatus(); }
     function renderPanel() {
-      const st = cur.status, over = st.over, side = sideWord(G.pos.turn);
-      const last = G.hist[G.hist.length - 1];
-      let title, sub = last ? `Move ${last.num}${last.by === WHITE ? '' : '...'} · last ${last.san}` : 'Starting position';
-      if (over) {
-        if (st.reason === 'checkmate') title = `Checkmate · ${sideWord(st.winner)} wins`;
-        else if (st.reason === 'stalemate') title = 'Stalemate · draw';
-        else title = `Draw · ${st.reason}`;
-      } else title = st.check ? `${side} to move · Check` : `${side} to move`;
-      $('tbDot').className = 'dot' + (over ? ' done' : (G.pos.turn === BLACK ? ' b' : ''));
-      $('tbText').textContent = title;
-      for (const [d, t, s] of [[$('stDot'), $('stTitle'), $('stSub')], [$('stripDot'), $('stripTitle'), $('stripSub')]]) {
-        d.className = 'dot' + (over ? ' done' : (G.pos.turn === BLACK ? ' b' : ''));
-        t.textContent = title; s.textContent = sub;
-        t.classList.toggle('alert', !!st.check || (over && st.reason === 'checkmate'));
-      }
+      const st = cur.status, over = st.over;
+      renderStatus();
       // captured pieces
       const byW = [], byB = [];
       G.hist.forEach((e) => { if (e.captured) ((e.captured & 8) ? byW : byB).push(e.captured); });
       const sortCap = (a) => a.slice().sort((x, y) => CAP_ORDER.indexOf(x & 7) - CAP_ORDER.indexOf(y & 7));
       const diff = materialDiff();
-      $('capW').innerHTML = byW.length ? sortCap(byW).map(smallPiece).join('') : '<span class="cap-empty">no captures</span>';
-      $('capB').innerHTML = byB.length ? sortCap(byB).map(smallPiece).join('') : '<span class="cap-empty">no captures</span>';
+      $('capSec').style.display = (byW.length || byB.length) ? '' : 'none';
+      $('capW').innerHTML = byW.length ? sortCap(byW).map(smallPiece).join('') : '<span class="cap-empty">尚未吃子</span>';
+      $('capB').innerHTML = byB.length ? sortCap(byB).map(smallPiece).join('') : '<span class="cap-empty">尚未吃子</span>';
       $('diffW').textContent = diff > 0 ? '+' + diff : '';
       $('diffB').textContent = diff < 0 ? '+' + (-diff) : '';
       // move list
       const mv = $('moves');
-      if (!G.hist.length) mv.innerHTML = '<div class="empty">No moves yet.</div>';
+      clearTimeout(ui.aiTimer);
+      if (!G.hist.length) mv.innerHTML = '<div class="empty"><p>這是一盤規則完整的西洋棋，你和 AI 在同一個棋盤上輪流下。</p><p class="ex">「我先走 e4，換你」</p><p class="ex">「幫我看看現在誰比較有利」</p></div>';
       else {
+        const age = performance.now() - ui.aiAt, aiLive = ui.aiPly >= 0 && age < 2800;
         let h = '';
         G.hist.forEach((e, i) => {
           if (e.by === WHITE) h += `<span class="n">${e.num}.</span>`;
           else if (i === 0) h += `<span class="n">${e.num}…</span>`;
-          h += `<span class="mv${i === G.hist.length - 1 ? ' cur' : ''}">${e.san}</span> `;
+          const isAi = aiLive && i === ui.aiPly;
+          const cls = 'mv' + (i === G.hist.length - 1 ? ' cur' : '') + (isAi ? ' ai' : '');
+          h += `<span class="${cls}"${isAi ? ` style="--mark-delay:-${Math.round(age)}ms"` : ''}>${e.san}</span> `;
         });
         mv.innerHTML = h;
         mv.scrollTop = mv.scrollHeight;
+        if (aiLive) ui.aiTimer = setTimeout(renderPanel, 2800 - age + 30);
       }
       $('btnUndo').disabled = !G.hist.length;
-      // game over banner
+      // game over dialog
       const ov = $('over');
       ov.classList.toggle('show', over);
       if (over) {
-        $('overTitle').textContent = st.reason === 'checkmate' ? 'Checkmate' : st.reason === 'stalemate' ? 'Stalemate' : 'Draw';
-        $('overSub').textContent = st.reason === 'checkmate' ? `${sideWord(st.winner)} wins · ${st.result}` : `${st.reason} · 1/2-1/2`;
+        $('overTitle').textContent = st.reason === 'checkmate' ? '將死' : st.reason === 'stalemate' ? '逼和' : '和棋';
+        $('overSub').textContent = st.reason === 'checkmate' ? `${SIDE_ZH(st.winner)}獲勝，${st.result}` : `${DRAW_ZH[st.reason] || st.reason}，1/2-1/2`;
       }
     }
     function renderAll() { renderSquares(); renderPanel(); }
@@ -1082,13 +1007,12 @@
       stage.style.padding = pad + 'px';
       const W = stage.clientWidth - 2 * pad, H = stage.clientHeight - 2 * pad;
       if (W < 40 || H < 40) return;
-      const tiny = H < 250, mini = Math.min(W, tiny ? H : H - 28), wide = Math.min(H, W - 12 - 176), tall = Math.min(W, H - 8 - 128);
+      const mini = Math.min(W, H), wide = Math.min(H, W - 12 - 176), tall = Math.min(W, H - 8 - 128);
       let mode = 'mini', bs = mini;
       if (W >= H && W >= 520 && wide >= 300 && wide >= 0.74 * mini) { mode = 'wide'; bs = wide; }
       else if (H > W && H >= 440 && tall >= 300 && tall >= 0.74 * mini) { mode = 'tall'; bs = tall; }
       bs = Math.max(96, Math.floor(bs));
       ui.mode = mode;
-      document.body.classList.toggle('tiny', tiny && mode === 'mini');
       stage.className = 'mode-' + mode;
       document.documentElement.style.setProperty('--bs', bs + 'px');
       const panel = $('panel');
@@ -1104,12 +1028,6 @@
       renderSquares();
     }
     function deselect() { if (ui.sel < 0 && !ui.targets.size) return; ui.sel = -1; ui.targets = new Map(); renderSquares(); }
-    let tagTimer = null;
-    function showAiTag(text) {
-      const t = $('aiTag'); t.textContent = text; t.classList.add('show');
-      clearTimeout(tagTimer); tagTimer = setTimeout(() => t.classList.remove('show'), 5000);
-    }
-
     let stateTimer = null;
     function queueState() { clearTimeout(stateTimer); stateTimer = setTimeout(pushState, 120); }
     function pushState() {
@@ -1124,17 +1042,18 @@
       const entry = playMove(G, x.m, x.san);
       ui.last = { f: x.m.f, t: x.m.t };
       ui.ai = source === 'user' ? null : { f: x.m.f, t: x.m.t };
+      ui.aiPly = source === 'user' ? -1 : G.hist.length - 1; ui.aiAt = performance.now();
       ui.sel = -1; ui.targets = new Map();
       closePromo();
       applyMoveDom(x.m);
       refresh(); renderAll(); queueState();
-      if (source !== 'user') showAiTag(`${sideWord(entry.by)}: ${entry.san}`);
-      else $('aiTag').classList.remove('show');
+      if (source !== 'user') aiNote(`${SIDE_ZH(entry.by)}下了 ${entry.san}`);
+      else clearNote();
       return entry;
     }
     function userMove(x) {
       const entry = commit(x, 'user');
-      notifyUser('move', `User played ${entry.san} as ${sideWord(entry.by)}. ${statusLine()} FEN ${toFen(G.pos)}`);
+      notifyUser('move', `User played ${entry.san} as ${sideWord(entry.by)}. ${statusLine()}${cur.status.over ? '' : ` It is now ${sideWord(G.pos.turn)}'s turn: reply with your move using the move function. Legal replies (${cur.list.length}): ${legalSummary(30)}.`} FEN: ${toFen(G.pos)}`);
     }
     function tryUserMove(f, t) {
       const ms = cur.list.filter((x) => x.m.f === f && x.m.t === t);
@@ -1154,9 +1073,9 @@
         const x = ms.find((q) => (q.m.pr & 7) === pt);
         if (!x) continue;
         const b = document.createElement('button');
-        b.type = 'button'; b.className = 'promo-btn ' + (us ? 'black' : 'white'); b.title = 'Promote to ' + TYPE_NAMES[pt];
-        b.setAttribute('aria-label', 'Promote to ' + TYPE_NAMES[pt]);
-        b.innerHTML = pieceSvg(pt);
+        b.type = 'button'; b.className = 'promo-btn ' + (us ? 'black' : 'white'); b.title = '升變為' + PIECE_ZH[pt];
+        b.setAttribute('aria-label', '升變為' + PIECE_ZH[pt]);
+        b.innerHTML = glyphOf(pt);
         b.addEventListener('click', (e) => { e.stopPropagation(); userMove(x); });
         col.appendChild(b);
       }
@@ -1231,19 +1150,18 @@
     function startGame(fen, notes) {
       const r = newGame(fen);
       if (r.error) return r;
-      G = r.game; ui.last = null; ui.ai = null; ui.sel = -1; ui.targets = new Map();
+      G = r.game; ui.last = null; ui.ai = null; ui.aiPly = -1; ui.sel = -1; ui.targets = new Map();
       closePromo();
-      refresh(); syncPieces(); layoutSquares(); renderAll(); queueState();
-      $('aiTag').classList.remove('show');
+      ui.note = ''; refresh(); syncPieces(); layoutSquares(); renderAll(); queueState();
       return r;
     }
     function takeBack(count) {
       let n = 0; const undone = [];
       while (n < count && G.hist.length) { undone.push(undoMove(G).san); n++; }
       const lastE = G.hist[G.hist.length - 1];
-      ui.last = lastE ? { f: lastE.m.f, t: lastE.m.t } : null; ui.ai = null; ui.sel = -1; ui.targets = new Map();
+      ui.last = lastE ? { f: lastE.m.f, t: lastE.m.t } : null; ui.ai = null; ui.aiPly = -1; ui.sel = -1; ui.targets = new Map();
       closePromo();
-      refresh(); syncPieces(); renderAll(); queueState();
+      ui.note = ''; refresh(); syncPieces(); renderAll(); queueState();
       return undone;
     }
     $('btnNew').addEventListener('click', () => { startGame(); notifyUser('new-game', `User started a new game. ${statusLine()}`); });
@@ -1402,21 +1320,23 @@
     reg('getPosition', '{}', () => ok(positionText(), briefData()));
     reg('getBoard', '{}', () => ok(toFen(G.pos)));
 
-    reg('undo', '{"count":2}', (a) => {
+    reg('undo', '{"count":2}', (a, ai) => {
       let n = 1;
       const cv = pick(a, ['count', 'n', 'moves', 'plies', 'steps']);
       if (cv !== undefined) { n = Number(cv); if (!Number.isInteger(n) || n < 1 || n > 200) bad(`count must be a whole number from 1 to 200 (half-moves to take back), but got ${JSON.stringify(cv)}.`); }
       if (!G.hist.length) bad('Nothing to undo: no moves have been played in the current game.');
       const undone = takeBack(n);
+      if (ai) aiNote(`復原了 ${undone.length} 手`);
       return ok(`Took back ${undone.length} half-move(s): ${undone.join(', ')} (latest first). ${statusLine()} FEN: ${toFen(G.pos)}`, briefData());
     });
 
-    reg('loadFen', '{"fen":"6k1/P7/8/3pP3/8/8/8/4K3 w - d6 0 1"}', (a) => {
+    reg('loadFen', '{"fen":"6k1/P7/8/3pP3/8/8/8/4K3 w - d6 0 1"}', (a, ai) => {
       const f = pick(a, ['fen', 'FEN', 'position']);
       if (typeof f !== 'string') bad('fen must be a FEN string, e.g. "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1".');
       const r = parseFen(f);
       if (r.error) bad(r.error);
       startGame(f);
+      if (ai) aiNote('載入了指定局面');
       return ok(`Position loaded. ${statusLine()}${r.notes && r.notes.length ? ' Note: ' + r.notes.join('; ') + '.' : ''} FEN: ${toFen(G.pos)}${cur.status.over ? '' : ` Legal moves (${cur.list.length}): ${legalSummary(30)}.`}`, briefData());
     });
 
@@ -1430,7 +1350,7 @@
       s = s.replace(/\$\d+/g, ' ').replace(/(^|\s)(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/g, ' ').replace(/\d+\s*\.(\s*\.\.)?/g, ' ').replace(/…/g, ' ');
       return { fen, tokens: s.split(/[\s,]+/).filter(Boolean) };
     }
-    reg('loadPgn', '{"pgn":"1. e4 e5 2. Nf3 Nc6 3. Bb5 a6"}', (a) => {
+    reg('loadPgn', '{"pgn":"1. e4 e5 2. Nf3 Nc6 3. Bb5 a6"}', (a, ai) => {
       let pgn = pick(a, ['pgn', 'PGN', 'game', 'text']), toks, fen = null;
       const arr = pick(a, ['moves', 'san']);
       if (typeof pgn === 'string') { const p = parsePgn(pgn); toks = p.tokens; fen = p.fen; }
@@ -1452,11 +1372,14 @@
       }
       G = g; ui.last = g.hist.length ? { f: g.hist[g.hist.length - 1].m.f, t: g.hist[g.hist.length - 1].m.t } : null; ui.ai = ui.last ? { f: ui.last.f, t: ui.last.t } : null;
       ui.sel = -1; ui.targets = new Map(); closePromo();
+      ui.aiPly = ai && g.hist.length ? g.hist.length - 1 : -1; ui.aiAt = performance.now(); ui.note = '';
+      if (!ai) ui.ai = null;
       refresh(); syncPieces(); layoutSquares(); renderAll(); queueState();
+      if (ai) aiNote(`載入了 ${toks.length} 手棋譜`);
       return ok(`Loaded ${toks.length} move(s). ${statusLine()} FEN: ${toFen(G.pos)}${cur.status.over ? '' : ` Legal moves (${cur.list.length}): ${legalSummary(30)}.`}`, briefData());
     });
 
-    reg('flipBoard', '{"side":"black"}', (a) => {
+    reg('flipBoard', '{"side":"black"}', (a, ai) => {
       const sv = pick(a, ['side', 'color', 'orientation']);
       let f = !ui.flipped;
       if (sv !== undefined) {
@@ -1465,6 +1388,7 @@
         else bad(`side must be "white" or "black" (or omitted to toggle), but got ${JSON.stringify(sv)}.`);
       }
       setFlipped(f);
+      if (ai) aiNote(f ? '翻轉了棋盤，黑方在下' : '翻轉了棋盤，白方在下');
       return ok(`${f ? 'Black' : 'White'} is now shown at the bottom.`, { flipped: f });
     });
 
@@ -1481,11 +1405,12 @@
       $('speech-bubble').textContent = t; showMascot();
       return ok(`Speaking: "${t}"`);
     });
-    reg('reset', '{}', () => {
+    reg('reset', '{}', (a, ai) => {
       startGame(); hideMascot();
+      if (ai) aiNote('開始了新遊戲');
       return ok(`New game started: standard starting position. ${statusLine()} Legal moves (${cur.list.length}): ${legalSummary(30)}.`, briefData());
     });
-    reg('setTurn', '{"color":"b"}', (a) => {
+    reg('setTurn', '{"color":"b"}', (a, ai) => {
       const cv = pick(a, ['color', 'colour', 'turn', 'side']);
       const k = typeof cv === 'string' ? cv.trim().toLowerCase() : '';
       const want = (k === 'w' || k === 'white') ? WHITE : (k === 'b' || k === 'black') ? BLACK : -1;
@@ -1497,6 +1422,7 @@
       if (r.error) bad(`Cannot give the move to ${sideWord(want)}: ${r.error}`);
       if (want === G.pos.turn && G.pos.ep < 0) return ok(`It is already ${sideWord(want)}'s turn. ${statusLine()}`, briefData());
       startGame(parts.join(' '));
+      if (ai) aiNote(`改為${SIDE_ZH(want)}走棋`);
       return ok(`Turn set: ${sideWord(want)} to move. The move list was restarted from this position and any en passant right was cleared. ${statusLine()}`, briefData());
     });
 
