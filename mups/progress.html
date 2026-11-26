@@ -98,12 +98,14 @@
   </script>
 
   <style>
+    /* docs/DESIGN.md version 3: near-monochrome, no lines between rows, no counts or status words at rest. */
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #EEF0EE;
+      --paper: #EDEEF0;
       --surface: #FFFFFF;
-      --surface-2: #F6F7F6;
+      --surface-2: #F3F4F6;
+      --surface-3: #E7E9EC;
       --ink: #17202C;
       --ink-2: #4B5563;
       --ink-3: #8B94A1;
@@ -111,157 +113,112 @@
       --line-strong: #AEB6C0;
       --mark: #FFD84A;
       --mark-ink: #6B5200;
-      --ok: #2F7D5C;   --ok-tint: #E4F1EB;
-      --warn: #A9650F; --warn-tint: #F6ECDD;
       --bad: #BE3B30;  --bad-tint: #F7E4E2;
       --radius: 6px;
       --radius-case: 10px;
-      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
       --float: 0 10px 28px rgba(15, 23, 32, .16);
-      --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
-      --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
-      --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
-      --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
       --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
       --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
     }
     body.dark {
-      --paper: #0F1318;
-      --surface: #1A2028;
-      --surface-2: #212833;
-      --ink: #E9EDF2;
-      --ink-2: #A8B1BD;
-      --ink-3: #6E7886;
-      --line: #2C3440;
-      --line-strong: #46505E;
-      --mark: #FFD84A;
-      --mark-ink: #FFE9A0;
-      --ok: #58B58D;   --ok-tint: #1D3A30;
-      --warn: #E0A04A; --warn-tint: #3A2E1B;
-      --bad: #EB6B5E;  --bad-tint: #3D2422;
-      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+      --paper: #0F1318;  --surface: #1A2028;  --surface-2: #232A35;  --surface-3: #2D3542;
+      --ink: #E9EDF2;    --ink-2: #A8B1BD;    --ink-3: #6E7886;
+      --line: #2C3440;   --line-strong: #46505E;
+      --mark: #FFD84A;   --mark-ink: #FFE9A0;
+      --bad: #EB6B5E;    --bad-tint: #3D2422;
       --float: 0 10px 28px rgba(0, 0, 0, .5);
-      --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
-      --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
-      --fam-sound: #E89470; --fam-sound-tint: #3B261D;
-      --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
       --mh: 2px;
     }
 
     .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-    .ic.s { width: 14px; height: 14px; }
     .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
     html, body { height: 100%; }
     body {
       font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
       background: var(--surface); color: var(--ink);
-      display: flex; flex-direction: column; overflow: hidden;
+      display: flex; flex-direction: column; overflow: hidden; position: relative;
     }
     button, input { font: inherit; color: inherit; }
     button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-    /* Tool row: 40px, main action first, icon groups, hairlines between groups, rare actions in the ellipsis menu */
-    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); z-index: 10; }
-    .toolrow[hidden] { display: none; }
-    .spacer { flex: 1; min-width: 0; }
-    .sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
     .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
-    .btn.primary { padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
-    .btn.primary:hover:not(:disabled) { opacity: .88; }
-    .btn.word { padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-    .btn.word .ic { color: var(--ink-2); }
-    .btn.word:hover:not(:disabled) { border-color: var(--line-strong); }
     .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--ink-2); }
-    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: color-mix(in srgb, var(--line) 60%, transparent); color: var(--ink); }
-    .btn.icon.on, .btn.icon:active:not(:disabled) { background: var(--line); color: var(--ink); }
+    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: var(--surface-2); color: var(--ink); }
+    .btn.icon:active:not(:disabled) { background: var(--surface-3); }
     .btn:disabled { color: var(--ink-3); cursor: default; }
-    .btn.primary:disabled { opacity: .4; color: var(--surface); }
 
-    /* Menu: --surface, 1px --line, radius 10, --float; rows 32px */
-    .menu { position: absolute; right: 8px; top: 36px; min-width: 164px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
+    /* Top row: the overall reading on the left; the transient note and the menu on the right (the menu waits for the pointer) */
+    .readout { flex-shrink: 0; padding: 10px 8px 0 16px; }
+    .readout[hidden] { display: none; }
+    .ro-row { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+    .ro-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 36px; line-height: 1; font-weight: 600; }
+    .ro-frac { align-self: flex-end; padding-bottom: 3px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+    .ro-frac .num { color: var(--ink); font-size: 14px; margin-right: 4px; }
+    .spacer { flex: 1; min-width: 0; }
+    .bar { height: 4px; background: var(--surface-3); border-radius: 2px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 2px; transition: width 300ms ease-out; }
+    .readout > .bar { margin: 10px 8px 0 0; }
+
+    /* The one quiet place for passing information: what the AI just did, for 4 s, in the slack of the top row. */
+    .note { position: absolute; top: 18px; right: 46px; max-width: calc(100% - 200px); display: none; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); white-space: nowrap; pointer-events: none; }
+    .note.show { display: inline-flex; }
+    .note .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .note .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .more { position: absolute; top: 12px; right: 8px; opacity: 0; z-index: 11; }
+    body:hover .more, .more:focus-visible, .more[aria-expanded="true"] { opacity: 1; }
+    @media (hover: none) { .more { opacity: 1; } }
+    .more[hidden] { display: none; }
+
+    /* Menu: --surface, no border, radius 10, --float; rows 32px */
+    .menu { position: absolute; right: 8px; top: 44px; min-width: 164px; padding: 4px; background: var(--surface); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
     .menu[hidden] { display: none; }
-    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
+    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
     .menu button .ic { color: var(--ink-2); }
     .menu button:hover:not(:disabled) { background: var(--surface-2); }
     .menu button.danger { color: var(--bad); }
     .menu button.danger .ic { color: var(--bad); }
-    .menu button:disabled { color: var(--ink-3); cursor: default; }
-    .menu button:disabled .ic { color: var(--ink-3); }
-    .menu .mi-val { margin-left: auto; font-size: 12px; color: var(--ink-3); }
-    .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
 
-    /* Badges and chips: rectangular, radius 6, 12px */
-    .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; flex: none; }
-    .badge .num { color: var(--ink); }
-
-    /* Empty state: the panel's icon on a family-tint tile, one line, one or two example requests */
-    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
-    .e-tile { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--radius-case); background: var(--fam-plan-tint); color: var(--fam-plan); margin-bottom: 8px; }
-    .e-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
-    .e-line { font-size: 15px; line-height: 1.5; font-weight: 600; }
+    /* Empty state: the icon in --ink-3, one line, one or two example requests */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; min-height: 100%; }
+    .e-icon { color: var(--ink-3); margin-bottom: 8px; }
+    .e-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+    .e-line { font-size: 14px; line-height: 1.5; font-weight: 600; }
     .e-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
     .e-line + .e-ex { margin-top: 4px; }
-    @media (max-height: 360px) { .e-tile { width: 48px; height: 48px; margin-bottom: 4px; } .e-tile .ic { width: 26px; height: 26px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
+    @media (max-height: 360px) { .e-icon { margin-bottom: 2px; } .e-icon .ic { width: 22px; height: 22px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
 
-    /* Status line: 26px, icons with numbers or short phrases; the AI's note carries a small --mark square */
-    .statusline { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-    .statusline .si { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-    .statusline .si .num { color: var(--ink); font-size: 13px; }
-    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
-    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .statusline .note { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-
-    /* Progress: counts in the tool row, the overall reading, one row per task */
-    .chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .cc { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
-    .cc .num { color: var(--ink); font-size: 13px; }
-    .cc.ok { background: var(--ok-tint); border-color: transparent; color: var(--ok); } .cc.ok .num { color: var(--ok); }
-    .cc.bad { background: var(--bad-tint); border-color: transparent; color: var(--bad); } .cc.bad .num { color: var(--bad); }
-    .cc.wait { color: var(--ink-3); }
-
-    .readout { flex-shrink: 0; padding: 12px; border-bottom: 1px solid var(--line); }
-    .readout[hidden] { display: none; }
-    .ro-row { display: flex; align-items: flex-end; gap: 12px; }
-    .ro-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 44px; line-height: 1; font-weight: 600; min-width: 3ch; }
-    .ro-frac { display: inline-flex; align-items: center; gap: 4px; padding-bottom: 4px; font-size: 15px; line-height: 20px; color: var(--ink-2); }
-    .ro-frac .num { color: var(--ink); }
-    .readout.done .ro-pct, .readout.done .ro-frac .ic { color: var(--ok); }
-    .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
-    .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width 300ms ease-out; }
-    .readout .bar { margin-top: 10px; }
-    .readout.done .bar i { background: var(--ok); }
-
-    /* List: rows separated by hairlines */
-    .task-list { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
+    /* List: one row per task, separated by space only. A row: the status icon, the name, a value only when it says
+       something (the percentage of a running or failed task), a bar only while the task is under way, one detail line. */
+    .task-list { flex: 1; min-height: 0; overflow-y: auto; position: relative; padding: 12px 0 8px; }
     .task-list::-webkit-scrollbar { width: 6px; }
-    .task-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
-    .empty-state { min-height: 100%; }
+    .task-list::-webkit-scrollbar-thumb { background: var(--surface-3); border-radius: 3px; }
 
-    .task { position: relative; padding: 10px 12px 11px; border-bottom: 1px solid var(--line); }
+    .task { position: relative; display: flex; align-items: flex-start; gap: 10px; padding: 7px 8px 7px 16px; }
     .task.removing { opacity: 0; transition: opacity 160ms; }
-    .t-row { display: flex; align-items: center; gap: 8px; min-height: 22px; }
-    .st { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; min-width: 56px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink); font-size: 12px; white-space: nowrap; }
-    .task.waiting .st { color: var(--ink-3); }
-    .task.completed .st { background: var(--ok-tint); color: var(--ok); }
-    .task.failed .st { background: var(--bad-tint); color: var(--bad); }
+    .st { flex: none; display: inline-flex; height: 20px; align-items: center; color: var(--ink-3); }
+    .task.running .st { color: var(--ink); }
+    .task.completed .st { color: var(--ink-2); }
+    .task.failed .st { color: var(--bad); }
+    .task.running .st circle + circle { fill: currentColor; stroke-width: 3; }
+    .t-main { flex: 1; min-width: 0; }
+    .t-row { display: flex; align-items: center; gap: 8px; min-height: 20px; }
     .t-name { flex: 1; min-width: 0; font-size: 13px; line-height: 20px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; overflow-wrap: anywhere; }
     .task.running .t-name { font-weight: 600; }
-    .task.waiting .t-name { color: var(--ink-2); }
-    .t-pct { flex-shrink: 0; min-width: 4ch; text-align: right; font-size: 13px; line-height: 22px; color: var(--ink-2); }
+    .task.waiting .t-name, .task.completed .t-name { color: var(--ink-2); }
+    .t-pct { flex-shrink: 0; text-align: right; font-size: 13px; line-height: 20px; color: var(--ink-2); }
     .task.running .t-pct { color: var(--ink); }
-    .task.completed .t-pct { color: var(--ok); }
     .task.failed .t-pct { color: var(--bad); }
-    .t-del { width: 24px; height: 24px; margin: 0 -4px 0 0; visibility: hidden; }
+    .task.waiting .t-pct, .task.completed .t-pct { display: none; }
+    .t-del { width: 24px; height: 20px; visibility: hidden; color: var(--ink-3); }
     .t-del .ic { width: 14px; height: 14px; }
-    .task:hover .t-del, .t-del:focus-visible { visibility: visible; }
-    .t-del:hover:not(:disabled) { color: var(--bad); }
-    .task .bar { margin-top: 8px; }
-    .task.completed .bar i { background: var(--ok); }
+    .task:hover .t-del, .task:focus-within .t-del { visibility: visible; }
+    .t-del:hover:not(:disabled) { color: var(--bad); background: transparent; }
+    .task .bar { margin: 6px 32px 2px 0; display: none; }
+    .task.running .bar, .task.failed .bar { display: block; }
     .task.failed .bar i { background: var(--bad); }
-    .task.waiting .bar i { background: var(--ink-3); }
-    .t-detail { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-detail { margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 32px; }
     .t-detail:empty { display: none; }
     .task.failed .t-detail { color: var(--bad); }
     @media (hover: none) { .t-del { visibility: visible; } }
@@ -285,28 +242,22 @@
 
     /* Smallest size: the reading stays large, rows shrink to one line */
     @media (max-height: 400px) {
-      .readout { padding: 8px 12px 9px; }
-      .ro-pct { font-size: 32px; }
-      .ro-frac { padding-bottom: 2px; }
-      .readout .bar { margin-top: 6px; }
-      .task { padding: 6px 12px 7px; }
-      .task .bar { margin-top: 5px; }
+      .readout { padding-top: 6px; }
+      .ro-row { min-height: 36px; }
+      .ro-pct { font-size: 28px; }
+      .readout > .bar { margin-top: 6px; }
+      .note { top: 14px; }
+      .more { top: 8px; }
+      .task-list { padding-top: 6px; }
+      .task { padding-top: 4px; padding-bottom: 4px; }
+      .task .bar { margin-top: 4px; }
       .t-detail { display: none; }
       .t-name { -webkit-line-clamp: 1; }
     }
-    @media (max-width: 340px) { .cc.wait { display: none; } }
+    @media (max-width: 340px) { .ro-frac .w { display: none; } .note { display: none !important; } }
   </style>
 </head>
 <body>
-  <div class="toolrow" id="toolRow" hidden>
-    <div class="chips" id="counts"></div>
-    <span class="spacer"></span>
-    <button class="btn icon" id="btnMore" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
-    <div class="menu" id="menu" role="menu" hidden>
-      <button class="danger" id="btnClear" role="menuitem" title="移除所有任務"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>清除全部</span></button>
-    </div>
-  </div>
-
   <div class="readout" id="footer" hidden>
     <div class="ro-row">
       <span class="ro-pct" id="overallPercent" title="整體進度">0%</span>
@@ -315,16 +266,20 @@
     <div class="bar"><i id="overallBar"></i></div>
   </div>
 
+  <span class="note" id="note" role="status" aria-live="polite"></span>
+  <button class="btn icon more" id="btnMore" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false" hidden><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+  <div class="menu" id="menu" role="menu" hidden>
+    <button class="danger" id="btnClear" role="menuitem" title="移除所有任務"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>清除全部</span></button>
+  </div>
+
   <div class="task-list" id="taskList">
     <div class="empty-state" id="emptyState">
-      <div class="e-tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg></div>
+      <div class="e-icon"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg></div>
       <div class="e-line">追蹤每一步的進度</div>
       <div class="e-ex">「幫我追蹤部署的五個步驟」</div>
       <div class="e-ex">「列出論文寫作的每個階段」</div>
     </div>
   </div>
-
-  <div class="statusline" id="statusLine"></div>
 
   <script>
     const STATUSES = ['waiting', 'running', 'completed', 'failed'];
@@ -339,18 +294,17 @@
     const ICON = {
       'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
       'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
-      'loader-circle': '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+      'circle-dot': '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="1"/>',
       'circle': '<circle cx="12" cy="12" r="10"/>',
-      'circle-alert': '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
-      'list-checks': '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>'
+      'circle-alert': '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>'
     };
     const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
-    const STATUS_ICON = { waiting: 'circle', running: 'loader-circle', completed: 'circle-check', failed: 'circle-alert' };
-    const STATUS_CHIP = { waiting: '等待', running: '進行', completed: '完成', failed: '失敗' };
+    // the status of a task is one icon (its word is the icon's tooltip and the row's aria-label)
+    const STATUS_ICON = { waiting: 'circle', running: 'circle-dot', completed: 'circle-check', failed: 'circle-alert' };
 
     const tasks = new Map();   // taskId -> { name, progress, status, detail }
     let nextAuto = 1;
-    let aiText = '', aiTimer = null;   // note about the last model action, shown in the status line for 4s
+    let aiText = '', aiTimer = null;   // note about the last model action, shown in the top row's slack for 4s
 
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
@@ -449,7 +403,8 @@
       const c = counts();
       $('emptyState').style.display = c.total ? 'none' : 'flex';
       $('footer').hidden = !c.total;
-      $('toolRow').hidden = !c.total;
+      $('btnMore').hidden = !c.total;
+      if (!c.total) setMenu(false);
 
       // remove stale rows
       list.querySelectorAll('.task').forEach(row => {
@@ -466,9 +421,9 @@
           row = document.createElement('div');
           row.className = 'task';
           row.dataset.id = id;
-          row.innerHTML = `<div class="t-row"><span class="st"></span><span class="t-name"><span class="t-txt"></span></span><span class="t-pct num"></span><button class="btn icon t-del" title="移除這項任務" aria-label="移除這項任務">${ic('x')}</button></div>
+          row.innerHTML = `<span class="st"></span><div class="t-main"><div class="t-row"><span class="t-name"><span class="t-txt"></span></span><span class="t-pct num"></span><button class="btn icon t-del" title="移除這項任務" aria-label="移除這項任務">${ic('x')}</button></div>
             <div class="bar"><i></i></div>
-            <div class="t-detail"></div>`;
+            <div class="t-detail"></div></div>`;
           row.querySelector('.t-del').addEventListener('click', () => userRemove(id));
         }
         // keep DOM order = Map order
@@ -479,8 +434,8 @@
         STATUSES.forEach(k => row.classList.toggle(k, k === t.status));
         row.querySelector('.t-txt').textContent = t.name;
         row.querySelector('.t-name').title = t.name;
-        const chip = row.querySelector('.st');
-        if (chip.dataset.s !== t.status) { chip.dataset.s = t.status; chip.innerHTML = `${ic(STATUS_ICON[t.status], 's')}<span>${STATUS_CHIP[t.status]}</span>`; }
+        const st = row.querySelector('.st');
+        if (st.dataset.s !== t.status) { st.dataset.s = t.status; st.innerHTML = ic(STATUS_ICON[t.status]); st.title = STATUS_LABELS[t.status]; }
         row.querySelector('.t-pct').textContent = `${Math.round(t.progress)}%`;
         row.querySelector('.bar i').style.width = `${t.progress}%`;
         row.querySelector('.t-detail').textContent = t.detail || '';
@@ -493,31 +448,25 @@
       footer.classList.toggle('has-failed', c.failed > 0);
       $('overallPercent').textContent = `${c.overall}%`;
       $('overallBar').style.width = `${c.overall}%`;
-      $('overallCount').innerHTML = c.total ? `${ic('circle-check')}<span class="num">${c.completed}/${c.total}</span>` : '';
-      renderCounts(c);
+      $('overallCount').innerHTML = c.total ? `<span class="num">${c.completed}/${c.total}</span><span class="w">完成</span>` : '';
 
-      renderStatus();
       if (flashIds && flashIds.length) mark(flashIds);
       save();
       pushState();
     }
 
-    // tool row: how many tasks are in each state, as icon + number chips
-    function renderCounts(c) {
-      const chip = (n, cls, st) => (n ? `<span class="cc ${cls}" title="${STATUS_LABELS[st]}">${ic(STATUS_ICON[st], 's')}<span class="num">${n}</span></span>` : '');
-      $('counts').innerHTML = chip(c.completed, 'ok', 'completed') + chip(c.running, 'run', 'running') + chip(c.failed, 'bad', 'failed') + chip(c.waiting, 'wait', 'waiting');
-    }
-
-    // status line: the number of tasks, or a note about what the AI just did
-    function renderStatus() {
-      const line = $('statusLine'), c = counts();
-      if (aiText) { line.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; line.querySelector('.t').textContent = aiText; return; }
-      if (!c.total) { line.innerHTML = `<span class="si">${ic('list-checks', 's')}<span>尚無任務</span></span>`; return; }
-      line.innerHTML = `<span class="si" title="任務數">${ic('list-checks', 's')}<span class="num">${c.total}</span></span>`;
+    // the transient note: what the AI just did, for 4 s, then nothing
+    function renderNote() {
+      const note = $('note');
+      note.classList.toggle('show', !!aiText);
+      if (!aiText) { note.innerHTML = ''; return; }
+      note.innerHTML = '<i class="sq"></i><span class="t"></span>';
+      note.querySelector('.t').textContent = aiText;
+      note.title = aiText;
     }
     function aiNote(text) {
-      aiText = text; renderStatus();
-      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderStatus(); }, 4000);
+      aiText = text; renderNote();
+      clearTimeout(aiTimer); aiTimer = setTimeout(() => { aiText = ''; renderNote(); }, 4000);
     }
 
     // model-driven changes: highlighter stroke on the task name, and bring the last one into view

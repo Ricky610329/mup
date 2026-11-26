@@ -21,6 +21,8 @@ const ICONS = {
   search: "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>",
   "chevron-down": "<path d=\"m6 9 6 6 6-6\"/>",
   "chevron-up": "<path d=\"m18 15-6-6-6 6\"/>",
+  "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>",
   "chevron-left": "<path d=\"m15 18-6-6 6-6\"/>",
   "trash-2": "<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
   copy: "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>",
@@ -93,7 +95,7 @@ function panelFamilyIndex(id) {
   return PANEL_FAMILIES.findIndex((x) => x.id === f);
 }
 
-// The icon tile: 24px on the title bar, 36px in the library, 18px in chat. Family tint behind, family hue on the icon.
+// The identity mark: 18px on the title bar, 28px in the MUP 庫, 16px in chat. Family tint behind, family hue on the icon.
 function panelTile(id, size) {
   const ident = panelIdentity(id);
   return `<span class="ptile ptile-${size || 24} fam-${ident.family}" aria-hidden="true">${uiIcon(ident.icon)}</span>`;

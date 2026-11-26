@@ -619,6 +619,11 @@ describe("system prompt", () => {
       assert.ok(p.includes(needle), `prompt misses: ${needle}`);
     }
   });
+
+  it("tells the model to call panels MUP in Chinese, as the dashboard does", () => {
+    const { manager } = setup();
+    assert.match(buildSystemPrompt(manager), /In Chinese, call a panel a "MUP".*never 面板/);
+  });
 });
 
 // ---- Whole flows through the agent loop (offline, stubs) ----

@@ -21,7 +21,7 @@ const CHAT_MARK = '<i class="mark-sq blink"></i>';
 
 // Icons and panel tiles come from icons.js (loaded before this file in the dashboard); without it the markup is simply bare.
 function chatIcon(name, cls) { return typeof uiIcon === 'function' ? uiIcon(name, cls) : ''; }
-function chatTile(mupId) { return typeof panelTile === 'function' ? panelTile(mupId || '', 18) : ''; }
+function chatTile(mupId) { return typeof panelTile === 'function' ? panelTile(mupId || '', 16) : ''; }
 
 function chatEsc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -274,11 +274,11 @@ function chatRenderHistoryPanel() {
   chatHistory.forEach((session, idx) => {
     const item = document.createElement('div');
     item.className = 'chat-history-item';
+    item.title = `${session.messageCount} 則訊息`;
     item.innerHTML = `
       <div class="chat-history-item-info">
-        <div class="chat-history-item-date">${chatFormatDate(new Date(session.date).getTime())}</div>
         <div class="chat-history-item-preview">${chatEsc(session.preview)}</div>
-        <div class="chat-history-item-count">${session.messageCount} 則訊息</div>
+        <div class="chat-history-item-date">${chatFormatDate(new Date(session.date).getTime())}</div>
       </div>
       <button class="icon-btn chat-history-delete" title="刪除這段對話" aria-label="刪除這段對話">${chatIcon('trash-2')}</button>
     `;
@@ -411,16 +411,17 @@ function chatPanelName(mupId) {
   return typeof panelDisplayName === 'function' ? panelDisplayName(mupId) : mupId;
 }
 
-// A call is a compact row: the panel's tile, its name, the result. What was done (the real function name) shows on hover.
-// Consecutive calls to the same panel sit in one cluster, which shows as a single row with a count and opens to the calls.
+// The calls of one stretch of work are one quiet line (.act-sum). While a call runs it shows the yellow square, the MUP's
+// mark and name, and the function being called; once nothing runs it names the MUPs that were touched. A click opens the
+// log (.act-log): one row per call with the MUP, the real function name, the duration and the result.
 function chatActParts(m) {
-  if (m.tool === 'open_panel') return { name: chatPanelName(m.mupId) || '面板', fn: '開啟' };
-  if (m.tool === 'read_panel_source') return { name: chatPanelName(m.mupId) || '面板', fn: '讀取原始碼' };
+  if (m.tool === 'open_panel') return { name: chatPanelName(m.mupId) || 'MUP', fn: '開啟' };
+  if (m.tool === 'read_panel_source') return { name: chatPanelName(m.mupId) || 'MUP', fn: '讀取原始碼' };
   if (m.mupId && m.fn) return { name: chatPanelName(m.mupId), fn: m.fn };
   return { name: m.tool, fn: '' };
 }
 
-// The tile, name and function name of a row (also used again when a call ends: the panel's real name is known by then).
+// The tile, name and function name of a row (also used again when a call ends: the MUP's real name is known by then).
 function chatActFill(row, m) {
   const { name, fn } = chatActParts(m);
   const running = row.classList.contains('running');
@@ -443,83 +444,61 @@ function chatActGroupEl() {
   if (chatActGroup && chatActGroup.isConnected) return chatActGroup;
   const g = document.createElement('div');
   g.className = 'chat-activity';
-  g.innerHTML = '<button class="act-more" type="button"></button>';
-  g.querySelector('.act-more').addEventListener('click', () => { g.classList.toggle('expanded'); chatCompactGroup(g); });
+  g.innerHTML = '<button class="act-sum" type="button" aria-expanded="false"></button><div class="act-log"></div>';
+  g.querySelector('.act-sum').addEventListener('click', () => {
+    g.classList.toggle('open');
+    chatActSummary(g);
+  });
   chatAppend(g, true);
   chatActGroup = g;
   return g;
 }
 
-function chatActRows(cluster) { return [...cluster.children].filter((c) => c.classList.contains('act-row')); }
+function chatActRows(g) { return [...g.querySelectorAll('.act-row')]; }
 
-// The one row of a cluster of several calls: the panel's tile and name, how many calls, and the worst state among them.
-function chatClusterRefresh(cluster) {
-  const rows = chatActRows(cluster);
-  const multi = rows.length > 1;
-  cluster.classList.toggle('multi', multi);
-  const head = cluster.querySelector('.act-head');
-  if (!head || !multi) return;
-  const running = rows.some((r) => r.classList.contains('running'));
-  const failed = rows.some((r) => r.classList.contains('err'));
-  const state = running ? 'running' : failed ? 'err' : 'ok';
-  const res = chatActResult(state, false);
-  const first = rows[0];
-  const fns = [...new Set(rows.map((r) => r.querySelector('.act-fn').textContent).filter(Boolean))];
-  const tile = first.querySelector('.ptile');
-  head.className = `act-head ${state}`;
-  head.title = fns.join('、');
-  head.setAttribute('aria-expanded', String(cluster.classList.contains('open')));
-  head.innerHTML = `<span class="act-tile">${tile ? tile.outerHTML : ''}${running ? CHAT_MARK : ''}</span>` +
-    `<span class="act-name">${chatEsc(first.querySelector('.act-name').textContent)}</span><span class="count-badge">${rows.length}</span>` +
-    `<span class="act-fill"></span><span class="act-chev">${chatIcon('chevron-down')}</span><span class="act-res" title="${res.title}">${res.html}</span>`;
-}
-
-// Keep a long run of calls compact: only the newest few clusters show, older finished ones fold into a count.
-const CHAT_ACT_VISIBLE = 4;
-function chatCompactGroup(g) {
-  const clusters = [...g.querySelectorAll('.act-cluster')];
-  const expanded = g.classList.contains('expanded');
-  const hideUpTo = clusters.length - CHAT_ACT_VISIBLE;
-  let hidden = 0;
-  clusters.forEach((c, i) => {
-    const hide = !expanded && i < hideUpTo && !chatActRows(c).some((r) => r.classList.contains('running'));
-    c.classList.toggle('collapsed', hide);
-    if (hide) hidden++;
-  });
-  const more = g.querySelector('.act-more');
-  const foldable = Math.max(0, hideUpTo);
-  g.classList.toggle('has-more', foldable > 0);
-  if (more) {
-    const label = expanded ? '收合較早的步驟' : `另有 ${hidden} 個較早的步驟`;
-    more.innerHTML = chatIcon(expanded ? 'chevron-up' : 'chevron-down') + (expanded ? '' : `<span class="count-badge">${hidden}</span>`);
-    more.title = label;
-    more.setAttribute('aria-label', label);
+// The one line of a group.
+function chatActSummary(g) {
+  const sum = g.querySelector('.act-sum');
+  if (!sum) return;
+  const rows = chatActRows(g);
+  const open = g.classList.contains('open');
+  const running = rows.filter((r) => r.classList.contains('running'));
+  const failed = rows.filter((r) => r.classList.contains('err'));
+  g.classList.toggle('running', running.length > 0);
+  g.classList.toggle('has-err', failed.length > 0);
+  const chev = `<span class="act-chev">${chatIcon('chevron-right')}</span>`;
+  if (running.length > 0) {
+    const r = running[running.length - 1];
+    const tile = r.querySelector('.ptile');
+    sum.innerHTML = `${CHAT_MARK}${tile ? tile.outerHTML : ''}<span class="act-name">${chatEsc(r.querySelector('.act-name').textContent)}</span>` +
+      `<span class="act-fn">${chatEsc(r.querySelector('.act-fn').textContent)}</span>${chev}`;
+  } else {
+    // the MUPs this stretch of work touched, in the order they were first called
+    const firsts = new Map();
+    for (const r of rows) if (!firsts.has(r.dataset.key)) firsts.set(r.dataset.key, r);
+    const list = [...firsts.values()];
+    const tiles = list.slice(0, 4).map((r) => { const t = r.querySelector('.ptile'); return t ? t.outerHTML : ''; }).join('');
+    const names = list.map((r) => r.querySelector('.act-name').textContent).join('、');
+    const err = failed.length > 0 ? `<span class="act-err" title="${failed.length} 個步驟失敗">${chatIcon('circle-alert')}</span>` : '';
+    sum.innerHTML = `<span class="act-tiles">${tiles}</span><span class="act-names">${chatEsc(names)}</span>${err}${chev}`;
   }
+  const label = open ? '收合步驟' : `查看 ${rows.length} 個步驟`;
+  sum.title = label;
+  sum.setAttribute('aria-label', label);
+  sum.setAttribute('aria-expanded', String(open));
 }
 
 function chatActStart(m) {
   const g = chatActGroupEl();
-  const key = m.mupId || m.tool || '';
-  const clusters = g.querySelectorAll('.act-cluster');
-  let cluster = clusters.length ? clusters[clusters.length - 1] : null;
-  if (!cluster || cluster.dataset.key !== key) {
-    cluster = document.createElement('div');
-    cluster.className = 'act-cluster';
-    cluster.dataset.key = key;
-    cluster.innerHTML = '<button class="act-head" type="button"></button>';
-    const owner = cluster;
-    owner.querySelector('.act-head').addEventListener('click', () => { owner.classList.toggle('open'); chatClusterRefresh(owner); });
-    g.insertBefore(cluster, g.querySelector('.act-more'));
-  }
   const row = document.createElement('div');
   row.className = 'act-row running';
   row.dataset.callId = m.callId;
+  row.dataset.key = m.mupId || m.tool || '';
   row.innerHTML = `<span class="act-tile"></span><span class="act-name"></span><span class="act-fn"></span><span class="act-ms"></span><span class="act-res" title="進行中">${chatActResult('running').html}</span>`;
   chatActFill(row, m);
-  cluster.appendChild(row);
-  chatClusterRefresh(cluster);
+  g.querySelector('.act-log').appendChild(row);
+  chatActSummary(g);
   chatCalls.set(m.callId, row);
-  chatCompactGroup(g);
   chatScroll(false);
   chatRefreshLive();
 }
@@ -534,16 +513,15 @@ function chatActFinishRow(row, m) {
   if (resEl) { resEl.innerHTML = res.html; resEl.title = res.title; }
   const ms = row.querySelector('.act-ms');
   if (ms) ms.textContent = typeof m.ms === 'number' ? chatFormatMs(m.ms) : '';
-  const cluster = row.parentElement;
-  if (cluster) chatClusterRefresh(cluster);
   const g = row.closest('.chat-activity');
-  if (g) chatCompactGroup(g);
+  if (g) chatActSummary(g);
 }
 
 function chatActEnd(m) {
   const row = chatCalls.get(m.callId);
   if (!row) return;
-  chatActFill(row, m); // the panel's real name is known by now (it may have been opened by this call)
+  chatActFill(row, m); // the MUP's real name is known by now (it may have been opened by this call)
+  if (m.mupId) row.dataset.key = m.mupId;
   chatActFinishRow(row, m);
   chatCalls.delete(m.callId);
   chatRefreshLive();
@@ -556,8 +534,8 @@ function chatHandleTrigger(m) {
   const events = Array.isArray(m.events) ? m.events : [];
   const name = chatPanelName(m.mupId) || m.mupName || m.mupId;
   // The summaries are written in English for the model, and not every report is something the person did (a timer
-  // finishing, for one), so the line only says that the panel reported; the full text stays in the tooltip.
-  const what = events.length > 1 ? `面板回報<span class="count-badge">${events.length}</span>` : '面板回報';
+  // finishing, for one), so the line only says that the MUP reported; the full text (one line per report) is in the tooltip.
+  const what = 'MUP 回報';
   const el = document.createElement('div');
   el.className = 'chat-trigger';
   el.title = events.map((e) => `${e.action}: ${e.summary}`).join('\n');
@@ -576,7 +554,7 @@ function chatBuildEnsure() {
   const el = document.createElement('div');
   el.className = 'chat-build working';
   el.innerHTML = `
-    <div class="build-head">${chatTile('')}<span class="build-head-text">正在建立新面板</span><span class="act-ms"></span></div>
+    <div class="build-head">${chatTile('')}<span class="build-head-text">正在建立新的 MUP</span><span class="act-ms"></span></div>
     <ul class="build-steps"></ul>`;
   chatAppend(el);
   chatBuild = { el, steps: [], working: true, attempt: 1, t0: Date.now(), name: '' };
@@ -660,11 +638,11 @@ function chatHandleCompose(m) {
   let w = chatBuildLast('running');
   if (!w || (w.key !== 'write' && w.key !== 'fix')) {
     w = null;
-    chatBuildPush(b.attempt > 1 ? 'fix' : 'write', b.attempt > 1 ? '撰寫修正' : '撰寫面板');
+    chatBuildPush(b.attempt > 1 ? 'fix' : 'write', b.attempt > 1 ? '撰寫修正' : '撰寫 MUP');
     w = chatBuildLast('running');
   }
-  if (w.key === 'write' && w.label !== '撰寫面板') {
-    w.label = '撰寫面板';
+  if (w.key === 'write' && w.label !== '撰寫 MUP') {
+    w.label = '撰寫 MUP';
     const t = b.el.querySelector('.build-step.running .build-step-text');
     if (t && t.firstChild) t.firstChild.textContent = w.label;
   }
@@ -685,25 +663,25 @@ function chatBuildEvent(m) {
   if (m.phase === 'start') {
     if (isGuide) {
       const b = chatBuildEnsure();
-      if (b.steps.length === 0) chatBuildPush('guide', '讀取面板撰寫指南');
+      if (b.steps.length === 0) chatBuildPush('guide', '讀取 MUP 撰寫指南');
       return;
     }
     const b = chatBuildEnsure();
     chatBuildSettle(chatBuildLast('running'), 'ok');
-    chatBuildPush('check', b.attempt > 1 ? '檢查修正' : '檢查並載入面板');
+    chatBuildPush('check', b.attempt > 1 ? '檢查修正' : '檢查並載入 MUP');
     return;
   }
   const b = chatBuild;
   if (!b || !b.working) return;
   if (isGuide) {
     chatBuildSettle(chatBuildLast('running'), 'ok');
-    chatBuildPush('write', '規劃面板');
+    chatBuildPush('write', '規劃 MUP');
     return;
   }
   const check = chatBuildLast('running');
   if (m.ok) {
     chatBuildSettle(check, 'ok');
-    const name = chatPanelName(m.mupId) || '面板';
+    const name = chatPanelName(m.mupId) || 'MUP';
     b.name = name;
     b.steps.push({ key: 'done', label: `${name}已就緒`, sub: '', state: 'ok', t0: Date.now(), ms: undefined });
     b.working = false;
@@ -895,16 +873,15 @@ function handleChatFunctionCall(fn, args) {
 function chatDockHtml() {
   return `
   <div class="chat-head">
-    <div class="chat-title" title="對話">${chatIcon('message-square')}<span class="chat-model" id="chatModel" hidden></span></div>
+    <div class="chat-title" id="chatTitle" title="對話">對話</div>
     <div class="chat-head-actions">
       <button class="icon-btn" id="chatClearBtn" title="開始新的對話" aria-label="開始新的對話" type="button">${chatIcon('square-pen')}</button>
       <button class="icon-btn" id="chatHistoryBtn" title="對話紀錄" aria-label="對話紀錄" type="button">${chatIcon('history')}</button>
-      <button class="icon-btn" id="chatCollapseBtn" title="隱藏對話" aria-label="隱藏對話" type="button">${chatIcon('panel-left-close')}</button>
     </div>
   </div>
   <div class="chat-history-panel" id="chatHistoryPanel">
     <div class="chat-head">
-      <div class="chat-title">${chatIcon('history')}<span>對話紀錄</span></div>
+      <div class="chat-title">對話紀錄</div>
       <button class="icon-btn" id="chatHistoryCloseBtn" title="關閉" aria-label="關閉對話紀錄" type="button">${chatIcon('x')}</button>
     </div>
     <div class="chat-history-list" id="chatHistoryList"></div>
@@ -997,7 +974,6 @@ function renderChatCard() {
   });
 
   chatWidget.querySelector('#chatClearBtn').addEventListener('click', () => { chatClearConversation(); });
-  chatWidget.querySelector('#chatCollapseBtn').addEventListener('click', () => { if (typeof shellSetChatVisible === 'function') shellSetChatVisible(false); });
 
   histBtn.addEventListener('click', () => {
     const isOpen = histPanel.classList.toggle('open');

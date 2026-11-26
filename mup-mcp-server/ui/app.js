@@ -4,7 +4,8 @@ function applyTheme(theme) {
   localStorage.setItem('mup-theme', theme);
   const btn = document.getElementById('themeToggleBtn');
   const label = theme === 'dark' ? '切換為淺色模式' : '切換為深色模式';
-  btn.innerHTML = uiIcon(theme === 'dark' ? 'sun' : 'moon'); // the icon shows the mode the button switches to
+  // a row of the header menu: the icon and the word name the mode it switches to
+  btn.innerHTML = uiIcon(theme === 'dark' ? 'sun' : 'moon') + `<span>${theme === 'dark' ? '淺色模式' : '深色模式'}</span>`;
   btn.title = label;
   btn.setAttribute('aria-label', label);
 }
@@ -28,8 +29,6 @@ const systemRequestMap = new Map(); // requestId → { mupId, jsonrpcId }
 let nextMsgId = 1;
 let ws = null;
 
-const statusDot = document.getElementById("statusDot");
-const eventBadges = document.getElementById("eventBadges");
 
 // ---- Message Batching ----
 // Batch state/interaction/event messages to reduce WebSocket traffic
@@ -62,17 +61,11 @@ function flushBatch() {
 function escapeHtml(text) { return String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
 
 // ---- Notices (errors, warnings, and a note when a message is sent while the chat is hidden) ----
-// kind: 'error' draws the text in the error colour and keeps it a little longer.
+// They go to the one quiet place for transient information, the middle of the header (shell.js); 'error' is drawn in
+// the error colour and stays a little longer.
 function addEventBadge(label, text, kind) {
-  const badge = document.createElement('div');
   const isError = kind === 'error';
-  badge.className = isError ? 'event-badge error' : 'event-badge';
-  const message = document.createElement('span');
-  message.textContent = label ? `${label}：${text}` : String(text);
-  badge.innerHTML = uiIcon(isError ? 'circle-alert' : 'info');
-  badge.appendChild(message);
-  eventBadges.appendChild(badge);
-  setTimeout(() => badge.remove(), isError ? 6000 : 4000);
+  shellNotice(label ? `${label}：${text}` : String(text), isError ? 'error' : '', isError ? 6000 : 4000);
 }
 
 // Rename in place (the sandbox-free dashboard could use prompt(), but an inline field is quieter).
@@ -102,14 +95,8 @@ function inlineRename(el, current, commit, inputClass, allowEmpty) {
   input.addEventListener('click', (e) => e.stopPropagation());
 }
 
-// ---- Save Indicator ----
-let _saveTimer = null;
-function showSaveIndicator() {
-  const el = document.getElementById('saveIndicator');
-  el.classList.add('show');
-  clearTimeout(_saveTimer);
-  _saveTimer = setTimeout(() => el.classList.remove('show'), 1500);
-}
+// ---- Save confirmation: only after the person asked to save (autosave is silent) ----
+function showSaveIndicator() { shellNotice('已儲存', '', 1500); }
 
 // ---- GridStack ----
 // The canvas is a grid of units (a quarter of a cell, see layout.js). While the arrangement is automatic ('auto') the
@@ -284,9 +271,8 @@ function syncLayoutButton() {
   const btn = document.getElementById('autoLayoutBtn');
   if (!btn) return;
   const auto = layoutMode === 'auto';
-  btn.classList.toggle('active', auto);
-  btn.setAttribute('aria-pressed', String(auto));
-  btn.title = auto ? '目前由系統自動排列；拖曳或調整面板後會改為手動' : '恢復自動排列，面板會自動鋪滿畫面';
+  btn.setAttribute('aria-checked', String(auto));
+  btn.title = auto ? '目前由系統自動排列；拖曳或調整 MUP 後會改為手動' : '恢復自動排列，MUP 會自動鋪滿畫面';
 }
 
 let _gridSaveTimer = null;
@@ -374,9 +360,9 @@ window.addEventListener('beforeunload', () => {
 let _reconnectDelay = 1000;
 const _maxReconnectDelay = 30000;
 
+// Shown only while it is not connected, in the header's transient status (shell.js).
 function setConnectionStatus(state) {
-  statusDot.className = "status-sq " + state;
-  statusDot.title = state === 'connected' ? '已連線' : state === 'connecting' ? '連線中' : '連線中斷';
+  if (typeof shellSetConnection === 'function') shellSetConnection(state);
 }
 
 function connect() {
@@ -438,7 +424,7 @@ function handleServerMessage(msg) {
       loadingBar.classList.add('active');
       callMupFunction(msg.callId, msg.mupId, msg.fn, msg.args);
       break;
-    case "auto-saved": showSaveIndicator(); break;
+    case "auto-saved": break; // autosave is silent
     case "workspace-restored":
       if (msg.customNames) window._pendingCustomNames = msg.customNames;
       // A saved manual layout is kept as it is; one from before the automatic arrangement (no `manual` mark) falls back to automatic.
@@ -668,11 +654,11 @@ function createPanelWidget(mupId, html, manifest) {
   el.innerHTML = `
     <div class="grid-stack-item-content">
       <div class="mup-card-header">
-        ${panelTile(mupId, 24)}
+        ${panelTile(mupId, 18)}
         <span class="mup-name" title="點擊重新命名">${escapeHtml(displayName)}</span>
         <span class="mup-header-spacer"></span>
-        <button class="icon-btn sm mup-max-btn" title="放大面板" aria-label="放大面板">${uiIcon('maximize-2')}</button>
-        <button class="icon-btn sm mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="關閉面板" aria-label="關閉面板">${uiIcon('x')}</button>
+        <button class="icon-btn sm mup-max-btn" title="放大 MUP" aria-label="放大 MUP">${uiIcon('maximize-2')}</button>
+        <button class="icon-btn sm mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="關閉 MUP" aria-label="關閉 MUP">${uiIcon('x')}</button>
       </div>
       <div class="mup-card-body"${manifest.darkMode ? ' data-dark-mode' : ''}>
         <iframe title="${escapeHtml(displayName)}" sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
@@ -780,7 +766,7 @@ function setupMupIframe(mupId, manifest, iframe, html) {
   iframe.onerror = () => {
     URL.revokeObjectURL(blobUrl);
     const body = iframe.parentElement;
-    if (body) body.innerHTML = '<div class="mup-load-error">面板載入失敗</div>';
+    if (body) body.innerHTML = '<div class="mup-load-error">MUP 載入失敗</div>';
   };
 
   iframe.src = blobUrl;
@@ -961,7 +947,7 @@ function setPanelMaximized(mupId, on) {
   try { grid.movable(item, !on); grid.resizable(item, !on); } catch {}
   const btn = item.querySelector('.mup-max-btn');
   if (btn) {
-    const label = on ? '還原面板大小' : '放大面板';
+    const label = on ? '還原 MUP 大小' : '放大 MUP';
     btn.innerHTML = uiIcon(on ? 'minimize-2' : 'maximize-2');
     btn.title = label;
     btn.setAttribute('aria-label', label);
@@ -979,7 +965,7 @@ let workspaceName = '';
 function setWorkspaceName(name) {
   workspaceName = name || '';
   if (headerTitle) headerTitle.textContent = workspaceName || '工作區';
-  document.title = workspaceName ? `${workspaceName} - MUP` : 'MUP 面板';
+  document.title = workspaceName ? `${workspaceName} - MUP` : 'MUP';
 }
 
 if (headerTitle) {

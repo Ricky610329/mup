@@ -1,70 +1,59 @@
 # MUP interface design
 
-This is the visual and writing standard for the dashboard and for every panel in `mups/`. Panels are self-contained files, so each one carries its own copy of the tokens and of the icons it uses; this document is the reference they are copied from.
+This is the visual and writing standard for the dashboard and for every MUP in `mups/`. MUPs are self-contained files, so each one carries its own copy of the tokens and of the icons it uses; this document is the reference they are copied from.
 
-The first version of this standard removed the habits that make an interface look machine-made, and went too far: controls became rows of words, there were no icons and almost no colour, and a person had to read everything to find anything. This version keeps what worked (the highlighter, the numeric face, the tool surfaces) and gives the casing a visual vocabulary: **icons carry the controls, every panel has an identity, and words are for what an icon cannot say.**
+Version 2 gave every control an icon and every MUP an identity, then kept adding: count chips, status chips, a status line under every MUP, a dot grid, borders and shadows on every card, a duration and a tick on every step. Each was defensible; together they were noise. Version 3 takes things away. Ask of every element: **does a person need it, right now, to act or to read the content?** If not, remove it, or let it wait behind hover, a click or the `ellipsis` menu.
 
 ## The idea: one desk, a pen and a highlighter
 
 MUP puts a person and an AI at the same desk, working on the same things.
 
 - **What the person does is in ink.** Buttons, selection, focus and the person's own edits use the ink colour.
-- **What the AI does is marked with a highlighter.** Anything the AI just created or changed gets a yellow highlighter stroke that sweeps in and then fades. The panel the AI is working on carries the same yellow on its edge. In chat, the AI's running step has a yellow marker beside it.
+- **What the AI does is marked with a highlighter.** Anything the AI just created or changed gets a yellow highlighter stroke that sweeps in and then fades. The MUP the AI is working on carries the same yellow on its edge. In chat, the AI's running step has a yellow square beside it.
 
-Highlighter yellow is reserved for the AI. Nothing else in the interface is yellow. A viewer should learn in ten seconds that yellow means "the AI did this".
+Highlighter yellow is reserved for the AI; nothing else is yellow. With everything around it quiet, the mark is the most visible thing on screen when it appears. That is the point.
 
-The tool inside each panel (a chessboard, the night sky, a piano roll, a slide) keeps the materials that belong to it. The casing around it is consistent, recognisable at a glance, and mostly wordless.
+## Five rules
 
-## Three rules for less reading
-
-1. **A control is an icon first.** Commands everyone knows are an icon alone, with a tooltip. Only the one main action of a tool row, and actions that no icon can express, get a word next to the icon.
-2. **A panel is recognised by its icon and colour, not by reading its name.** The same icon tile appears on the panel's title bar, in the panel library and beside its activity in chat.
-3. **State is shown, not described.** A check mark, a filled bar, a count badge, a coloured square. The status line is one short phrase, not a sentence.
+1. **Near-monochrome casing.** Greys, white and ink. Colour appears in three places only: (a) a MUP's identity mark, small; (b) content that is itself coloured (a sticky note's paper, a chart, the chessboard, the sky); (c) the AI's highlighter. The one exception is `--bad` for something that failed and needs the person.
+2. **Separate by space and tone, not lines.** No borders around MUPs, rows, groups or the chat column; no hairlines between list rows; no shadows at rest; no card inside a card. Areas differ by a step of background tone (`--paper` / `--surface` / `--surface-2`) and by 8–16px of space.
+3. **At rest, only what you act on or read.** Counts, durations, ids, timestamps, model names and secondary buttons are not shown permanently. They move to hover (with the space reserved), to a tooltip, to an opened detail view, or to the `ellipsis` menu, or they are removed.
+4. **One quiet place for transient information.** In the dashboard it is the middle of the header; inside a MUP it is the slack at the right end of its top row. Notes appear there for a few seconds and leave nothing behind. No toasts, no status bars.
+5. **Fewer, smaller icons, in the text colour.** An icon is used where a word would be longer and no less clear. At rest icons are `--ink-2` or `--ink-3`, never tinted.
 
 ## Tokens
 
-Copy this block into each panel and use the variables.
+Copy this block into each MUP and use the variables. Names are kept from version 2 so that converted and unconverted MUPs sit together without seams; `--surface-3` is new.
 
 ```css
 :root {
-  --paper: #EEF0EE;        /* dashboard canvas, panel insets */
-  --surface: #FFFFFF;      /* panel body */
-  --surface-2: #F6F7F6;    /* tool row, hovered control, quiet fills */
-  --ink: #17202C;          /* text, primary buttons, selection */
+  --paper: #EDEEF0;        /* dashboard canvas: the tone between MUPs */
+  --surface: #FFFFFF;      /* MUP body and title bar, header, chat column, menus */
+  --surface-2: #F3F4F6;    /* the person's message, inputs, hovered row, a grouped area */
+  --surface-3: #E7E9EC;    /* pressed or selected fill, progress track */
+  --ink: #17202C;          /* text, main action, selection */
   --ink-2: #4B5563;        /* secondary text, icons at rest */
-  --ink-3: #8B94A1;        /* placeholder, disabled */
-  --line: #DADEE2;         /* hairlines, control borders */
-  --line-strong: #AEB6C0;  /* dividers that carry structure, focused borders */
+  --ink-3: #8B94A1;        /* tertiary text, quiet icons, placeholder */
+  --line: #DADEE2;         /* only inside content that needs rules: tables, a ruler, a grid */
+  --line-strong: #AEB6C0;  /* focus ring of a filled input */
   --mark: #FFD84A;         /* the AI's highlighter: fills and edges */
   --mark-ink: #6B5200;     /* small text that sits on --mark */
-  --ok: #2F7D5C;   --ok-tint: #E4F1EB;
-  --warn: #A9650F; --warn-tint: #F6ECDD;
-  --bad: #BE3B30;  --bad-tint: #F7E4E2;
-  --radius: 6px;           /* controls, chips */
-  --radius-case: 10px;     /* panel casing, menus, dialogs */
-  --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);   /* a panel resting on the canvas */
-  --float: 0 10px 28px rgba(15, 23, 32, .16);                                   /* menus, dialogs, the drawer */
-  /* panel families: the hue of the panel's icon tile and of nothing else */
+  --bad: #BE3B30;  --bad-tint: #F7E4E2;   /* failed, needs the person */
+  --radius: 6px;           /* controls */
+  --radius-case: 10px;     /* MUP casing, message blocks, menus, dialogs */
+  --float: 0 10px 28px rgba(15, 23, 32, .16);   /* menus, dialogs, the drawer: things that float */
+  /* families: the hue of a MUP's identity mark and of nothing else */
   --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;     /* 文件與知識 */
   --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;    /* 整理與規劃 */
   --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;   /* 聲音 */
   --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;    /* 創作與遊戲 */
 }
 body.dark {
-  --paper: #0F1318;
-  --surface: #1A2028;
-  --surface-2: #212833;
-  --ink: #E9EDF2;
-  --ink-2: #A8B1BD;
-  --ink-3: #6E7886;
-  --line: #2C3440;
-  --line-strong: #46505E;
-  --mark: #FFD84A;
-  --mark-ink: #FFE9A0;
-  --ok: #58B58D;   --ok-tint: #1D3A30;
-  --warn: #E0A04A; --warn-tint: #3A2E1B;
-  --bad: #EB6B5E;  --bad-tint: #3D2422;
-  --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+  --paper: #0F1318;  --surface: #1A2028;  --surface-2: #232A35;  --surface-3: #2D3542;
+  --ink: #E9EDF2;    --ink-2: #A8B1BD;    --ink-3: #6E7886;
+  --line: #2C3440;   --line-strong: #46505E;
+  --mark: #FFD84A;   --mark-ink: #FFE9A0;
+  --bad: #EB6B5E;    --bad-tint: #3D2422;
   --float: 0 10px 28px rgba(0, 0, 0, .5);
   --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
   --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
@@ -73,29 +62,25 @@ body.dark {
 }
 ```
 
-On dark surfaces a highlighter fill would hide text, so in dark mode the mark is drawn as an edge or underline and never as a filled background behind text.
-
-Colour has three jobs and no others: the family hue identifies a panel, the status colours say how something went, and yellow is the AI. There are no gradients, no glows and no decorative tints.
+Light is the default; dark follows the host's theme message. In dark mode the mark is an edge or underline, never a fill behind text. Version 2's `--ok`, `--warn` and `--lift` are retired: done is an ink check, and nothing rests on a shadow.
 
 ## Type
 
-System fonts only; panels must work offline.
+System fonts only; MUPs must work offline.
 
 ```css
 --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
 --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
 ```
 
-- `--font-ui` for interface text. Base 13px, line-height 1.5 for Chinese. Sizes: 12 (secondary), 13 (body), 15 (titles), then free for content.
-- `--font-num` for numbers that are read as readings: timer digits, tempo, page numbers, percentages, counts in badges. Always with `font-variant-numeric: tabular-nums`. Not for words.
-- Weights: 400 for text, 600 for titles and the selected item.
+- `--font-ui` for interface text. Base 13px, line-height 1.5 for Chinese. Sizes: 12 (secondary), 13 (body), 14 (chat text), 15 (a heading inside a MUP), then free for content.
+- `--font-num` for numbers read as readings (timer digits, tempo, page, percentage), with `font-variant-numeric: tabular-nums`. Not for words.
+- Weights: 400 for text, 600 for names, titles and the selected item. Hierarchy comes from weight and from `--ink` / `--ink-2` / `--ink-3`, not from boxes.
 - Interface text is Traditional Chinese as used in Taiwan. No letter-spacing on Chinese, no all-caps labels.
 
 ## Icons
 
-One set: [Lucide](https://lucide.dev) (ISC licence, text in `docs/icons/LICENSE-lucide.txt`). The icons this project uses are in `docs/icons/icons.json` as `{ "name": "<inner svg markup>" }`; `docs/icons/preview.html` shows them all. Do not draw your own and do not mix in another set. If an icon you need is missing from the file, pick the nearest one that is there and say so.
-
-Inline each icon as:
+One set: [Lucide](https://lucide.dev) (ISC licence, `docs/icons/LICENSE-lucide.txt`), from `docs/icons/icons.json` as `{ "name": "<inner svg markup>" }`; `docs/icons/preview.html` shows them all. Do not draw your own or mix in another set; if one is missing, pick the nearest one in the file.
 
 ```html
 <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">…inner markup from icons.json…</svg>
@@ -104,13 +89,13 @@ Inline each icon as:
 .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 ```
 
-16px in controls, 18px in a panel's icon tile, 14px inline with 12px text. Icons take the colour of their text. Never an emoji as an icon, and no sparkle for the AI (the AI's sign is the yellow mark).
+16px in controls, 14px inline with 12px text, 12px inside an identity mark. Icons take the colour of their text. Never an emoji, and no sparkle for the AI (the AI's sign is the yellow mark). A status is one icon (`circle`, `circle-dot`, `circle-check`, `circle-alert`), never an icon plus a word in a chip.
 
-## Panel identity
+## MUP identity
 
-Every panel has one icon and belongs to one family. The **icon tile** is a 24px square, radius 6px, family tint as background, family hue as icon colour. It is drawn by the dashboard on the panel's title bar, in the library and in chat; a panel does not draw its own tile, but uses its family hue for the accent of its empty state.
+Every MUP has one icon and one family. The **identity mark** is the only colour in the casing: a square with radius 5px, family tint as background, the icon in the family hue. Sizes: 18px on a title bar (12px icon, stroke 2), 16px in chat, 28px in the MUP 庫 (16px icon). The dashboard draws it; a MUP never draws its own mark and does not use its family hue anywhere else.
 
-| Panel (manifest `name`) | id | icon | family |
+| MUP (manifest `name`) | id | icon | family |
 |---|---|---|---|
 | 簡報 | mup-slides | `presentation` | doc |
 | PDF 閱讀器 | mup-pdf-reader | `book-open` | doc |
@@ -126,59 +111,75 @@ Every panel has one icon and belongs to one family. The **icon tile** is a 24px 
 | 像素畫板 | mup-pixel-art | `grid-3x3` | play |
 | 星圖 | mup-star-map | `telescope` | play |
 
-A panel made on the spot, which has no entry here, gets the `puzzle` icon on a neutral tile (`--surface-2`, `--ink-2`).
+A MUP made on the spot gets the `puzzle` icon on `--surface-2` in `--ink-2`.
 
-## Shape and depth
+## Shape, space and depth
 
-- Corners: 6px on controls and chips, 10px on the panel casing, menus and dialogs. Nothing is pill-shaped except a physical-looking toggle.
-- A panel rests on the canvas with `--lift` and a 1px `--line` border. Menus, dialogs and the drawer use `--float`. Nothing else has a shadow; no cards inside cards.
-- The canvas is `--paper` with a faint dot grid, the way a cutting mat shows where things snap: `background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px;`.
-- Spacing on a 4px grid; 8 and 12 are the common steps.
+- Corners: 6px on controls, 10px on the MUP casing, message blocks, menus and dialogs. Nothing is pill-shaped.
+- The canvas is plain `--paper`. MUPs are `--surface` with no border and no shadow, 12px apart. Only things that float (menus, dialogs, the MUP 庫 drawer, a panel being dragged or maximised) use `--float`.
+- Space on a 4px grid; 8, 12 and 16 are the common steps. Where version 2 drew a line, use the next larger step of space or a change of tone.
+
+## What is visible at rest, and what waits
+
+| Element | At rest | On hover / focus / when opened |
+|---|---|---|
+| MUP title bar | identity mark, name | maximise and close (restore stays visible while maximised) |
+| List row | leading status icon or mark, text, one secondary line, one value | row actions (delete, edit); space is reserved so nothing moves |
+| Chat message | the text | its time (11px `--ink-3`, below the message) |
+| AI activity | one line per group of calls | the log: one row per call with function name, duration and result |
+| Counts, ids, durations, model name | not shown | tooltip, the opened log, or the `ellipsis` menu |
+| Rare commands (clear all, export, settings) | `ellipsis` button | menu |
+
+Hover-only controls also show on `:focus-within` and always under `@media (hover: none)`, and each has a `title` and `aria-label`. Screenshots and videos show the rest state: judge a design by it.
 
 ## Components
 
-**Panel casing (drawn by the dashboard).** Title bar 36px: icon tile, name in 600, then on the right icon-only buttons (`maximize-2`, `x`). The panel the AI is operating has a 2px `--mark` edge.
+**Buttons.** Height 30px; every icon button has a Chinese `title` and `aria-label`.
+- **Main action** (at most one per MUP, often none): `--ink` background, `--surface` icon and word, padding 0 12px.
+- **Icon button**: 30×30 (28×28 on a title bar), no border, icon `--ink-2` (`--ink-3` on title bars); hover `--surface-2` fill and `--ink` icon; pressed or active `--surface-3`.
+- **Quiet word button**: no border or fill at rest, hover `--surface-2`. Only where an icon alone would be a guess (MUP 庫, 新遊戲).
+- **Segmented group** for modes: icon buttons on one `--surface-2` strip, the active one `--surface` with `--ink` icon. No outline.
 
-**Tool row (first row inside a panel).** 40px, `--surface-2` background, bottom hairline, 8px gaps, left-aligned. It starts with the main action. Related icon buttons sit together in a group; a 1px vertical hairline separates groups. Rarely used actions go in a `ellipsis` menu at the right end. The row must still work at 320px wide: lower-priority groups move into the menu.
+**Top row** (first row inside a MUP). 40px, same `--surface` as the body: no fill, no bottom line, no vertical separators (groups 12px apart). Left: the main action, then the tools; right: the transient note, then `ellipsis`. At 320px wide, lower-priority tools move into the menu. A MUP whose first row is its main reading (進度追蹤's percentage) may make that row as tall as the reading needs.
 
-**Buttons.** Height 30px.
-- **Main action** (at most one per row): `--ink` background, `--surface` icon and word, padding 0 12px, for example ▶ 播放, ＋ 新增便利貼.
-- **Icon button**: 30×30px, icon only in `--ink-2`, no border; hover `--surface-2` fill and `--ink` icon; pressed or active `--ink` icon on `--line` fill. Always `title` and `aria-label` in Chinese. Use for: play, pause, stop, previous, next, undo, redo, zoom in, zoom out, fit, add, delete, upload, download, search, settings, more, close, loop, flip, reset.
-- **Icon and word**: 1px `--line` border, `--surface` background, icon in `--ink-2`, word in `--ink`. Only where the icon alone would be a guess (匯入資料夾, 選取區域, 新遊戲). A tool row has at most three buttons that carry a word, the main action included.
-- **Segmented group** for modes and tools (pencil, eraser, fill; tree, layered, force): icon buttons joined in one bordered group, the active one with `--ink` background and `--surface` icon.
+**Readouts.** A value the person reads or adjusts (tempo, zoom, page, overall percentage) is a number in `--font-num` in `--ink`, its unit or word in 12px `--ink-3`. One readout per value; never repeated as a chip.
 
-**Readouts.** A value the person adjusts (tempo, zoom, page) is shown between its minus and plus icon buttons in `--font-num`, with the unit in 12px `--ink-3`.
+**Lists.** Rows with 8–12px padding, no dividers; hover fill `--surface-2` only when the row is clickable. A row: an optional 16px leading icon, the text (13px; 600 for the active item), at most one secondary line (12px `--ink-2`, one line), a right-aligned value in `--font-num`. Show a value only when it says something: no 0% on a task that has not started, no 100% beside a check.
 
-**Badges and chips.** Rectangular, radius 6px, 12px text. A count is a `--font-num` number on `--surface-2`. A status chip pairs an icon with at most two characters on the status tint: `circle-check` 完成 on `--ok-tint`, `loader-circle` 進行 on `--surface-2`, `circle-alert` 失敗 on `--bad-tint`.
+**Status** is one 16px icon: `circle` `--ink-3` (waiting), `circle-dot` `--ink` (running), `circle-check` `--ink-2` (done), `circle-alert` `--bad` (failed). No status words in chips, no green.
 
-**Progress and levels.** Bars are 6px high, radius 3px, `--line` track, `--ink` fill (`--ok` when complete).
+**Progress.** Bars 4px high, radius 2px, `--surface-3` track, `--ink` fill, `--bad` when failed. Draw a bar only while something is under way.
 
-**Selection and focus.** Selected item: 2px `--ink` outline, or `--surface-2` fill with 600 weight. Keyboard focus: 2px `--ink` outline with 2px offset.
+**Grouped area.** When items belong together (a sticky-note group, a diagram layer): a `--surface-2` fill, radius 10px, 12px inset. No outline, never a group inside a group.
 
-**Inputs.** 30px high, 1px `--line` border, `--surface` background, focus border `--ink`. A search field has the `search` icon inside on the left.
+**Selection and focus.** Selected item: `--surface-3` fill with 600 weight, or a 2px `--ink` outline on canvases. Keyboard focus: 2px `--ink` outline, 2px offset.
 
-**Status line.** One 26px line at the bottom, 12px `--ink-2`: small icons with numbers or two-to-six-character phrases (`file-text` sample.pdf · 3/8 頁 · 120%). It also shows the note of the last AI action. No floating toasts.
+**Inputs.** 30px, `--surface-2` fill, no border; focus `inset 0 0 0 1px var(--line-strong)`. A search field has `search` inside on the left in `--ink-3`.
 
-**Empty state.** Centred in the body: the panel's icon at 40px in its family hue on a 72px family-tint tile, one line saying what the tool is for (at most 16 characters), and below it one or two example requests in quotation marks in `--ink-2`. Nothing else.
+**The transient note.** 12px `--ink-2`, one line with ellipsis, in the slack at the right of the top row (with no top row: a 24px line overlaid at the bottom-left on `--surface`). It says what the AI just did, behind the 8px `--mark` square (■ 新增第 3 頁), or what went wrong, in `--bad`. Gone after 4s; nothing else is printed there.
 
-**Menus and dialogs.** `--surface`, 1px `--line`, radius 10px, `--float`. Menu rows are 32px: icon, word, and a shortcut or value at the right. The sandbox blocks `alert`, `confirm` and `prompt`; build them inline.
+**Empty state.** Centred: the MUP's icon at 28px in `--ink-3` (no tile), one line of at most 16 characters (14px, 600), one or two example requests in quotation marks (12px `--ink-2`).
 
-**Tooltips.** Use the native `title`. Every icon button has one.
+**Menus and dialogs.** `--surface`, no border, radius 10px, `--float`, 4px padding. Rows 32px: icon, word, a check or value at the right in `--ink-3`. The sandbox blocks `alert`, `confirm` and `prompt`; build them inline.
 
 ## The dashboard
 
-- **Header** 44px on `--surface`: the product mark (MUP in `--font-num` 600 with a short `--mark` underline), then icon buttons: `panel-left` 對話, `library` 面板庫 (icon and word, with the open-panel count as a badge), `layout-grid` 自動排列 (active state when automatic), `save`, `sun`/`moon`, and the connection state as an 8px square.
-- **Panel library**: a grid of tiles, one per panel: icon tile at 36px, name, and one line of what it is for. Grouped by family with the family name as a small heading.
-- **Chat**: the person's message is an ink-bordered block; the AI's reply is plain text. Activity is shown as compact rows: the panel's icon tile at 18px, the panel name, and a result icon (`check`, or `loader-circle` while running, or `circle-alert`), with the function name in 12px `--ink-3` only on hover or when expanded. Consecutive calls to the same panel collapse into one row with a count badge. A report from a panel reads 面板回報 with the panel's tile.
-- **Composer**: a bordered box with the text field, an `image` icon button and a `send` main-action button (icon only, with tooltip).
+- **Header** 44px on `--surface`, no line. Left: `panel-left` (chat), **MUP** in `--font-num` 15px 600, the workspace name in `--ink-2`. Middle: the transient status. Right: **MUP 庫** (quiet word button, no count) and `ellipsis` (自動排列 with a check, 立即儲存, 深色/淺色模式).
+- **Transient status** (header middle, 12px `--ink-2`): ■ AI 正在操作「進度追蹤」 while a call runs (held at least 0.8s, like the ring); 已儲存 after a manual save (autosave is silent); 連線中斷，正在重新連線 behind a 6px `--bad` square; errors in `--bad`. Otherwise empty.
+- **Canvas and casing**: `--paper`, MUPs tiled automatically 12px apart, dragged by the title bar, resized from the corner (handle on hover). Title bar 36px: identity mark 18px, name 13px 600. The MUP the AI is operating has a 2px `--mark` ring (`box-shadow: 0 0 0 2px var(--mark)`), held at least 0.8s; a MUP the AI just opened gets it for 1.2s, faded by 2.8s.
+- **MUP 庫** (drawer, 360px, `--float`): rows grouped by family (12px 600 `--ink-3` heading); 28px mark, name, one-line blurb; an open MUP says 已開啟 in `--ink-3`, replaced on hover by 再開一份 and 關閉.
+- **Chat column**, `--surface`, separated from the canvas by tone. Head 40px: 對話 in 13px 600 `--ink-2`, `square-pen` and `history`; the model name is the head's tooltip. The person's message: a `--surface-2` block, radius 10px, padding 8px 12px, right-aligned, at most 85% wide. The AI's reply: plain 14px text. 16px between messages.
+- **AI activity**: one 28px line per stretch of calls, 13px `--ink-2`. While a call runs: the blinking ■, the MUP's mark, its name in `--ink`, the function in `--ink-3`. Afterwards: the marks of the MUPs touched and their names joined by 、, `circle-alert` in `--bad` if a call failed, and `chevron-right`. A click opens the log: one row per call with mark, name, function, duration, result.
+- **MUP 回報** (a turn started on a MUP): one line, the MUP's mark and name and MUP 回報 in `--ink-3`; what was reported is the tooltip.
+- **Composer**: a `--surface-2` block, radius 10px, no border; the text field, a quiet `image` button, `send` as an icon on `--ink` (disabled: `--ink-3`, no fill).
 
 ## The AI's mark
 
-One treatment, used the same way in every panel.
+One treatment, the same in every MUP. As in version 2, except that the note of what it did moved from the status line to the transient note.
 
 - **A change the AI just made:** the affected element gets a highlighter stroke. Light mode: background sweeps to `--mark` from left to right in 240ms, holds, then fades over 1.6s starting 1.2s after it appeared. Dark mode: the same timing on an inset bottom edge or outline. Under reduced motion, show the mark without the sweep and remove it after 2.8s.
 - **Where the AI is looking or pointing** (a selected region, a located star, a chess move's squares): a 2px `--mark` outline, static, until the next action.
-- **A note of what it did:** the status line shows it with a small `--mark` square in front, for example ■ 新增第 3 頁, replaced by the normal status after 4s.
+- **A note of what it did:** the transient note with the `--mark` square, for 4s.
 - **Elements that are themselves yellow** (a yellow sticky note, a yellow pixel): use the outline form with `--ink` 1px outside it.
 
 Function handlers receive the caller as their second argument; the host sends `"llm"` for the model. Apply the mark only for model calls.
@@ -186,22 +187,35 @@ Function handlers receive the caller as their second argument; the host sends `"
 ## Words
 
 - Fewer of them. If an icon and a tooltip say it, there is no visible word.
+- These tools are called **MUP** in the interface, never 面板: MUP 庫, 開啟 MUP, 新的 MUP, MUP 回報. A MUP's own name is the one in the identity table (進度追蹤, not 進度面板).
 - Plain Traditional Chinese for what remains: 新增, 刪除, 復原, 重做, 儲存, 匯出, 上傳, 搜尋, 設定, 播放, 停止.
-- Name a thing the same way everywhere.
 - Errors say what happened and what to do: 找不到這個檔案，請確認檔名。
 - Numbers and units: 3/8 頁; 25:00; 120 BPM; 60%.
-- Panel names are the ones in the identity table above. A name says what the tool is (進度追蹤, 語音對話, 和弦鍵盤), not a bare topic (進度, 語音, 和弦).
 - What the model reads stays in English: function names, parameter names, `description` texts, result texts, `updateState` and `notifyInteraction` summaries are unchanged by this standard.
 
 ## Tool surfaces
 
-The working area of a panel is not casing and is not restyled by this standard: the chessboard and pieces, the sticky notes' paper colours, the timer's ring, the night sky, the pads and piano roll, the slide. Those keep the look their author gave them. The sound of the two music panels is frozen: no change to audio, timing or pattern parsing.
+The working area of a MUP is not casing and is not restyled by this standard: the chessboard and pieces, the sticky notes' paper colours, the timer's ring, the night sky, the pads and piano roll, the slide. Those keep their look. The sound of the two music MUPs is frozen: no change to audio, timing or pattern parsing.
+
+## Converting a version 2 MUP
+
+1. Replace the token block with the one above (names stay; add `--surface-3`; stop using `--ok`, `--warn`, `--lift`).
+2. Delete the status line. Move the AI's note into the top row's slack (or the overlaid line) with the same 4s; drop the counts it showed.
+3. Delete count chips and badges. If a number is needed to read the content, show it once as a readout.
+4. Top row: remove its fill, its bottom line and the vertical separators; keep the main action and the `ellipsis` menu.
+5. Remove hairlines between rows and outlines around cards; use space, or one `--surface-2` grouped area.
+6. Status chips become one status icon; green becomes ink; keep `--bad` for failures only.
+7. Ids, timestamps and durations go to `title` or are removed. Values that say nothing (0%, 100% beside a check) are hidden.
+8. Row actions appear on hover and `:focus-within`, always under `(hover: none)`, with their space reserved.
+9. Empty state: icon 28px `--ink-3`, no tile.
+10. Do not touch functions, arguments, results, `updateState`, `notifyInteraction` or the AI mark. Run the MUP's `scripts/panel-calls/<id>.json` with `scripts/panel-shot.mjs`, at `--grid 2x2` and `3x3`, light and dark, and look at the result.
+
+`mups/progress.html` is the worked example.
 
 ## What not to do
 
-- Yellow for anything but the AI. Gradients, glows, glass blur.
-- Inter or any web font; all-caps labels with letter-spacing; a small label above every heading.
-- A row of four or more buttons that are all words. A sentence in the status line.
-- Pill badges and pill buttons; emoji as icons; sparkle icons for AI; icons from a second set or drawn by hand.
-- Cards inside cards; a coloured stripe down one side of a card or row; the family hue used for buttons, links or selection.
+- Yellow for anything but the AI; green for "done"; gradients, glows, glass blur, decorative tints, a dot grid or texture on the canvas.
+- Borders around MUPs, rows or groups; hairlines between rows; shadows at rest; cards inside cards; a coloured stripe down one side.
+- Count chips, badges, pills, status bars, status words in chips, per-row durations or timestamps at rest.
+- Rarely used buttons left visible; four or more word buttons in a row; Inter or any web font; all-caps labels; a small label above every heading.
 - Entrance animations on load; hover animation on every row. Motion is for the AI's mark and for answering the person's action.

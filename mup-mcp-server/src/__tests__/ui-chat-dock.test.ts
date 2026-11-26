@@ -133,7 +133,7 @@ describe('chat dock: tool activity', () => {
   const start = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'start', callId, tool: 'x', ...extra });
   const end = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'end', callId, tool: 'x', ok: true, ms: 420, ...extra });
 
-  it('shows a running row per call: the panel tile, name and a result icon; the marker goes when it ends and the duration stays', () => {
+  it('logs a row per call: the MUP mark, name, function and a result icon; the marker goes when it ends and the duration is kept in the log', () => {
     start('c1', { mupId: 'mup-slides', fn: 'addSlide' });
     const row = t.doc.querySelector('.act-row')!;
     assert.equal(row.classList.contains('running'), true);
@@ -162,39 +162,48 @@ describe('chat dock: tool activity', () => {
     assert.equal(tile.innerHTML, ref.firstElementChild!.innerHTML, 'the same puzzle icon for every unknown panel');
   });
 
-  it('marks failed calls and stacks calls to different panels in one compact group', () => {
+  it('a stretch of calls is one quiet line: the running call while it runs, then the MUPs it touched; a failure shows an alert', () => {
     const panels = ['mup-slides', 'mup-timer', 'mup-notes', 'mup-chess', 'mup-star-map', 'mup-diagram', 'mup-voice'];
-    panels.forEach((p, i) => { start(`c${i}`, { mupId: p, fn: 'f' + i }); end(`c${i}`, { mupId: p, fn: 'f' + i, ok: i !== 2 }); });
+    start('c0', { mupId: panels[0], fn: 'f0' });
+    const group = t.doc.querySelector('.chat-activity')!;
+    const sum = group.querySelector('.act-sum')!;
+    assert.equal(group.classList.contains('running'), true);
+    assert.equal(sum.querySelector('.mark-sq') !== null, true, 'the running call carries the yellow square on the line');
+    assert.match(sum.textContent ?? '', /Slides\s*f0/, 'the MUP and the function being called are visible while it runs');
+    end('c0', { mupId: panels[0], fn: 'f0' });
+    panels.slice(1).forEach((p, j) => { const i = j + 1; start(`c${i}`, { mupId: p, fn: 'f' + i }); end(`c${i}`, { mupId: p, fn: 'f' + i, ok: i !== 2 }); });
     assert.equal(t.doc.querySelectorAll('.chat-activity').length, 1);
+    assert.equal(group.classList.contains('running'), false);
+    assert.equal(sum.querySelector('.mark-sq'), null, 'no square once nothing runs');
     assert.equal(t.doc.querySelectorAll('.act-row').length, 7);
     assert.equal(t.doc.querySelectorAll('.act-row.err').length, 1);
     assert.equal(t.doc.querySelector('.act-row.err .act-res')?.getAttribute('title'), '失敗');
-    const group = t.doc.querySelector('.chat-activity')!;
-    assert.equal(group.classList.contains('has-more'), true);
-    assert.equal(t.doc.querySelectorAll('.act-cluster.collapsed').length, 3, 'only the newest four clusters stay visible');
-    assert.match(group.querySelector('.act-more')?.getAttribute('title') ?? '', /另有 3 個較早的步驟/);
-    assert.equal(group.querySelector('.act-more .count-badge')?.textContent, '3');
+    assert.equal(sum.querySelector('.act-err') !== null, true, 'a failed call shows an alert on the line');
+    assert.equal(sum.querySelectorAll('.ptile').length, 4, 'at most four marks on the line');
+    assert.match(sum.querySelector('.act-names')?.textContent ?? '', /^Slides、mup-timer、mup-notes/);
+    assert.equal(sum.querySelector('.count-badge'), null, 'no counts at rest');
+    assert.equal(sum.querySelector('.act-ms'), null, 'no durations at rest');
+    assert.match(sum.getAttribute('title') ?? '', /查看 7 個步驟/);
   });
 
-  it('consecutive calls to the same panel collapse into one row with a count, which opens to the calls', () => {
+  it('the line opens to the log of every call and closes again', () => {
     for (let i = 1; i <= 3; i++) { start(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i }); end(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i, ok: i !== 2 }); }
     start('c4', { mupId: 'mup-timer', fn: 'setTimer' });
-    assert.equal(t.doc.querySelectorAll('.act-cluster').length, 2);
-    const cluster = t.doc.querySelector('.act-cluster')!;
-    assert.equal(cluster.classList.contains('multi'), true);
-    const head = cluster.querySelector('.act-head')!;
-    assert.equal(head.querySelector('.count-badge')?.textContent, '3');
-    assert.equal(head.querySelector('.act-name')?.textContent, 'Slides');
-    assert.equal(head.classList.contains('err'), true, 'the head shows the worst state among its calls');
-    assert.equal(head.getAttribute('title'), 'f1、f2、f3', 'the function names are in the tooltip');
-    assert.equal(cluster.classList.contains('open'), false);
-    (head as HTMLElement).click();
-    assert.equal(cluster.classList.contains('open'), true);
-    assert.equal(cluster.querySelectorAll('.act-row').length, 3, 'one row per call stays underneath');
-    // a call to another panel is its own single row, with no head showing
-    const single = t.doc.querySelectorAll('.act-cluster')[1];
-    assert.equal(single.classList.contains('multi'), false);
-    assert.equal(single.querySelectorAll('.act-row').length, 1);
+    end('c4', { mupId: 'mup-timer', fn: 'setTimer' });
+    const group = t.doc.querySelector('.chat-activity')!;
+    const sum = group.querySelector('.act-sum') as HTMLElement;
+    assert.equal(sum.querySelectorAll('.ptile').length, 2, 'each MUP once, however many calls');
+    assert.equal(sum.querySelector('.act-names')?.textContent, 'Slides、mup-timer');
+    assert.equal(group.classList.contains('open'), false);
+    assert.equal(sum.getAttribute('aria-expanded'), 'false');
+    sum.click();
+    assert.equal(group.classList.contains('open'), true);
+    assert.equal(sum.getAttribute('aria-expanded'), 'true');
+    const rows = [...group.querySelectorAll('.act-log .act-row')];
+    assert.deepEqual(rows.map((r) => r.querySelector('.act-fn')?.textContent), ['f1', 'f2', 'f3', 'setTimer'], 'one row per call, with the real function name');
+    assert.equal(rows[1].classList.contains('err'), true);
+    sum.click();
+    assert.equal(group.classList.contains('open'), false);
   });
 
   it('a chat message between two calls starts a new group', () => {
@@ -227,14 +236,14 @@ describe('chat dock: building a panel', () => {
 
   it('walks through guide, writing, checking and done', () => {
     act('start', 'get_panel_authoring_guide');
-    assert.deepEqual(steps(), ['running:讀取面板撰寫指南']);
+    assert.deepEqual(steps(), ['running:讀取 MUP 撰寫指南']);
     act('end', 'get_panel_authoring_guide', { ok: true, ms: 5 });
-    assert.deepEqual(steps(), ['ok:讀取面板撰寫指南', 'running:規劃面板']);
+    assert.deepEqual(steps(), ['ok:讀取 MUP 撰寫指南', 'running:規劃 MUP']);
     t.api.chatHandleCompose({ type: 'agent-compose', tool: 'create_panel', chars: 4300 });
-    assert.deepEqual(steps().slice(-1), ['running:撰寫面板']);
+    assert.deepEqual(steps().slice(-1), ['running:撰寫 MUP']);
     assert.match(t.doc.querySelector('.build-step.running .build-step-sub')?.textContent ?? '', /4\.3k 字元/);
     act('start', 'create_panel', { mupId: 'gen-quiz' });
-    assert.deepEqual(steps(), ['ok:讀取面板撰寫指南', 'ok:撰寫面板', 'running:檢查並載入面板']);
+    assert.deepEqual(steps(), ['ok:讀取 MUP 撰寫指南', 'ok:撰寫 MUP', 'running:檢查並載入 MUP']);
     act('end', 'create_panel', { mupId: 'gen-quiz', ok: true, ms: 1500 });
     assert.deepEqual(steps().slice(-1), ['ok:Quiz已就緒']);
     const card = t.doc.querySelector('.chat-build')!;
@@ -272,15 +281,17 @@ describe('chat dock: what started a turn, and the empty chat', () => {
     t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'user-move', summary: 'User moved e2 to e4' }] });
     const line = t.doc.querySelector('.chat-trigger')!;
     assert.equal(line.querySelector('.trg-name')?.textContent, 'Slides');
-    assert.equal(line.querySelector('.trg-what')?.textContent, '面板回報');
+    assert.equal(line.querySelector('.trg-what')?.textContent, 'MUP 回報');
     assert.equal(line.querySelector('.ptile.fam-doc') !== null, true, "the reporting panel's tile");
     assert.match(line.getAttribute('title') ?? '', /User moved e2 to e4/, 'the model-facing summary stays in the tooltip');
     assert.equal(t.state.messages().length, 0, 'it is not chat history');
-    // several batched actions say how many, and show the latest
+    // several batched actions are one line too, with no count at rest: every report is a line of the tooltip
     t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'a', summary: 'first' }, { action: 'a', summary: 'second' }] });
     const second = t.doc.querySelectorAll('.chat-trigger')[1];
-    assert.match(second.querySelector('.trg-what')?.textContent ?? '', /2/);
-    assert.match(second.getAttribute('title') ?? '', /second/);
+    assert.equal(second.querySelector('.trg-what')?.textContent, 'MUP 回報');
+    assert.equal(second.querySelector('.count-badge'), null);
+    assert.equal((second.getAttribute('title') ?? '').split('\n').length, 2);
+    assert.match(second.getAttribute('title') ?? '', /first[\s\S]*second/);
   });
 
   it('the empty chat is an icon and one short line, in Chinese, and hides once something is shown', () => {
@@ -293,7 +304,7 @@ describe('chat dock: what started a turn, and the empty chat', () => {
   });
 
   it('the dock controls are icon buttons that carry a Traditional Chinese tooltip and label', () => {
-    for (const id of ['chatClearBtn', 'chatHistoryBtn', 'chatCollapseBtn', 'chatSendBtn', 'chatImgBtn', 'chatJump']) {
+    for (const id of ['chatClearBtn', 'chatHistoryBtn', 'chatSendBtn', 'chatImgBtn', 'chatJump']) {
       const el = t.doc.getElementById(id)!;
       assert.equal(el.querySelector('svg') !== null, true, `${id} has an icon`);
       assert.equal((el.textContent ?? '').trim(), '', `${id} shows no word`);

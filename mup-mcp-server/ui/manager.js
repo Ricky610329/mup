@@ -1,7 +1,8 @@
-// ---- Panel library (drawer) ----
-// Lists every panel the host knows (catalog) as tiles grouped by family: the panel's icon tile, its name and a short line
-// (PANEL_IDENTITY in icons.js; the manifest's description is written for the model and is not shown). A tile opens or
-// focuses the panel; an open panel can be closed or opened once more. The source-folder control lives at the bottom, collapsed.
+// ---- MUP 庫 (drawer) ----
+// Lists every MUP the host knows (catalog) as rows grouped by family: the identity mark, the name and a short line
+// (PANEL_IDENTITY in icons.js; the manifest's description is written for the model and is not shown). A row opens or
+// focuses the MUP; an open one says 已開啟 and, on hover, can be closed or opened once more. The source-folder control
+// lives at the bottom, collapsed.
 
 let folderTree = [];       // kept for the folder-tree message; the drawer itself is driven by the catalog
 let libOpen = false;
@@ -25,15 +26,15 @@ function libItemHtml(c) {
   const name = escapeHtml(c.name);
   const blurb = panelIdentity(c.id).blurb;
   const cls = ['lib-item', open ? 'open' : '', c.generated ? 'generated' : ''].filter(Boolean).join(' ');
-  const mark = c.generated ? '<i class="mark-sq" title="這個面板由 AI 撰寫"></i>' : '';
-  const state = open ? '<span class="lib-state" title="已開啟"></span>' : '';
+  const mark = c.generated ? '<i class="mark-sq" title="這個 MUP 由 AI 撰寫"></i>' : '';
+  const state = open ? '<span class="lib-state">已開啟</span>' : '';
   const plus = open && c.multiInstance
     ? `<button class="icon-btn" data-act="instance" data-id="${id}" title="再開一份" aria-label="再開一份${name}">${uiIcon('copy')}</button>` : '';
   const close = open
-    ? `<button class="icon-btn" data-act="close" data-id="${id}" title="關閉面板" aria-label="關閉${name}">${uiIcon('x')}</button>` : '';
+    ? `<button class="icon-btn" data-act="close" data-id="${id}" title="關閉 MUP" aria-label="關閉${name}">${uiIcon('x')}</button>` : '';
   return `<div class="${cls}">
-    <button class="lib-main" data-act="open" data-id="${id}" title="${open ? '顯示這個面板' : '開啟這個面板'}" aria-label="${open ? '顯示' : '開啟'}${name}">
-      ${panelTile(c.id, 36)}
+    <button class="lib-main" data-act="open" data-id="${id}" title="${open ? '顯示這個 MUP' : '開啟這個 MUP'}" aria-label="${open ? '顯示' : '開啟'}${name}">
+      ${panelTile(c.id, 28)}
       <span class="lib-text"><span class="lib-name"><span class="nm">${name}</span>${mark}</span>${blurb ? `<span class="lib-blurb">${escapeHtml(blurb)}</span>` : ''}</span>
     </button>${state}${open ? `<div class="lib-acts">${plus}${close}</div>` : ''}
   </div>`;
@@ -55,11 +56,10 @@ function libBuild() {
   drawer.dataset.built = '1';
   drawer.innerHTML = `
     <div class="lib-head">
-      ${uiIcon('library')}
-      <span class="lib-title">面板庫</span>
-      <button class="icon-btn" id="libCloseBtn" title="關閉" aria-label="關閉面板庫">${uiIcon('x')}</button>
+      <span class="lib-title">MUP 庫</span>
+      <button class="icon-btn" id="libCloseBtn" title="關閉" aria-label="關閉 MUP 庫">${uiIcon('x')}</button>
     </div>
-    <div class="lib-search">${uiIcon('search')}<input type="search" id="libSearch" placeholder="搜尋面板" autocomplete="off" spellcheck="false" aria-label="搜尋面板"></div>
+    <div class="lib-search">${uiIcon('search')}<input type="search" id="libSearch" placeholder="搜尋 MUP" autocomplete="off" spellcheck="false" aria-label="搜尋 MUP"></div>
     <div class="lib-list" id="libList"></div>
     <details class="lib-folder" id="libFolder">
       <summary>${uiIcon('folder-open')}來源資料夾</summary>
@@ -125,13 +125,11 @@ function setLibraryPath(p) {
 
 function renderLibrary() {
   libBuild();
-  const count = document.getElementById('libCount');
-  if (count) count.textContent = String(mups.size);
   const list = document.getElementById('libList');
   if (!list) return;
   const entries = libVisibleEntries();
   if (entries.length === 0) {
-    list.innerHTML = `<div class="lib-empty">${catalog.length === 0 ? '找不到面板。<br>啟動伺服器時請加上 --mups-dir &lt;資料夾&gt;。' : '沒有符合的面板。'}</div>`;
+    list.innerHTML = `<div class="lib-empty">${catalog.length === 0 ? '找不到 MUP。<br>啟動伺服器時請加上 --mups-dir &lt;資料夾&gt;。' : '沒有符合的 MUP。'}</div>`;
   } else {
     // Grouped by family: the known panels by the standard's table, everything else (made on the spot) under 其他.
     let html = '';
