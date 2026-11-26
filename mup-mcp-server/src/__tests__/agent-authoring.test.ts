@@ -94,13 +94,13 @@ describe("authoring guide", () => {
       "strict JSON", "mup.registerFunction", "mup.onReady", "mup.onThemeChange", "mup.updateState", "mup.notifyInteraction",
       "isError", "mup-sdk.js", "230px", "localStorage", "prefix",
       // the design standard: tokens, type, shapes, the AI's mark and the do-not list
-      "--paper:#EEF0EE", "--ink:#17202C", "--mark:#FFD84A", "--line:#DADEE2", "--ok:#2F7D5C", "--radius:6px", "--fam-doc:#2C6E9B", "--c1:#2C6E9B", "body.dark", "--surface:#1A2028",
+      "--surface-2:#F3F4F6", "--surface-3:#E7E9EC", "--ink:#17202C", "--mark:#FFD84A", "--line:#DADEE2", "--radius:6px", "--c1:#2C6E9B", "body.dark", "--surface:#1A2028",
       '"Segoe UI Variable Text"', '"Bahnschrift"', "tabular-nums", "13px", "40px", "30px", "inline SVG", "darkMode",
-      "Traditional Chinese", "preferredWidth", "preferredHeight", "2x2", "never for the user's own actions", "Do not use",
+      "Traditional Chinese", "preferredWidth", "preferredHeight", "2x2", "never for the user's own actions", "version 3", "transient note",
       // real-time reactions
       "notifications.immediate", '"immediate": ["answer-submitted"]', "notifyInteraction('answer-submitted'",
     ]) assert.ok(guide.includes(needle), `guide misses: ${needle}`);
-    for (const gone of ["Inter,", "#2563EB", "#DBEAFE", "#F8FAFC", "260x260", "accent soft"]) assert.ok(!guide.includes(gone), `guide still carries: ${gone}`);
+    for (const gone of ["Inter,", "#2563EB", "#DBEAFE", "#F8FAFC", "260x260", "accent soft", "--ok:", "--warn:", "--fam-", "--paper:", "border-bottom: 1px", "border-top: 1px", 'id="status"']) assert.ok(!guide.includes(gone), `guide still carries: ${gone}`);
   });
 
   it("states how a panel is sized (preferred size, grown once only without preferredHeight) and that visible text is Traditional Chinese by default", () => {
@@ -161,7 +161,7 @@ describe("validatePanelHtml", () => {
   });
 
   it("stage 2: fields the JSON schema requires but validateManifest does not", () => {
-    one(mutate(good(), /"description": "A counter\.[^\n]*\n/.exec(good())![0], ""), /manifest\.description is required/);
+    one(mutate(good(), /"description": "A counter[^\n]*\n/.exec(good())![0], ""), /manifest\.description is required/);
     one(mutate(good(), '"description": "Return the current counter value.",', ""), /functions\[0\] \("getCount"\)\.description is required/);
     one(mutate(good(), '"inputSchema": { "type": "object", "properties": {} }', '"x": 1'), /functions\[0\] \("getCount"\)\.inputSchema is required/);
     one(mutate(good(), '"inputSchema": { "type": "object", "properties": {} }', '"inputSchema": { "type": "string" }'), /inputSchema\.type must be "object"/);
@@ -448,7 +448,7 @@ describe("create_panel", () => {
     const { tools, manager, bridge } = setup();
     await tools.execute(guideCall);
     await tools.execute(create("counter", good()));
-    const v2 = mutate(good(), "目前為 0</div>", "Total</div>");
+    const v2 = mutate(good(), 'class="value">0</div>', 'class="value">Total</div>');
     const r = await tools.execute(create("counter", v2));
     assert.equal(r.isError, false, text(r));
     assert.match(text(r), /Panel "counter" \(計數器\) updated with this new version .* and loaded/);
