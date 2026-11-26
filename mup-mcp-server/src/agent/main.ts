@@ -1,0 +1,322 @@
+#!/usr/bin/env node
+
+// Standalone agent host: talks to the Anthropic or OpenAI API directly and chats in the dashboard's Chat panel.
+// No MCP client involved. (The MCP entry point is ../index.ts and is unchanged.)
+
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as net from "node:net";
+import { exec } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { MupManager } from "../manager.js";
+import { UiBridge } from "../bridge.js";
+import { WorkspaceManager } from "../workspace.js";
+import { CONFIG } from "../config.js";
+import { scanHtmlFiles, buildFolderTree } from "../scanner.js";
+import type { FolderTreeNode, SendLoadMupFn } from "../types.js";
+import { Agent, type TurnInput } from "./agent.js";
+import { ToolHost, DEFAULT_MAX_RESULT_CHARS } from "./tools.js";
+import { buildSystemPrompt } from "./prompt.js";
+import { defaultEnvFiles, loadEnvFiles } from "./env.js";
+import { createProvider, resolveProviderName, StartupError } from "./providers/index.js";
+import { splitForSpeech } from "./speech.js";
+import { routeInteraction } from "./routing.js";
+
+const TAG = "[mup-agent]";
+const log = (message: string) => console.error(`${TAG} ${message}`);
+
+// ---- CLI ----
+
+export interface AgentCliConfig {
+  mupsDirs: string[];
+  port: number;
+  provider?: string;
+  noOpen: boolean;
+  noEnvFile: boolean;
+  help: boolean;
+}
+
+export function parseAgentArgs(argv: string[]): AgentCliConfig {
+  const config: AgentCliConfig = { mupsDirs: [], port: CONFIG.defaultPort, noOpen: false, noEnvFile: false, help: false };
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const value = () => {
+      const v = argv[++i];
+      if (v === undefined || v.startsWith("--")) throw new StartupError(`${arg} requires a value.`);
+      return v;
+    };
+    if (arg === "--mups-dir") config.mupsDirs.push(path.resolve(value()));
+    else if (arg === "--port") {
+      config.port = Number(value());
+      if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new StartupError("--port must be an integer between 1 and 65535.");
+    } else if (arg === "--provider") config.provider = value();
+    else if (arg === "--no-open") config.noOpen = true;
+    else if (arg === "--no-env-file") config.noEnvFile = true;
+    else if (arg === "--help" || arg === "-h") config.help = true;
+    else throw new StartupError(`Unknown argument: ${arg}`);
+  }
+  return config;
+}
+
+const HELP = `
+mup-agent — standalone MUP agent host (no MCP client needed)
+
+Usage:
+  mup-agent [options]
+
+Options:
+  --mups-dir <dir>     Load all .html MUP panels from a directory (repeatable)
+  --port <port>        UI panel port (default: ${CONFIG.defaultPort})
+  --provider <name>    anthropic | openai | fake (or set MUP_AGENT_PROVIDER)
+  --no-open            Don't auto-open the browser
+  --no-env-file        Don't read .env files (cwd, then repo root)
+  -h, --help           Show this help
+
+Environment (also read from .env): ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENAI_API_KEY, OPENAI_MODEL, MUP_AGENT_PROVIDER
+`;
+
+// ---- Utilities ----
+
+function openBrowser(url: string): void {
+  const cmd = process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
+  exec(cmd, () => {});
+}
+
+async function findAvailablePort(startPort: number): Promise<number> {
+  for (let port = startPort; port <= 65535 && port < startPort + CONFIG.portScanRange; port++) {
+    const available = await new Promise<boolean>((resolve) => {
+      const server = net.createServer();
+      server.once("error", () => resolve(false));
+      server.once("listening", () => { server.close(() => resolve(true)); });
+      server.listen(port, "127.0.0.1");
+    });
+    if (available) return port;
+  }
+  throw new StartupError(`No available port starting at ${startPort}`);
+}
+
+// ---- Browser events (the same wiring the MCP entry does, minus hot reload and folder switching) ----
+
+function setupBrowserEvents(bridge: UiBridge, manager: MupManager, ws: WorkspaceManager, sendLoadMup: SendLoadMupFn): void {
+  bridge.typedOn("browser-ready", () => { ws.sendRestoredState(bridge); });
+
+  bridge.typedOn("activate-mup", (mupId) => {
+    const mup = manager.activate(mupId);
+    if (mup) { sendLoadMup(mupId, mup); ws.markMetadataDirty(); log(`Activated: ${mup.manifest.name}`); }
+  });
+
+  bridge.typedOn("deactivate-mup", (mupId) => {
+    manager.deactivate(mupId);
+    ws.onMupDeactivated(mupId);
+    log(`Deactivated: ${mupId}`);
+  });
+
+  bridge.typedOn("new-instance", (baseMupId, customName) => {
+    const mup = manager.activateInstance(baseMupId);
+    if (mup) {
+      if (customName) { mup.manifest.name = customName; ws.customNames[mup.manifest.id] = customName; }
+      sendLoadMup(mup.manifest.id, mup); ws.markMetadataDirty();
+      log(`New instance: ${mup.manifest.name} (${mup.manifest.id})`);
+    }
+  });
+
+  bridge.typedOn("load-folder", (mups) => {
+    for (const { html, fileName } of mups) {
+      try { manager.scanFromHtml(html, fileName); }
+      catch (err: unknown) { log(`Skipping ${fileName}: ${(err as Error).message}`); }
+    }
+    bridge.sendRaw({ type: "mup-catalog", catalog: bridge.buildCatalogSummary() });
+  });
+
+  bridge.typedOn("register-and-activate", (mupId, html, fileName) => {
+    try {
+      const manifest = manager.parseManifest(html, fileName);
+      manifest.id = mupId;
+      if (!manager.getCatalog().find((e) => e.manifest.id === mupId)) manager.loadFromHtml(html, fileName);
+      else manager.activate(mupId);
+      const mup = manager.get(mupId);
+      if (mup) { sendLoadMup(mupId, mup); ws.markMetadataDirty(); log(`Registered + activated: ${manifest.name}`); }
+    } catch (err: unknown) { log(`Failed to register: ${(err as Error).message}`); }
+  });
+
+  bridge.typedOn("save-grid-layout", (layout) => { if (Array.isArray(layout)) { ws.gridLayout = layout; ws.markMetadataDirty(); } });
+  bridge.typedOn("rename-mup", (mupId, newName) => { if (mupId && newName) { ws.customNames[mupId] = newName; ws.markMetadataDirty(); log(`Renamed: ${mupId} -> ${newName}`); } });
+  bridge.typedOn("browser-disconnected", () => { ws.flushSave(); log("Saved on disconnect"); });
+  bridge.typedOn("flush-save", () => { ws.flushSave(); bridge.sendRaw({ type: "auto-saved" }); });
+  bridge.typedOn("rename-workspace", (name) => { ws.name = name; ws.markMetadataDirty(); });
+}
+
+// ---- Main ----
+
+export async function main(argv: string[] = process.argv.slice(2)): Promise<void> {
+  const cli = parseAgentArgs(argv);
+  if (cli.help) { console.error(HELP); return; }
+
+  if (!cli.noEnvFile) {
+    const loaded = loadEnvFiles(defaultEnvFiles());
+    if (loaded.files.length > 0) log(`Loaded ${loaded.applied.length} variable(s) from: ${loaded.files.join(", ")}`);
+  }
+  const providerName = resolveProviderName(cli.provider, process.env);
+  const provider = createProvider(providerName, process.env);
+
+  const mupFiles: string[] = [];
+  const mupsDirs: string[] = [];
+  for (const dir of cli.mupsDirs) {
+    if (!fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) { log(`Directory not found (skipped): ${dir}`); continue; }
+    mupFiles.push(...scanHtmlFiles(dir));
+    mupsDirs.push(dir);
+  }
+  const workspaceRoot = path.resolve(process.cwd());
+  if (mupsDirs.length === 0) {
+    const savedPath = WorkspaceManager.getSavedMupsPath(workspaceRoot);
+    if (savedPath && fs.existsSync(savedPath)) {
+      mupFiles.push(...scanHtmlFiles(savedPath));
+      mupsDirs.push(savedPath);
+      log(`Restored MUP source: ${savedPath}`);
+    } else {
+      log("No MUP source configured. Pass --mups-dir <dir>.");
+    }
+  }
+
+  // --- Manager ---
+  const manager = new MupManager();
+
+  // Built-in Chat system MUP, identical to the MCP entry.
+  // NOTE: Chat functions are implemented in ui/chat.js (handleChatFunctionCall).
+  manager.registerSystemMup({
+    protocol: "mup/2026-03-17",
+    id: "mup-chat",
+    name: "Chat",
+    version: "1.0.0",
+    description: "Chat with the LLM. User types messages, LLM responds via sendMessage. Supports markdown rendering in assistant messages.",
+    functions: [
+      { name: "sendMessage", description: "Send a message to display in the chat as the assistant. Supports markdown formatting.", inputSchema: { type: "object", properties: { text: { type: "string", description: "Message text to display (supports markdown)" } }, required: ["text"] } },
+      { name: "getHistory", description: "Get the full chat message history for the current session", inputSchema: { type: "object", properties: {} } },
+      { name: "clearHistory", description: "Archive current messages and clear the chat", inputSchema: { type: "object", properties: {} } },
+      { name: "resume", description: "Resume the most recent archived chat session, restoring its messages to the display", inputSchema: { type: "object", properties: {} } },
+      { name: "listHistory", description: "List archived chat sessions with date, preview, and message count", inputSchema: { type: "object", properties: {} } },
+      { name: "loadSession", description: "Load a specific archived chat session by its ID", inputSchema: { type: "object", properties: { id: { type: "string", description: "The session ID to load" } }, required: ["id"] } },
+    ],
+    notifications: { level: "immediate", overridable: false },
+  });
+
+  for (const file of mupFiles) {
+    try { const m = manager.scanFile(file); log(`Scanned: ${m.name} (${m.id})`); }
+    catch (err: unknown) { log(`Skip ${file}: ${(err as Error).message}`); }
+  }
+
+  const serverFolderTree: FolderTreeNode[] = [];
+  for (const dir of mupsDirs) serverFolderTree.push(...buildFolderTree(dir, manager));
+
+  const port = await findAvailablePort(cli.port);
+
+  // --- Workspace: restore BEFORE the bridge starts (avoid a race with reconnecting browsers) ---
+  const ws = new WorkspaceManager(manager, workspaceRoot);
+  if (mupsDirs.length > 0) ws.mupsPath = mupsDirs[0];
+  const restored = ws.restoreFromDisk();
+  if (restored.length > 0) log(`Restored: ${restored.join(", ")}`);
+
+  const bridge = new UiBridge(manager, port);
+  bridge.folderTree = serverFolderTree;
+  bridge.folderPath = mupsDirs.length > 0 ? mupsDirs[0] : "";
+  await bridge.start();
+  ws.setBridge(bridge);
+
+  const sendLoadMup: SendLoadMupFn = (_mupId, mup) => {
+    bridge.sendRaw({ type: "load-mup", mupId: mup.manifest.id, html: mup.html, manifest: mup.manifest });
+  };
+  setupBrowserEvents(bridge, manager, ws, sendLoadMup);
+
+  function gracefulShutdown() { ws.flushSave(); log("Saved on shutdown"); process.exit(0); }
+  process.on("SIGINT", gracefulShutdown);
+  process.on("SIGTERM", gracefulShutdown);
+  setInterval(() => ws.autoSave(), CONFIG.autoSaveIntervalMs);
+
+  // --- Agent ---
+  const maxResultChars = Number(process.env.MUP_AGENT_MAX_RESULT_CHARS);
+  const toolHost = new ToolHost({
+    manager, bridge,
+    onActivated: () => ws.markMetadataDirty(),
+    onCall: (mupId, fn, args, text) => { ws.addCallHistory(mupId, fn, args, text); ws.markMetadataDirty(); },
+    maxResultChars: Number.isFinite(maxResultChars) && maxResultChars > 0 ? maxResultChars : DEFAULT_MAX_RESULT_CHARS,
+  });
+  const agent = new Agent({ provider, tools: toolHost, manager, systemPrompt: () => buildSystemPrompt(manager), log });
+
+  // While the host speaks, the microphone may hear it: the Voice panel's interactions must not start a new turn.
+  // (sendMessage causes no chat interaction, and a user message typed meanwhile must never be dropped.)
+  let hostCallMupId: string | null = null;
+  const toChat = async (text: string) => {
+    const r = await bridge.callFunction("mup-chat", "sendMessage", { text });
+    if (r.isError) log(`Could not deliver chat message: ${r.content.map((c) => c.text ?? "").join(" ")}`);
+  };
+  const speak = async (text: string) => {
+    for (const chunk of splitForSpeech(text)) {
+      hostCallMupId = "mup-voice";
+      let r;
+      try { r = await bridge.callFunction("mup-voice", "speak", { text: chunk }); }
+      finally { hostCallMupId = null; }
+      if (r.isError) { log(`Could not speak (is the Voice panel open?): ${r.content.map((c) => c.text ?? "").join(" ")}`); return; }
+    }
+  };
+  agent.hooks = {
+    onTurnStart: () => { bridge.sendRaw({ type: "thinking", active: true }); },
+    onText: async (text, { input, final }) => {
+      await toChat(text);
+      if (final && input.source === "voice") await speak(text);
+      else if (!final) bridge.sendRaw({ type: "thinking", active: true }); // sendMessage renders below the indicator; put it back at the bottom
+    },
+    onTurnEnd: () => { if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false }); },
+  };
+
+  // --- Interactions that start a turn ---
+  const submit = (input: TurnInput) => { void agent.submit(input); };
+  const panelTimers = new Map<string, { timer: ReturnType<typeof setTimeout>; summaries: string[] }>();
+
+  bridge.typedOn("interaction", (mupId, action, summary, data) => {
+    const route = routeInteraction({ mupId, action, summary, data }, {
+      activeCallMupId: toolHost.activeCallMupId ?? hostCallMupId,
+      level: manager.getNotificationLevel(mupId),
+    });
+    switch (route.type) {
+      case "ignore": return;
+      case "notice": void toChat(route.text); return;
+      case "turn":
+        if (route.thinking) bridge.sendRaw({ type: "thinking", active: true });
+        submit(route.input);
+        return;
+      case "panel": {
+        // Batch rapid interactions from one panel into a single turn (same debounce as the MCP entry).
+        const pending = panelTimers.get(mupId) ?? { timer: undefined as unknown as ReturnType<typeof setTimeout>, summaries: [] };
+        clearTimeout(pending.timer);
+        pending.summaries.push(route.summary);
+        pending.timer = setTimeout(() => {
+          panelTimers.delete(mupId);
+          const name = manager.get(mupId)?.manifest.name ?? mupId;
+          submit({ text: `[${name}] User: ${pending.summaries.slice(-5).join(" | ")}`, source: "panel" });
+        }, CONFIG.channelDebounceMs);
+        panelTimers.set(mupId, pending);
+      }
+    }
+  });
+
+  // --- Browser auto-open ---
+  if (!cli.noOpen) {
+    const openTimer = setTimeout(() => { if (!bridge.isConnected()) openBrowser(`http://localhost:${port}`); }, CONFIG.browserOpenDelayMs);
+    bridge.typedOnce("browser-connected", () => clearTimeout(openTimer));
+  }
+
+  log(`Agent host running with provider "${provider.name}" (model ${provider.model}). UI panel on port ${port}: http://localhost:${port}  ${manager.getCatalog().length} MUPs loaded. Workspace: ${workspaceRoot}`);
+}
+
+function isEntryPoint(): boolean {
+  try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch { return false; }
+}
+
+if (isEntryPoint()) {
+  main().catch((err) => {
+    if (err instanceof StartupError) console.error(`${TAG} ${err.message}`);
+    else console.error(`${TAG} Fatal:`, err);
+    process.exit(1);
+  });
+}

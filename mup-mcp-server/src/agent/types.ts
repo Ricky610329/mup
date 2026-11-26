@@ -1,0 +1,68 @@
+// ---- Provider-neutral conversation types for the standalone agent host ----
+
+/** A tool as offered to the model (vendor adapters convert this to their own format). */
+export interface ToolDef {
+  name: string;
+  description: string;
+  /** JSON Schema for the arguments (always an object schema). */
+  inputSchema: Record<string, unknown>;
+}
+
+/** A tool call requested by the model. */
+export interface ToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  /** Set when the vendor payload carried arguments that could not be parsed as a JSON object. */
+  argsError?: string;
+}
+
+export interface ImagePart { type: "image"; mimeType: string; data: string }
+export interface TextPart { type: "text"; text: string }
+export type ToolResultPart = TextPart | ImagePart;
+
+/** The outcome of one tool call, as fed back to the model. */
+export interface ToolResult {
+  callId: string;
+  name: string;
+  content: ToolResultPart[];
+  isError: boolean;
+}
+
+export type Message =
+  | { role: "user"; text: string }
+  | {
+      role: "assistant";
+      text: string;
+      toolCalls: ToolCall[];
+      /**
+       * Vendor-opaque payload of the assistant turn (Anthropic content blocks incl. signed thinking,
+       * OpenAI output items incl. reasoning). Replayed verbatim by the same adapter; never inspected elsewhere.
+       */
+      raw?: unknown;
+    }
+  | { role: "tool"; results: ToolResult[] };
+
+export type StopReason = "end" | "tool_use" | "max_tokens" | "refusal" | "other";
+
+export interface ProviderRequest {
+  system: string;
+  tools: ToolDef[];
+  messages: Message[];
+}
+
+export interface ProviderResponse {
+  text: string;
+  toolCalls: ToolCall[];
+  stopReason: StopReason;
+  raw?: unknown;
+}
+
+export interface Provider {
+  readonly name: string;
+  readonly model: string;
+  complete(request: ProviderRequest): Promise<ProviderResponse>;
+}
+
+export type ProviderName = "anthropic" | "openai" | "fake";
+export const PROVIDER_NAMES: readonly ProviderName[] = ["anthropic", "openai", "fake"];

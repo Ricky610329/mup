@@ -27,7 +27,8 @@
   ],
   "mcpName": "io.github.Ricky610329/mup",
   "bin": {
-    "mup-mcp-server": "dist/index.js"
+    "mup-mcp-server": "dist/index.js",
+    "mup-agent": "dist/agent/main.js"
   },
   "files": [
     "dist",
@@ -38,12 +39,15 @@
     "build": "tsc",
     "prepare": "npm run build",
     "start": "node dist/index.js",
+    "agent": "node dist/agent/main.js",
     "pretest": "npm run build",
     "test": "node --test dist/__tests__/*.test.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
     "@modelcontextprotocol/sdk": "^1.12.1",
     "dompurify": "^3.4.14",
+    "openai": "^7.65.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {

@@ -1,0 +1,260 @@
+import type { MupManager } from "../manager.js";
+import type { ToolExecution } from "./tools.js";
+import type { Message, Provider, ToolCall, ToolDef, ToolResult, ToolResultPart } from "./types.js";
+
+export const MAX_ITERATIONS = 25;
+/** Rough budget for the replayed history (chars/4 estimate). Pruning only ever drops whole old turns. */
+export const DEFAULT_MAX_CONTEXT_TOKENS = 100_000;
+/** Panels whose interactions are handled by the host itself and never reported as "panel activity". */
+const HOST_HANDLED_PANELS = new Set(["mup-chat", "mup-voice"]);
+
+export interface TurnInput {
+  /** Text handed to the model as the user message. */
+  text: string;
+  source: "chat" | "voice" | "panel";
+}
+
+export interface TurnOutcome {
+  /** Every non-empty assistant text delivered during the turn, in order. */
+  texts: string[];
+  iterations: number;
+  hitCap: boolean;
+  error?: string;
+}
+
+export interface TextInfo {
+  input: TurnInput;
+  /** True for the text that ends the turn (a reply with no tool calls, or a cap/error notice). */
+  final: boolean;
+}
+
+export interface AgentHooks {
+  onTurnStart?(input: TurnInput): void | Promise<void>;
+  onText?(text: string, info: TextInfo): void | Promise<void>;
+  onTurnEnd?(input: TurnInput, outcome: TurnOutcome): void | Promise<void>;
+}
+
+export interface AgentDeps {
+  provider: Provider;
+  tools: { buildTools(): ToolDef[]; execute(call: ToolCall): Promise<ToolExecution> };
+  manager: Pick<MupManager, "drainEvents" | "getNotificationLevel">;
+  systemPrompt: () => string;
+  maxIterations?: number;
+  maxContextTokens?: number;
+  log?: (message: string) => void;
+}
+
+interface PanelNote { mupName: string; action: string; summary: string }
+
+export function estimateTokens(messages: Message[]): number {
+  let chars = 0;
+  let images = 0;
+  const parts = (ps: ToolResultPart[]) => { for (const p of ps) { if (p.type === "text") chars += p.text.length; else images++; } };
+  for (const m of messages) {
+    if (m.role === "user") chars += m.text.length;
+    else if (m.role === "assistant") { chars += m.text.length; for (const c of m.toolCalls) chars += c.name.length + JSON.stringify(c.args).length; }
+    else for (const r of m.results) parts(r.content);
+  }
+  return Math.ceil(chars / 4) + images * 1500;
+}
+
+/**
+ * Drop whole turns (a turn starts at a user message) from the front until the estimate fits.
+ * Because every tool call is answered inside its own turn, a call is never separated from its result.
+ * The newest turn is always kept.
+ */
+export function pruneHistory(history: Message[], maxTokens: number): Message[] {
+  let start = 0;
+  const starts: number[] = [];
+  history.forEach((m, i) => { if (m.role === "user") starts.push(i); });
+  let k = 0;
+  while (k < starts.length - 1 && estimateTokens(history.slice(start)) > maxTokens) { k++; start = starts[k]; }
+  return start === 0 ? history : history.slice(start);
+}
+
+export function formatPanelNote(notes: PanelNote[], maxLines = 12): string {
+  if (notes.length === 0) return "";
+  const groups = new Map<string, { mupName: string; action: string; count: number; last: string }>();
+  for (const n of notes) {
+    const key = `${n.mupName}|${n.action}`;
+    const g = groups.get(key);
+    if (g) { g.count++; g.last = n.summary; } else groups.set(key, { mupName: n.mupName, action: n.action, count: 1, last: n.summary });
+  }
+  const clip = (s: string) => (s.length > 160 ? s.slice(0, 157) + "..." : s);
+  const lines = Array.from(groups.values()).map((g) =>
+    g.count === 1 ? `[${g.mupName}] ${g.action}: ${clip(g.last)}` : `[${g.mupName}] ${g.action} (${g.count}x, latest: ${clip(g.last)})`);
+  const shown = lines.slice(0, maxLines);
+  if (lines.length > shown.length) shown.push(`... and ${lines.length - shown.length} more`);
+  return "[Panel activity since your last step]\n" + shown.join("\n");
+}
+
+const errText = (e: unknown): string => {
+  const msg = e instanceof Error ? e.message : String(e);
+  return msg.length > 400 ? msg.slice(0, 397) + "..." : msg;
+};
+
+export class Agent {
+  readonly history: Message[] = [];
+  hooks: AgentHooks = {};
+
+  private queue: Array<{ input: TurnInput; resolve: (o: TurnOutcome) => void }> = [];
+  private running = false;
+  private notes: PanelNote[] = [];
+  private readonly maxIterations: number;
+  private readonly maxContextTokens: number;
+
+  constructor(private deps: AgentDeps) {
+    this.maxIterations = deps.maxIterations ?? MAX_ITERATIONS;
+    this.maxContextTokens = deps.maxContextTokens ?? DEFAULT_MAX_CONTEXT_TOKENS;
+  }
+
+  get busy(): boolean { return this.running; }
+  get queued(): number { return this.queue.length; }
+
+  /** Queue a turn. Turns run one at a time, in arrival order; resolves when this turn has finished. */
+  submit(input: TurnInput): Promise<TurnOutcome> {
+    return new Promise((resolve) => {
+      this.queue.push({ input, resolve });
+      void this.pump();
+    });
+  }
+
+  private async pump(): Promise<void> {
+    if (this.running) return;
+    this.running = true;
+    try {
+      for (let job = this.queue.shift(); job; job = this.queue.shift()) {
+        job.resolve(await this.runTurn(job.input));
+      }
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private log(message: string): void { this.deps.log?.(message); }
+
+  private async emit(text: string, input: TurnInput, final: boolean, outcome: TurnOutcome): Promise<void> {
+    if (!text.trim()) return;
+    outcome.texts.push(text);
+    try { await this.hooks.onText?.(text, { input, final }); }
+    catch (err) { this.log(`onText hook failed: ${errText(err)}`); }
+  }
+
+  // ---- Panel activity ----
+
+  /**
+   * Move queued panel interactions into the note buffer. Only `notify`-level panels are reported
+   * (immediate ones start their own turn, silent ones are ignored, chat/voice are handled by the host),
+   * and interactions that the call on `excludeMupId` itself caused (timestamp >= echoSince) are suppressed.
+   */
+  collectEvents(excludeMupId?: string, echoSince = 0): void {
+    for (const e of this.deps.manager.drainEvents()) {
+      if (HOST_HANDLED_PANELS.has(e.mupId)) continue;
+      if (excludeMupId && e.mupId === excludeMupId && e.timestamp >= echoSince) continue;
+      if (this.deps.manager.getNotificationLevel(e.mupId) !== "notify") continue;
+      this.notes.push({ mupName: e.mupName, action: e.action, summary: e.summary });
+    }
+  }
+
+  private takeNote(): string {
+    const note = formatPanelNote(this.notes);
+    this.notes = [];
+    return note;
+  }
+
+  // ---- One turn ----
+
+  private async runTurn(input: TurnInput): Promise<TurnOutcome> {
+    const outcome: TurnOutcome = { texts: [], iterations: 0, hitCap: false };
+    try { await this.hooks.onTurnStart?.(input); } catch (err) { this.log(`onTurnStart hook failed: ${errText(err)}`); }
+    try {
+      await this.loop(input, outcome);
+    } catch (err) {
+      // Defensive: nothing in the loop is expected to throw (provider and tool errors are handled inside).
+      outcome.error = errText(err);
+      this.log(`Turn failed unexpectedly: ${outcome.error}`);
+      await this.emit(`Something went wrong: ${outcome.error}`, input, true, outcome);
+    }
+    try { await this.hooks.onTurnEnd?.(input, outcome); } catch (err) { this.log(`onTurnEnd hook failed: ${errText(err)}`); }
+    return outcome;
+  }
+
+  private async loop(input: TurnInput, outcome: TurnOutcome): Promise<void> {
+    const { provider, tools } = this.deps;
+
+    const kept = pruneHistory(this.history, this.maxContextTokens);
+    if (kept.length !== this.history.length) {
+      this.log(`Context pruned: ${this.history.length} -> ${kept.length} messages`);
+      this.history.splice(0, this.history.length - kept.length);
+    }
+
+    this.collectEvents();
+    const note = this.takeNote();
+    this.history.push({ role: "user", text: note ? `${input.text}\n\n${note}` : input.text });
+
+    for (let i = 1; i <= this.maxIterations; i++) {
+      outcome.iterations = i;
+      let response;
+      try {
+        response = await provider.complete({ system: this.deps.systemPrompt(), tools: tools.buildTools(), messages: this.history.slice() });
+      } catch (err) {
+        outcome.error = errText(err);
+        this.log(`Provider error: ${outcome.error}`);
+        await this.emit(`The model request failed: ${outcome.error}`, input, true, outcome);
+        return;
+      }
+
+      if (response.stopReason === "refusal") {
+        // Discard the declined response (its tool calls were never run).
+        await this.emit(response.text || "The model declined to continue with this request.", input, true, outcome);
+        return;
+      }
+
+      const calls = response.toolCalls;
+      if (response.text || calls.length > 0) {
+        this.history.push({ role: "assistant", text: response.text, toolCalls: calls, raw: response.raw });
+      }
+
+      if (calls.length === 0) {
+        const cut = response.stopReason === "max_tokens" ? "\n\n(The reply was cut off by the output limit.)" : "";
+        // A voice utterance the model chose not to answer yields no reply at all.
+        if (response.text || input.source !== "voice") {
+          await this.emit(response.text ? response.text + cut : "(The model returned an empty reply.)", input, true, outcome);
+        }
+        return;
+      }
+
+      if (response.text) await this.emit(response.text, input, false, outcome);
+
+      const results: ToolResult[] = [];
+      for (const call of calls) results.push(await this.runTool(call, response.stopReason === "max_tokens"));
+
+      this.collectEvents();
+      const note2 = this.takeNote();
+      if (note2) results[results.length - 1].content.push({ type: "text", text: note2 });
+      this.history.push({ role: "tool", results });
+    }
+
+    outcome.hitCap = true;
+    await this.emit(
+      `已達單次回合的步數上限（${this.maxIterations} 步），先停在這裡；需要的話請告訴我繼續。\n(Stopped after ${this.maxIterations} steps in one turn; tell me to continue if you want me to go on.)`,
+      input, true, outcome);
+  }
+
+  private async runTool(call: ToolCall, truncated: boolean): Promise<ToolResult> {
+    const base = { callId: call.id, name: call.name };
+    if (truncated) {
+      return { ...base, isError: true, content: [{ type: "text", text: "Not run: your reply was cut off by the output limit before this call was complete. Retry with shorter arguments." }] };
+    }
+    const startedAt = Date.now();
+    let exec: ToolExecution;
+    try {
+      exec = await this.deps.tools.execute(call);
+    } catch (err) {
+      exec = { isError: true, content: [{ type: "text", text: `Tool "${call.name}" failed: ${errText(err)}` }] };
+    }
+    // The panel we just called echoes our own action back as an interaction; do not tell the model about that.
+    this.collectEvents(exec.mupId, startedAt);
+    return { ...base, isError: exec.isError, content: exec.content.length > 0 ? exec.content : [{ type: "text", text: "(no output)" }] };
+  }
+}

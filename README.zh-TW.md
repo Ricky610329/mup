@@ -108,6 +108,21 @@ cd mup/mup-mcp-server
 npm install && npm run build
 ```
 
+## 獨立 Agent
+
+`mup-agent` 是不需要 MCP client 的主機：它直接呼叫 Anthropic 或 OpenAI API，你在 dashboard 內建的 Chat 面板和它對話。
+
+```bash
+cp .env.example .env     # 填入所選 provider 的 key（與 model）
+npm run setup            # 只需一次
+npm run agent            # 編譯並以 ./mups 啟動，瀏覽器會自動開啟 dashboard
+```
+
+- 用 `.env` 的 `MUP_AGENT_PROVIDER=anthropic|openai|fake` 或 `npm run agent -- --provider fake` 選擇 provider（命令列優先）。`fake` 是離線的腳本化 provider，不需要 key。
+- `anthropic` 需要 `ANTHROPIC_API_KEY`（`ANTHROPIC_MODEL` 可省略）；`openai` 需要 `OPENAI_API_KEY` 與 `OPENAI_MODEL`（沒有預設 model）。
+- `.env` 先讀目前目錄，再讀專案根目錄；已存在的環境變數不會被覆蓋。`.env` 已被 git 忽略。
+- 其他選項：`--port <n>`、`--no-open`、`--mups-dir <dir>`（可重複）、`--no-env-file`。
+
 ## 開發與專案結構
 
 需要 Node.js 22.13 以上。在專案根目錄執行：

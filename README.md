@@ -109,6 +109,21 @@ cd mup/mup-mcp-server
 npm install && npm run build
 ```
 
+## Standalone agent
+
+`mup-agent` is a host that needs no MCP client: it talks to the Anthropic or OpenAI API directly, and you chat with it in the dashboard's Chat panel.
+
+```bash
+cp .env.example .env     # then fill in the key (and model) for the provider you use
+npm run setup            # once
+npm run agent            # builds and starts it with ./mups; the dashboard opens in your browser
+```
+
+- Pick the provider with `MUP_AGENT_PROVIDER=anthropic|openai|fake` in `.env` or `npm run agent -- --provider fake` (the CLI wins). `fake` is a scripted offline provider that needs no key.
+- `ANTHROPIC_API_KEY` is required for `anthropic` (`ANTHROPIC_MODEL` is optional). `OPENAI_API_KEY` and `OPENAI_MODEL` are both required for `openai`.
+- `.env` is read from the current directory, then the repository root; real environment variables are never overridden. `.env` is git-ignored.
+- Other options: `--port <n>`, `--no-open`, `--mups-dir <dir>` (repeatable), `--no-env-file`.
+
 ## Development
 
 Requires Node.js 22.13 or newer. From the repository root:

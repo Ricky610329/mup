@@ -8,6 +8,7 @@
     "setup": "npm ci --prefix mup-mcp-server && npm ci --prefix mup-mini-mcp-server",
     "build": "npm run build --prefix mup-mcp-server && npm run build --prefix mup-mini-mcp-server",
     "test": "npm test --prefix mup-mcp-server && npm test --prefix mup-mini-mcp-server && npm run check",
-    "check": "node scripts/check-project.mjs"
+    "check": "node scripts/check-project.mjs",
+    "agent": "npm run build --prefix mup-mcp-server && node mup-mcp-server/dist/agent/main.js --mups-dir mups"
   }
 }
