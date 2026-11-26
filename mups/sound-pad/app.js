@@ -725,8 +725,10 @@ function popCue(c) {
 // ---------------------------------------------------------------- 6. UI
 const $ = (id) => document.getElementById(id);
 const els = {
-  toolbar: $('toolbar'), play: $('playBtn'), playLabel: $('playLabel'), bpmInput: $('bpmInput'), swing: $('swingSlider'), loop: $('loopBtn'), clear: $('clearBtn'),
-  vol: $('volSlider'), pos: $('posInfo'), meter: $('meter'), tlTrack: $('tlTrack'), tlHead: $('tlHead'), seq: $('seq'), lanes: $('lanes'), pads: $('padGrid'), toast: $('toast'), toastText: $('toastText')
+  play: $('playBtn'), playLabel: $('playLabel'), bpmInput: $('bpmInput'), swing: $('swingSlider'), loop: $('loopBtn'), clear: $('clearBtn'),
+  vol: $('volSlider'), meter: $('meter'), tlTrack: $('tlTrack'), tlHead: $('tlHead'), seq: $('seq'), lanes: $('lanes'), pads: $('padGrid'),
+  statusLine: $('statusLine'), statusText: $('statusText'), tempoBox: $('tempoBox'), swingBox: $('swingBox'), volBox: $('volBox'), swingVal: $('swingVal'), volVal: $('volVal'),
+  more: $('moreBtn'), menu: $('menu'), laneMenu: $('laneMenu'), menuSwing: $('menuSwing'), menuVol: $('menuVol'), menuLoop: $('menuLoop'), padToggle: $('padToggle')
 };
 const padEls = {};
 const meterSegs = [...els.meter.children];
@@ -734,6 +736,58 @@ let secEls = [];       // timeline blocks by order index
 let laneEls = {};      // pad -> {row, cells:[]}
 let phEl = null;
 let aiTimer = null;
+let rulerEls = [], rulerBase = 0, rulerCur = -1;   // bar numbers above the grid
+let callerLlm = false;                              // true while a model call is being handled: only then does the panel draw the AI's mark
+
+// ---- status line (one 24px line; a note about the model's last action replaces it for 4 s)
+let statusNote = null, statusNoteMark = false, statusNoteTimer = null, statusKey = '';
+const sn = (n) => ({ n });
+function baseStatus() {
+  if (!song.sections.length) return ['尚未編寫節奏'];
+  const total = totalBars();
+  if (tr.playing && tr.cur) return ['播放中，第 ', sn(currentBar()), ' 小節，共 ', sn(total), ' 小節，', tr.cur.name];
+  return ['共 ', sn(total), ' 小節，', sn(song.order.length), ' 個段落'];
+}
+function renderStatus() {
+  const parts = statusNote !== null ? [statusNote] : baseStatus();
+  const key = (statusNote !== null ? 'n' : 'b') + JSON.stringify(parts);
+  if (key === statusKey) return;
+  statusKey = key;
+  els.statusLine.classList.toggle('note', statusNote !== null && statusNoteMark);
+  const box = els.statusText; box.textContent = '';
+  for (const p of parts) {
+    if (typeof p === 'string') box.appendChild(document.createTextNode(p));
+    else { const s = document.createElement('span'); s.className = 'num'; s.textContent = String(p.n); box.appendChild(s); }
+  }
+}
+function setStatus(text, mark) {
+  statusNote = text; statusNoteMark = !!mark; statusKey = '';
+  clearTimeout(statusNoteTimer);
+  statusNoteTimer = setTimeout(() => { statusNote = null; renderStatus(); }, 4000);
+  renderStatus();
+}
+// restart the highlighter animation on the given elements
+function restartMark(list) {
+  list.forEach((e) => e.classList.remove('ai-new'));
+  void els.seq.offsetWidth;
+  list.forEach((e) => e.classList.add('ai-new'));
+}
+function readoutSync() {
+  els.swingVal.textContent = Math.round(+els.swing.value) + '%';
+  els.volVal.textContent = Math.round(+els.vol.value) + '%';
+  els.menuSwing.value = els.swing.value; els.menuVol.value = els.vol.value;
+  els.menuLoop.setAttribute('aria-checked', String(!!song.loop));
+}
+
+// ---- pads strip: open while there is nothing else to look at, or when the panel is tall enough; the person can override
+let padsOverride = null;
+function padsOpen() { return padsOverride !== null ? padsOverride : (!song.sections.length || window.innerHeight >= 440); }
+function applyPadsOpen() {
+  const open = padsOpen();
+  document.body.classList.toggle('pads-shut', !open);
+  els.padToggle.textContent = open ? '收合打擊墊' : '展開打擊墊';
+  els.padToggle.setAttribute('aria-expanded', String(open));
+}
 
 function applyColors() {
   for (const pad of PAD_NAMES) {
@@ -746,7 +800,7 @@ function applyColors() {
 function buildPads() {
   for (const name of PAD_NAMES) {
     const el = document.createElement('button');
-    el.type = 'button'; el.className = 'pad'; el.dataset.pad = name; el.setAttribute('aria-label', `${name} pad`);
+    el.type = 'button'; el.className = 'pad'; el.dataset.pad = name; el.setAttribute('aria-label', `${name} 打擊墊`);
     el.innerHTML = `<span class="led"></span><span class="name">${name}</span>`;
     el.addEventListener('pointerdown', (e) => { if (e.button !== undefined && e.button > 0) return; e.preventDefault(); el.classList.add('pressed'); userTapPad(name); });
     const up = () => el.classList.remove('pressed');
@@ -769,15 +823,21 @@ function flashPad(name, ms) {
 }
 function setPlayUI(playing) {
   els.play.classList.toggle('playing', playing);
-  els.play.setAttribute('aria-label', playing ? 'Stop' : 'Play');
-  els.playLabel.textContent = playing ? 'Stop' : 'Play';
+  els.play.setAttribute('aria-label', playing ? '停止' : '播放');
+  els.playLabel.textContent = playing ? '停止' : '播放';
   updatePosText();
 }
-function updatePosText() {
-  const total = totalBars();
-  if (!song.order.length) { els.pos.textContent = ''; return; }
-  if (tr.playing && tr.cur) els.pos.textContent = `Bar ${currentBar()}/${total} · ${tr.cur.name}`;
-  else els.pos.textContent = `${total} bars`;
+function updatePosText() { renderStatus(); updateRulerCur(); }
+// the bar being played is shown in the ruler above the grid (bar numbers count the whole song)
+function updateRulerCur() {
+  const c = tr.playing ? tr.cur : null;
+  const first = laneEls[Object.keys(laneEls)[0]];
+  let want = -1;
+  if (c && first && first.sec.name === c.name) want = Math.floor(c.step / c.spb);
+  if (want === rulerCur) return;
+  if (rulerEls[rulerCur]) rulerEls[rulerCur].classList.remove('cur');
+  rulerCur = want;
+  if (rulerEls[want]) rulerEls[want].classList.add('cur');
 }
 function markNow(c) {
   secEls.forEach((e, i) => e.classList.toggle('now', i === c.oi));
@@ -789,15 +849,16 @@ function hidePlayheads() { els.tlHead.classList.remove('show'); if (phEl) phEl.c
 
 function renderTimeline() {
   els.tlTrack.innerHTML = ''; secEls = [];
+  document.body.classList.toggle('one-sec', song.order.length <= 1);
   song.order.forEach((nm, oi) => {
     const sec = getSection(nm); if (!sec) return;
-    const idx = song.sections.indexOf(sec);
     const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tl-sec' + (sec.name === viewName ? ' view' : '');
-    b.style.flex = `${sec.bars} 1 0`; b.style.setProperty('--sc', SEC_COLORS[idx % SEC_COLORS.length]);
-    b.innerHTML = `<span></span><small>${plural(sec.bars, 'bar')}</small>`;
+    b.type = 'button'; b.className = 'sec' + (sec.name === viewName ? ' view' : '');
+    b.style.flex = `${sec.bars} 1 0`;
+    b.innerHTML = '<span class="sec-name"></span><span class="sec-bars"><span class="num"></span><span class="u"> 小節</span></span>';
     b.firstChild.textContent = sec.name;
-    b.title = `${sec.name}: ${sec.bars} bar${sec.bars > 1 ? 's' : ''}`;
+    b.querySelector('.sec-bars .num').textContent = String(sec.bars);
+    b.title = `${sec.name}，${sec.bars} 小節`;
     b.addEventListener('click', () => { viewName = sec.name; followPlay = false; renderTimeline(); renderLanes(); });
     els.tlTrack.appendChild(b);
     secEls[oi] = b;
@@ -805,20 +866,64 @@ function renderTimeline() {
 }
 function viewSection() { return getSection(viewName) || song.sections[0] || null; }
 function fitLaneHeight() {
-  const n = Object.keys(laneEls).length + 1;
+  const n = Object.keys(laneEls).length;
   const h = els.lanes.clientHeight;
   if (!h) return;
-  const lh = Math.max(11, Math.min(38, Math.floor((h - 2 * n) / n)));
+  const lh = Math.max(18, Math.min(48, Math.floor((h - 22 - 40) / Math.max(1, n))));
   els.lanes.style.setProperty('--lane-h', lh + 'px');
   if (phEl) { const rows = els.lanes.querySelectorAll('.lane'); const last = rows[rows.length - 1]; phEl.style.height = (last ? last.offsetTop + last.offsetHeight : h) + 'px'; }
 }
+// open a floating menu next to its button, kept inside the panel
+function placeMenu(menu, btn, alignRight) {
+  menu.classList.add('open');
+  const b = btn.getBoundingClientRect(), mw = menu.offsetWidth, mh = menu.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  let x = alignRight ? b.right - mw : b.left;
+  x = Math.max(4, Math.min(x, vw - mw - 4));
+  let y = b.bottom + 4;
+  if (y + mh > vh - 4) y = b.top - mh - 4;
+  y = Math.max(4, y);
+  menu.style.left = x + 'px'; menu.style.top = y + 'px';
+}
+function closeMenus() { els.menu.classList.remove('open'); els.laneMenu.classList.remove('open'); els.more.setAttribute('aria-expanded', 'false'); }
+function openLaneMenu(btn, sec, free) {
+  const m = els.laneMenu; m.innerHTML = '';
+  free.forEach((p, i) => {
+    if (i > 0 && PAD_NAMES.indexOf(p) % 4 === 0) m.appendChild(document.createElement('hr'));
+    const it = document.createElement('button');
+    it.type = 'button'; it.className = 'item'; it.setAttribute('role', 'menuitem');
+    if (padColors[p]) it.style.setProperty('--pad-color', padColors[p]);
+    it.innerHTML = '<span class="nm"><i></i><span></span></span>'; it.querySelector('span span').textContent = p;
+    it.addEventListener('click', () => {
+      closeMenus();
+      sec.lanes[p] = { steps: new Array(sec.bars * sec.spb).fill(0), notes: null, volume: null, mute: false };
+      renderLanes(); noteEdit(sec, p, 'add', 0); scheduleState();
+    });
+    m.appendChild(it);
+  });
+  closeMenus();
+  m.style.maxHeight = (window.innerHeight - 8) + 'px'; m.style.overflowY = 'auto';
+  placeMenu(m, btn, false);
+}
 function renderLanes() {
   const sec = viewSection();
-  els.lanes.innerHTML = ''; laneEls = {}; phEl = null;
+  els.lanes.innerHTML = ''; laneEls = {}; phEl = null; rulerEls = []; rulerCur = -1;
   document.body.classList.toggle('no-song', !song.sections.length);
   if (!sec) { refreshPadUsed(); return; }
   if (sec.name !== viewName) viewName = sec.name;
   const total = sec.bars * sec.spb, beatEvery = Math.max(1, sec.spb / 4);
+  // ruler: one bar number per bar, on the same columns as the cells
+  const firstAt = song.order.indexOf(sec.name);
+  rulerBase = firstAt >= 0 ? barOffset(firstAt) : 0;
+  if (tr.playing && tr.cur && tr.cur.name === sec.name) rulerBase = barOffset(tr.cur.oi);
+  const ruler = document.createElement('div'); ruler.className = 'ruler';
+  ruler.innerHTML = '<div class="gap"></div><div class="rcells"></div>';
+  const rc = ruler.lastChild; rc.style.gridTemplateColumns = `repeat(${total}, minmax(0, 1fr))`;
+  for (let b = 0; b < sec.bars; b++) {
+    const r = document.createElement('div'); r.className = 'rb' + (b > 0 ? ' sb' : '');
+    r.style.gridColumn = `${b * sec.spb + 1} / span ${sec.spb}`; r.textContent = String(rulerBase + b + 1);
+    rc.appendChild(r); rulerEls.push(r);
+  }
+  els.lanes.appendChild(ruler);
   let li = 0;
   for (const pad of laneNames(sec)) {
     const lane = sec.lanes[pad];
@@ -826,15 +931,15 @@ function renderLanes() {
     row.className = 'lane' + (lane.mute ? ' muted' : ''); row.style.setProperty('--i', li++);
     if (padColors[pad]) row.style.setProperty('--pad-color', padColors[pad]);
     const lab = document.createElement('button');
-    lab.type = 'button'; lab.className = 'lane-label'; lab.title = `${pad}: click to ${lane.mute ? 'unmute' : 'mute'}`;
+    lab.type = 'button'; lab.className = 'lane-label'; lab.title = `${pad}：點一下${lane.mute ? '取消靜音' : '靜音'}`;
     lab.innerHTML = '<i></i><span></span>'; lab.lastChild.textContent = pad;
-    lab.addEventListener('click', () => { lane.mute = !lane.mute; row.classList.toggle('muted', lane.mute); lab.title = `${pad}: click to ${lane.mute ? 'unmute' : 'mute'}`; noteEdit(sec, pad, 'mute', lane.mute ? 1 : 0); scheduleState(); });
+    lab.addEventListener('click', () => { lane.mute = !lane.mute; row.classList.toggle('muted', lane.mute); lab.title = `${pad}：點一下${lane.mute ? '取消靜音' : '靜音'}`; noteEdit(sec, pad, 'mute', lane.mute ? 1 : 0); scheduleState(); });
     const cellsEl = document.createElement('div');
     cellsEl.className = 'cells'; cellsEl.style.gridTemplateColumns = `repeat(${total}, minmax(0, 1fr))`;
     const cells = [];
     for (let i = 0; i < total; i++) {
       const c = document.createElement('div');
-      c.className = 'cell' + (i % sec.spb === 0 ? ' bar-start' : i % beatEvery === 0 ? ' beat-start' : '');
+      c.className = 'cell' + (i % sec.spb === 0 ? ' bar-start' + (i === 0 ? ' first' : '') : '') + (Math.floor(i / beatEvery) % 2 ? ' alt' : '');
       paintCell(c, lane.steps[i]);
       c.dataset.i = i;
       cellsEl.appendChild(c); cells.push(c);
@@ -854,17 +959,17 @@ function renderLanes() {
     els.lanes.appendChild(row);
     laneEls[pad] = { row, cells, cellsEl, sec };
   }
-  // add-lane selector
+  // the way to add a track: a plain button that opens the list of pads without one yet
   const free = PAD_NAMES.filter((p) => !sec.lanes[p]);
   if (free.length) {
     const wrap = document.createElement('div'); wrap.className = 'add-lane';
-    const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Add a track');
-    sel.innerHTML = '<option value="">+ Add track</option>' + free.map((p) => `<option value="${p}">${p}</option>`).join('');
-    sel.addEventListener('change', () => { if (!sel.value) return; const p = sel.value; sec.lanes[p] = { steps: new Array(sec.bars * sec.spb).fill(0), notes: null, volume: null, mute: false }; renderLanes(); noteEdit(sec, p, 'add', 0); scheduleState(); });
-    wrap.appendChild(sel); els.lanes.appendChild(wrap);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.textContent = '新增音軌';
+    btn.setAttribute('aria-haspopup', 'true');
+    btn.addEventListener('click', (e) => { e.stopPropagation(); if (els.laneMenu.classList.contains('open')) closeMenus(); else openLaneMenu(btn, sec, free); });
+    wrap.appendChild(btn); els.lanes.appendChild(wrap);
   }
   phEl = document.createElement('div'); phEl.className = 'ph'; els.lanes.appendChild(phEl);
-  applyColors(); refreshPadUsed(); fitLaneHeight();
+  applyColors(); refreshPadUsed(); fitLaneHeight(); updateRulerCur();
 }
 const paint = { active: false, on: false };
 window.addEventListener('pointerup', () => { paint.active = false; });
@@ -892,29 +997,32 @@ function renderAll() {
   els.bpmInput.value = String(bpm);
   els.swing.value = String(Math.round(swing * 100));
   els.loop.setAttribute('aria-pressed', String(!!song.loop));
+  readoutSync(); applyPadsOpen();
   updatePosText();
 }
+// The AI's mark. Only a model call draws it (callerLlm is set by reg()); the person's own edits get none.
 function highlightAi(sectionNames, pads, label) {
+  if (!callerLlm) return;
   clearTimeout(aiTimer);
   if (sectionNames && sectionNames.length) {
     const first = getSection(sectionNames[0]);
     if (first && !tr.playing) { viewName = first.name; renderTimeline(); renderLanes(); }
   }
-  secEls.forEach((e) => e.classList.add('ai-new'));
-  Object.values(laneEls).forEach((l, i) => {
-    l.row.classList.add('ai-new'); l.row.style.setProperty('--i', i);
-    l.cells.forEach((c, ci) => c.style.setProperty('--c', Math.min(ci, 40)));
-  });
-  (pads || []).forEach((p) => { if (padEls[p]) padEls[p].classList.add('ai-new'); });
-  if (label) showToast(label);
+  const marked = (sectionNames && sectionNames.length ? [] : secEls.filter(Boolean)).concat(Object.values(laneEls).map((l) => l.row), (pads || []).map((p) => padEls[p]).filter(Boolean));
+  restartMark(marked);
+  if (label) setStatus(label, true);
   aiTimer = setTimeout(() => {
     document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new'));
-  }, 2600);
+  }, 2900);
 }
-let toastTimer = null;
-function showToast(text) {
-  els.toastText.textContent = text; els.toast.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+// the model changed the tempo or swing: mark the controls and say so in the status line
+function markSettings(what, label) {
+  readoutSync();
+  if (!callerLlm) return;
+  clearTimeout(aiTimer);
+  restartMark(what.map((id) => els[id]).filter(Boolean));
+  setStatus(label, true);
+  aiTimer = setTimeout(() => { document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')); }, 2900);
 }
 
 // meter + playhead (rAF)
@@ -1023,7 +1131,7 @@ setInterval(() => { if (tr.playing && tr.cur && Date.now() - lastStateAt > 2500)
 
 // ---------------------------------------------------------------- toolbar wiring (user actions)
 function userStart() {
-  if (!song.order.length) { showToast('Nothing to play yet. Add steps, or ask the AI to write a beat.'); return; }
+  if (!song.order.length) { setStatus('還沒有節奏可以播放。請在格子裡點選步驟，或請 AI 編一段。', false); return; }
   startTransport({ sync: 'now' });
   notify('play', `User started playback (${totalBars()} bars at ${bpm} BPM${song.loop ? ', looping' : ''})`, { bpm, bars: totalBars() });
   scheduleState(true);
@@ -1046,9 +1154,9 @@ els.bpmInput.addEventListener('change', () => setBpmUI(els.bpmInput.value));
 els.bpmInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') els.bpmInput.blur(); });
 $('bpmDown').addEventListener('click', () => setBpmUI(bpm - (bpm > 60 ? 1 : 1)));
 $('bpmUp').addEventListener('click', () => setBpmUI(bpm + 1));
-els.swing.addEventListener('input', () => { swing = Math.round(+els.swing.value) / 100; commitTempoNotify(); });
-els.vol.addEventListener('input', () => { masterVolume = +els.vol.value / 100; if (master) master.gain.value = masterVolume; });
-els.loop.addEventListener('click', () => { song.loop = !song.loop; els.loop.setAttribute('aria-pressed', String(song.loop)); notify('loop', `User turned looping ${song.loop ? 'on' : 'off'}`, { loop: song.loop }); scheduleState(); });
+els.swing.addEventListener('input', () => { swing = Math.round(+els.swing.value) / 100; commitTempoNotify(); readoutSync(); });
+els.vol.addEventListener('input', () => { masterVolume = +els.vol.value / 100; if (master) master.gain.value = masterVolume; readoutSync(); });
+els.loop.addEventListener('click', () => { song.loop = !song.loop; els.loop.setAttribute('aria-pressed', String(song.loop)); readoutSync(); notify('loop', `User turned looping ${song.loop ? 'on' : 'off'}`, { loop: song.loop }); scheduleState(); });
 els.clear.addEventListener('click', () => {
   if (!song.sections.length) return;
   const was = songLine();
@@ -1059,6 +1167,21 @@ document.addEventListener('keydown', (e) => {
 });
 window.addEventListener('blur', () => { paint.active = false; });
 new ResizeObserver(() => fitLaneHeight()).observe(els.seq);
+
+// ---- the more menu, the add-track menu and the pads toggle (display only)
+els.more.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (els.menu.classList.contains('open')) { closeMenus(); return; }
+  closeMenus(); readoutSync(); placeMenu(els.menu, els.more, true); els.more.setAttribute('aria-expanded', 'true');
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu') && !e.target.closest('#moreBtn') && !e.target.closest('.add-lane')) closeMenus(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+els.menuSwing.addEventListener('input', () => { els.swing.value = els.menuSwing.value; els.swing.dispatchEvent(new Event('input')); });
+els.menuVol.addEventListener('input', () => { els.vol.value = els.menuVol.value; els.vol.dispatchEvent(new Event('input')); });
+els.menuLoop.addEventListener('click', () => { els.loop.click(); });
+els.clear.addEventListener('click', () => closeMenus());
+els.padToggle.addEventListener('click', () => { padsOverride = !padsOpen(); applyPadsOpen(); });
+window.addEventListener('resize', () => { closeMenus(); applyPadsOpen(); });
 
 function clearSongNow() {
   if (tr.playing) stopTransport('cleared');
@@ -1072,6 +1195,7 @@ const fail = (text) => ({ content: [{ type: 'text', text: 'Error: ' + text }], i
 function reg(name, example, handler) {
   mup.registerFunction(name, async (rawArgs, source) => {
     const ai = source !== 'user';
+    callerLlm = source === 'llm';   // display only: the AI's mark is drawn for model calls
     const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
     try { return await handler(args, ai); }
     catch (e) {
@@ -1079,6 +1203,7 @@ function reg(name, example, handler) {
       console.warn('sound-pad: unexpected failure in ' + name, e);
       return fail(`${name} could not be completed because of an unexpected problem; nothing was changed. Check the arguments against the schema. Example: ${example}`);
     }
+    finally { callerLlm = false; }
   });
 }
 const audioNote = () => (audioRunning() ? '' : ' Note: the browser has not unlocked audio yet (the user must click the panel once); the sequencer and visuals still run.');
@@ -1101,6 +1226,7 @@ reg('setBPM', '{"bpm":120,"swing":0.6}', (a, ai) => {
   apply();
   if (!ai) commitTempoNotify();
   scheduleState();
+  markSettings(a.swing !== undefined && a.swing !== null ? ['tempoBox', 'swingBox'] : ['tempoBox'], `速度設為 ${bpm} BPM` + (a.swing !== undefined && a.swing !== null ? `，擺動 ${Math.round(swing * 100)}%` : ''));
   return ok(`Tempo set: ${tempoText()}.${noBpm ? ' (no bpm was given, so the default 120 is used)' : ''}${tr.playing ? ' Playing; the new tempo applies from the next step.' : ''}`, { bpm, swing, barMs: Math.round(barSec() * 1000) });
 });
 
@@ -1148,7 +1274,7 @@ reg('setSong', EX_SONG, (a, ai) => {
   viewName = sections[0].name; followPlay = true;
   renderAll();
   const written = [...new Set(sections.flatMap(laneNames))];
-  if (ai) highlightAi(null, written, `AI wrote ${totalBars()} bars · ${written.length} track${written.length === 1 ? '' : 's'}`);
+  if (ai) highlightAi(null, written, `寫入了 ${totalBars()} 小節，${written.length} 條音軌`);
   scheduleState(true);
   const lines = sections.map((s) => `${s.name}: ${plural(s.bars, 'bar')}, ${s.spb} steps/bar; ${lanesSummary(s)}`);
   let text = `Song written: ${plural(totalBars(), 'bar')} at ${bpm} BPM, swing ${swing}, ${spb} steps per bar. Play order: ${order.join(' > ')}${song.loop ? ' (loops)' : ''}. ${lines.join(' | ')}.${warnTail(warns)}`;
@@ -1188,7 +1314,7 @@ reg('playBars', '{"tracks":{"kick":"x...x...","snare":"..x...x."},"bars":4}', (a
     text = `Playing section ${sec.name}: ${plural(sec.bars, 'bar')} at ${bpm} BPM, ${spb} steps per bar (${Math.round(sec.bars * barSec() * 1000)} ms). ${lanesSummary(sec)}.${audioNote()}`;
   }
   text += warnTail(warns);
-  if (ai) highlightAi(queue ? [] : null, laneNames(sec), `AI ${queue ? 'queued' : 'wrote'} ${sec.bars} bars · ${laneNames(sec).length} tracks`);
+  if (ai) highlightAi(queue ? [] : null, laneNames(sec), `${queue ? '接著排入了' : '寫入了'} ${sec.bars} 小節，${laneNames(sec).length} 條音軌`);
   scheduleState(true);
   return ok(text, { section: sec.name, bars: sec.bars, durationMs: Math.round(sec.bars * barSec() * 1000), bpm, stepsPerBar: spb, queued: queue, totalBars: totalBars() });
 });
@@ -1219,7 +1345,7 @@ reg('setTrack', '{"pad":"hihat","pattern":"x.x.x.x.x.x.x.xx","section":"groove"}
   sec.lanes[pad] = target;
   if (!getSection(viewName) || (a.section && !tr.playing)) viewName = sec.name;
   renderAll();
-  if (ai) { highlightAi([sec.name], [pad], `AI updated ${pad} in ${sec.name}`); Object.keys(laneEls).forEach((p) => { if (p !== pad && laneEls[p]) laneEls[p].row.classList.remove('ai-new'); }); }
+  if (ai) { highlightAi([sec.name], [pad], `更新了 ${pad}（段落 ${sec.name}）`); Object.keys(laneEls).forEach((p) => { if (p !== pad && laneEls[p]) laneEls[p].row.classList.remove('ai-new'); }); }
   scheduleState(true);
   return ok(`${created ? 'Created section A and ' : ''}${exists ? 'Updated' : 'Added'} ${pad} in section ${sec.name} (${plural(sec.bars, 'bar')} x ${sec.spb} steps): ${encode(target.steps, sec.spb, target.literal)} (${hitCount(target.steps)} hits${target.volume != null ? ', volume ' + target.volume : ''}${target.notes ? ', notes ' + target.notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${target.mute ? ', muted' : ''}).${warnTail(warns)}${tr.playing ? ' Playing; the change is audible from the next steps.' : ''}`,
     { section: sec.name, pad, pattern: encode(target.steps, sec.spb, target.literal) });
@@ -1278,6 +1404,7 @@ reg('setPadColors', '{"colors":{"kick":"#e53e3e","bass":null}}', (a) => {
   if (!plan.length) bad('colors is empty. Example: {"colors":{"kick":"#e53e3e"}}.');
   for (const [pad, color] of plan) { if (color) { padColors[pad] = color; done.push(pad); } else { delete padColors[pad]; reset.push(pad); } }
   applyColors();
+  if (callerLlm) { const names = [...done, ...reset]; restartMark(names.map((p) => padEls[p]).filter(Boolean)); clearTimeout(aiTimer); setStatus(`更改了 ${names.length} 個打擊墊的顏色`, true); aiTimer = setTimeout(() => { document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')); }, 2900); }
   return ok(`Colours updated: ${done.length ? 'set ' + done.join(', ') : ''}${done.length && reset.length ? '; ' : ''}${reset.length ? 'reset ' + reset.join(', ') : ''}.`);
 });
 

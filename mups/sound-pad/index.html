@@ -1,14 +1,14 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-TW">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sound Pad</title>
+  <title>鼓機</title>
   <script type="application/mup-manifest">
   {
-    "name": "Sound Pad",
+    "name": "鼓機",
     "description": "Drum machine and step sequencer shared by a human and an AI: the user taps pads and clicks steps in the grid, you write and play patterns with the functions below, and both act on the same song. 16 pads in 4 rows: drums (kick, snare, clap, rim), cymbals (hihat, openhat, ride, crash), bass (bass, bass2, sub, pluck), melodic (brass, synth, stab, perc). SONG MODEL: a song is an ordered list of named sections (for example groove, variation, fill); every section is some bars long (4 beats per bar) and holds one step pattern per pad. PATTERN NOTATION, setSong and setTrack: one character per step, x = hit, X = accent (louder), o = soft ghost hit, . = rest ('-', '_' and '0' also mean rest; spaces and '|' are ignored, so 'x... x... | x.x. x...' is fine). The older playBars keeps the notation of the original Sound Pad instead: every character is one step, x or X is a hit (both sound the same, no accents or ghosts) and every other character, spaces and '|' included, is a rest that still takes up a step, so write playBars patterns without separators, e.g. 'x...x...x.x.x...'. RESOLUTION is stepsPerBar: 16 = sixteenth notes (default for setSong), 8 = eighth notes (default for the older playBars). A pattern shorter than its section repeats to fill it ('x...' on 16 steps repeats 4 times per bar; a one-bar pattern fills any number of bars; playBars repeats it exactly as written, setSong/setTrack first pad it with rests to whole bars); a longer pattern spans several bars (32 characters on 16 steps = 2 bars) and anything past the end of the section is cut. Count carefully: a pattern should be a multiple of stepsPerBar long; every result reports what was understood and any padding or trimming that was applied. A pad entry may also be an object {pattern, volume, notes, mute} or a list of step positions, see setSong. Melodic pads (bass, bass2, sub, pluck, brass, synth, stab) take `notes` such as [\"E1\",\"E1\",\"G1\",\"A1\"] (note names like C4, Eb3, F#5, MIDI numbers, or chord names like Am7 for brass/stab) that are used for the pad's hits in order and cycle; without notes they play the pad's built-in notes exactly as the original Sound Pad did (bass walks a fixed eight-note line and bass2 a four-note line, advancing on every hit and never resetting; brass steps through four chords; pluck and synth pick a random note from a small scale; sub is always 45 Hz; stab is always one chord). Every voice has a fixed envelope and length, whatever the step spacing. Drum pads ignore notes. TYPICAL FLOW: setBPM, then setSong({sections:[...]}) to write the whole arrangement in one call, then startPlayback, let it run, getState to read it back, stop. To change one lane later use setTrack; to hear a single pad use play. The user's edits in the step grid and the pads they tap arrive as interaction notifications; getState always returns the current truth. Your own changes are highlighted on screen. EVENTS the panel emits when the audio reaches the moment (for hosts that can schedule calls on events): playback-start {bars, bpm}, section-start {section, index, bar, bars}, bar-start {bar, section}, loop {count}, playback-end {bars, reason}. PLAYING IN TIME WITH CHORD PAD: use the same bpm in both panels (setBPM on each), then call startPlayback with sync \"bar\" on both; each panel then starts on the next bar line of a shared wall clock, so they lock together even if the two calls are a few seconds apart (call them back to back, or in parallel, to start on the same bar line). Both panels are 4 beats per bar. Note that, as in the original Sound Pad, every step after the first starts when the sequencer tick sees it, up to about 0.1 s before its grid time, so the drums sit slightly ahead of Chord Pad's chord changes. EVENT-TRIGGERED CALLS reach the other panel about 0.1-0.2 s after the moment, so use them for changes at section or chord boundaries (when Sound Pad emits section-start {section:\"fill\"}, switch Chord Pad to another instrument), not to line up downbeats; to have another panel join in time on the next bar line, trigger its startPlayback with sync \"bar\".",
-    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
+    "grid": { "minWidth": 3, "minHeight": 3, "preferredWidth": 4, "preferredHeight": 3, "maxWidth": 6, "maxHeight": 5 },
     "darkMode": true,
     "functions": [
       {
@@ -143,40 +143,48 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div class="toolbar" id="toolbar">
-    <span class="toolbar-title"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="title-text">Sound Pad</span></span>
-    <button class="btn btn-primary" id="playBtn" type="button" aria-label="Play"><svg class="ico ico-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg><svg class="ico ico-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="btn-label" id="playLabel">Play</span></button>
-    <div class="bpm-box" title="Tempo">
-      <button class="icon-btn" id="bpmDown" type="button" aria-label="Slower"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
-      <input id="bpmInput" class="bpm-input" type="number" min="30" max="300" step="1" value="120" aria-label="Tempo in BPM">
-      <span class="bpm-unit">BPM</span>
-      <button class="icon-btn" id="bpmUp" type="button" aria-label="Faster"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <div class="toolrow" id="toolbar">
+    <button class="btn primary" id="playBtn" type="button" aria-label="播放"><span id="playLabel">播放</span></button>
+    <div class="tempo" id="tempoBox" title="速度">
+      <button class="step" id="bpmDown" type="button" aria-label="減慢" title="減慢"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <input id="bpmInput" class="bpm-input num" type="number" min="30" max="300" step="1" value="120" aria-label="速度（BPM）">
+      <span class="unit">BPM</span>
+      <button class="step" id="bpmUp" type="button" aria-label="加快" title="加快"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    <label class="slider-box" id="swingBox" title="Swing"><span class="slider-label">Swing</span><input id="swingSlider" class="slider" type="range" min="0" max="100" value="60" aria-label="Swing"></label>
-    <button class="btn" id="loopBtn" type="button" aria-pressed="false" aria-label="Loop"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="btn-label">Loop</span></button>
-    <button class="btn" id="clearBtn" type="button" aria-label="Clear song"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span class="btn-label">Clear</span></button>
-    <span class="toolbar-spacer"></span>
-    <span class="toolbar-info" id="posInfo"></span>
-    <label class="slider-box" id="volBox" title="Master volume"><span class="slider-label">Vol</span><input id="volSlider" class="slider" type="range" min="0" max="100" value="100" aria-label="Master volume"></label>
+    <label class="slide" id="swingBox" title="擺動"><span>擺動</span><input id="swingSlider" type="range" min="0" max="100" value="60" aria-label="擺動"><span class="val num" id="swingVal">60%</span></label>
+    <button class="btn" id="loopBtn" type="button" aria-pressed="false">循環</button>
+    <span class="spacer"></span>
+    <label class="slide" id="volBox" title="音量"><span>音量</span><input id="volSlider" type="range" min="0" max="100" value="100" aria-label="音量"><span class="val num" id="volVal">100%</span></label>
     <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <button class="btn" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false">更多</button>
   </div>
-  <div class="timeline" id="timeline">
+  <div class="menu" id="menu" role="menu">
+    <div class="mrow m-swing"><span class="lbl">擺動</span><input id="menuSwing" type="range" min="0" max="100" value="60" aria-label="擺動"></div>
+    <div class="mrow m-vol"><span class="lbl">音量</span><input id="menuVol" type="range" min="0" max="100" value="100" aria-label="音量"></div>
+    <button class="item m-loop" id="menuLoop" type="button" role="menuitemcheckbox" aria-checked="false"><span>循環</span><span class="toggle"></span></button>
+    <hr class="m-sep">
+    <button class="item" id="clearBtn" type="button" role="menuitem"><span>清除節奏</span></button>
+  </div>
+  <div class="menu" id="laneMenu" role="menu" aria-label="新增音軌"></div>
+  <div class="sections" id="timeline">
     <div class="tl-track" id="tlTrack"></div>
     <div class="tl-head" id="tlHead"></div>
-    <div class="tl-hint" id="tlHint">No pattern yet</div>
   </div>
   <div class="seq" id="seq">
     <div class="lanes" id="lanes"></div>
     <div class="empty-state" id="emptyState">
-      <div class="empty-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h2M9 8h2M14 8h2M19 8h1"/><path d="M4 12h1M8 12h3M13 12h1M17 12h3"/><path d="M4 16h3M10 16h1M14 16h4"/></svg></div>
-      <div class="empty-title">No pattern yet</div>
-      <div class="empty-text">Tap the pads to play, or let the AI program a beat for you.</div>
-      <div class="empty-prompt"><span>Ask the AI</span>&ldquo;Program an 8-bar drum and bass groove at 170 BPM with a fill in the last bar, then play it.&rdquo;</div>
+      <p>這是一台鼓機，你和 AI 一起編節奏。可以直接點下面的打擊墊來打。</p>
+      <p class="ex">「幫我編一段 170 BPM 的鼓打貝斯，8 小節，最後一小節加過門，然後播放」</p>
+      <p class="ex">「把 hihat 改成每拍都打」</p>
     </div>
   </div>
   <div class="pad-grid" id="padGrid"></div>
-  <div class="audio-hint" id="audioHint">Click anywhere to enable sound</div>
-  <div class="toast" id="toast"><span class="toast-tag"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>AI</span><span class="toast-text" id="toastText"></span></div>
+  <div class="statusline" id="statusLine">
+    <i class="markdot"></i>
+    <span class="msg" id="statusText"></span>
+    <span class="audiohint" id="audioHint">點一下面板以開啟聲音</span>
+    <button class="btn bare padtoggle" id="padToggle" type="button" aria-expanded="true">收合打擊墊</button>
+  </div>
   <script src="./app.js"></script>
 </body>
 </html>

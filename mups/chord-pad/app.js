@@ -795,10 +795,44 @@ function popCue(c) {
 // ---------------------------------------------------------------- 6. UI
 const $ = (id) => document.getElementById(id);
 const els = {
-  play: $('playBtn'), playLabel: $('playLabel'), bpmInput: $('bpmInput'), voice: $('voiceSelect'), loop: $('loopBtn'), vol: $('volSlider'), pos: $('posInfo'), meter: $('meter'),
-  stage: $('stage'), wave: $('waveform'), chordName: $('chordName'), chordNotes: $('chordNotes'), tl: $('timeline'), ruler: $('tlRuler'), body: $('tlBody'),
-  chords: $('tlChords'), roll: $('tlRoll'), head: $('tlHead'), kb: $('keyboard'), toast: $('toast'), toastText: $('toastText')
+  play: $('playBtn'), playLabel: $('playLabel'), bpmInput: $('bpmInput'), voice: $('voiceSelect'), loop: $('loopBtn'), vol: $('volSlider'), meter: $('meter'),
+  stage: $('stage'), chordName: $('chordName'), chordNotes: $('chordNotes'), tl: $('timeline'), ruler: $('tlRuler'), body: $('tlBody'),
+  chords: $('tlChords'), roll: $('tlRoll'), head: $('tlHead'), kb: $('keyboard'),
+  statusLine: $('statusLine'), statusText: $('statusText'), tempoBox: $('tempoBox'), volVal: $('volVal'), more: $('moreBtn'), menu: $('menu'), menuVol: $('menuVol')
 };
+let callerLlm = false;   // true while a model call is being handled: only then does the panel draw the AI's mark
+let statusNote = null, statusMark = false, statusKey = '';
+const sn = (n) => ({ n });
+function baseStatus() {
+  if (!hasSong()) return ['尚未編寫和弦'];
+  const v = { piano: '鋼琴', epiano: '電鋼琴', pad: '合成墊音', organ: '管風琴', strings: '弦樂' }[voice] || voice;
+  if (tr.playing && tr.cur && tr.cur.bar) return ['播放中，第 ', sn(tr.cur.bar), ' 小節，共 ', sn(song.bars), ' 小節，', v];
+  return ['共 ', sn(song.bars), ' 小節，', v];
+}
+function renderStatus() {
+  const parts = statusNote !== null ? [statusNote] : baseStatus();
+  const key = (statusNote !== null ? 'n' : 'b') + JSON.stringify(parts);
+  if (key === statusKey) return;
+  statusKey = key;
+  els.statusLine.classList.toggle('note', statusNote !== null && statusMark);
+  const box = els.statusText; box.textContent = '';
+  for (const p of parts) {
+    if (typeof p === 'string') box.appendChild(document.createTextNode(p));
+    else { const e = document.createElement('span'); e.className = 'num'; e.textContent = String(p.n); box.appendChild(e); }
+  }
+}
+function setStatus(text, mark) {
+  statusNote = text; statusMark = !!mark; statusKey = '';
+  clearTimeout(setStatus.t);
+  setStatus.t = setTimeout(() => { statusNote = null; renderStatus(); }, 4000);
+  renderStatus();
+}
+function restartMark(list) {
+  list.forEach((e) => e.classList.remove('ai-new'));
+  void els.tl.offsetWidth;
+  list.forEach((e) => e.classList.add('ai-new'));
+}
+function readoutSync() { els.volVal.textContent = Math.round(+els.vol.value) + '%'; els.menuVol.value = els.vol.value; }
 const meterSegs = [...els.meter.children];
 let keyEls = {}, kbLo = 48, kbHi = 83;
 const held = {};
@@ -806,14 +840,11 @@ let chordBlocks = [], noteRects = [];
 
 function setPlayUI(playing) {
   els.play.classList.toggle('playing', playing);
-  els.play.setAttribute('aria-label', playing ? 'Stop' : 'Play');
-  els.playLabel.textContent = playing ? 'Stop' : 'Play';
+  els.play.setAttribute('aria-label', playing ? '停止' : '播放');
+  els.playLabel.textContent = playing ? '停止' : '播放';
   updatePosText();
 }
-function updatePosText() {
-  if (!hasSong()) { els.pos.textContent = ''; return; }
-  els.pos.textContent = tr.playing && tr.cur && tr.cur.bar ? `Bar ${tr.cur.bar}/${song.bars}` : `${song.bars} bars`;
-}
+function updatePosText() { renderStatus(); }
 // ---- keyboard
 const WHITE = [0, 2, 4, 5, 7, 9, 11];
 function keyboardRange() {
@@ -856,7 +887,7 @@ function buildKeyboard() {
 const keyColor = {};
 function paintKey(m) {
   const k = keyEls[m]; if (!k) return;
-  if (held[m] > 0) { k.classList.add('active'); k.style.setProperty('--note-glow', keyColor[m] || '#2563eb'); }
+  if (held[m] > 0) { k.classList.add('active'); k.style.setProperty('--note-glow', keyColor[m] || '#8B94A1'); }
   else { k.classList.remove('active'); k.style.removeProperty('--note-glow'); }
 }
 function keyOn(m, color) { held[m] = (held[m] || 0) + 1; keyColor[m] = color; paintKey(m); }
@@ -867,14 +898,12 @@ function flashKeys(midis, color, ms) { midis.forEach((m) => { keyOn(m, color); s
 // ---- stage (current chord)
 function showChordNow(ch) {
   if (!ch || ch.rest) { clearStage(); return; }
-  const root = ch.midis.length ? pcColor(ch.midis[0]) : '#2563eb';
-  els.chordName.textContent = ch.name || 'Chord';
+  els.chordName.textContent = ch.name || '和弦';
   els.chordName.classList.remove('idle'); els.chordName.classList.add('active');
-  els.chordName.style.setProperty('--chord-glow', root);
   els.chordNotes.textContent = ch.midis.map((m) => midiName(m)).join('  ');
 }
 function clearStage() {
-  els.chordName.textContent = 'Ready';
+  els.chordName.textContent = '—';
   els.chordName.classList.remove('active'); els.chordName.classList.add('idle');
   els.chordNotes.textContent = '';
   chordBlocks.forEach((b) => b.classList.remove('now'));
@@ -905,7 +934,7 @@ function renderTimeline() {
     d.className = 'chord-block' + (c.rest ? ' rest' : '');
     d.style.left = (c.beat / total * 100) + '%'; d.style.width = (c.dur / total * 100) + '%';
     d.style.setProperty('--cc', c.rest || !c.midis.length ? '#94a3b8' : pcColor(c.midis[0])); d.style.setProperty('--d', Math.min(i * 90, 1200));
-    d.textContent = c.rest ? '' : c.name; d.title = `${c.rest ? 'rest' : c.name} (bar ${barOf(c.beat)}, ${Math.round(c.dur * 100) / 100} beats)`;
+    d.textContent = c.rest ? '' : c.name; d.title = `${c.rest ? '休止' : c.name}，第 ${barOf(c.beat)} 小節，${Math.round(c.dur * 100) / 100} 拍`;
     d.addEventListener('click', () => userAuditionChord(c));
     els.chords.appendChild(d); chordBlocks.push(d);
   });
@@ -931,18 +960,23 @@ els.ruler.addEventListener('click', (e) => {
   scheduleState(true);
 });
 function hideHead() { els.head.classList.remove('show'); }
+// The AI's mark. Only a model call draws it (callerLlm is set by reg()); the person's own edits get none.
 function highlightAi(label) {
-  document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new'));
-  els.tl.classList.add('ai-new');
-  if (song.chords[0] && !song.chords[0].rest) flashKeys(song.chords[0].midis, pcColor(song.chords[0].midis[0]), 700);
-  if (label) showToast(label);
+  if (!callerLlm) return;
+  chordBlocks.forEach((b, i) => { b.style.animationDelay = Math.min(i * 90, 1200) + 'ms'; });
+  restartMark([...chordBlocks, ...noteRects.map((r) => r.el)]);
+  if (label) setStatus(label, true);
   clearTimeout(highlightAi.t);
-  highlightAi.t = setTimeout(() => els.tl.classList.remove('ai-new'), 2800);
+  highlightAi.t = setTimeout(() => document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')), 3000);
 }
-let toastTimer = null;
-function showToast(text) {
-  els.toastText.textContent = text; els.toast.classList.add('show');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
+// the model changed the tempo or the instrument: mark the control and say so in the status line
+function markSettings(el, label) {
+  readoutSync();
+  if (!callerLlm) return;
+  restartMark([el]);
+  setStatus(label, true);
+  clearTimeout(highlightAi.t);
+  highlightAi.t = setTimeout(() => document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')), 3000);
 }
 
 // ---- live user keys. As in the original panel a key press plays a fixed 0.3 s note at 0.7 (there is no sustain pedal
@@ -994,8 +1028,6 @@ function userAuditionChord(c) {
 // meter, waveform, playhead
 let meterLevel = 0, lastSegs = -1;
 const mbuf = new Float32Array(1024), wbuf = new Uint8Array(1024);
-const wctx = els.wave.getContext('2d');
-let flatDrawn = false;
 function frame() {
   requestAnimationFrame(frame);
   let peak = 0;
@@ -1003,16 +1035,6 @@ function frame() {
   meterLevel = Math.max(peak, meterLevel * 0.9);
   const segs = Math.min(8, Math.round(Math.sqrt(meterLevel) * 9));
   if (segs !== lastSegs) { lastSegs = segs; meterSegs.forEach((s, i) => { s.className = i < segs ? 'on' + (i >= 7 ? ' hot' : i >= 5 ? ' warn' : '') : ''; }); }
-  // waveform behind the chord name
-  const dpr = window.devicePixelRatio || 1, cw = Math.floor(els.wave.clientWidth * dpr), ch = Math.floor(els.wave.clientHeight * dpr);
-  if (els.wave.width !== cw || els.wave.height !== ch) { els.wave.width = cw; els.wave.height = ch; flatDrawn = false; }
-  if (peak > 0.002 || !flatDrawn) {
-    wctx.clearRect(0, 0, cw, ch);
-    wctx.strokeStyle = document.body.classList.contains('dark') ? 'rgba(96,165,250,.55)' : 'rgba(37,99,235,.35)'; wctx.lineWidth = 1.5 * dpr; wctx.beginPath();
-    if (analyser && peak > 0.002) { analyser.getByteTimeDomainData(wbuf); for (let i = 0; i < wbuf.length; i++) { const x = i / (wbuf.length - 1) * cw, y = wbuf[i] / 255 * ch; if (i) wctx.lineTo(x, y); else wctx.moveTo(x, y); } }
-    else { wctx.moveTo(0, ch / 2); wctx.lineTo(cw, ch / 2); }
-    wctx.stroke(); flatDrawn = peak <= 0.002;
-  }
   // playhead
   const b = songBeatNow();
   if (b === null || !hasSong()) return;
@@ -1078,7 +1100,7 @@ setInterval(() => { if (tr.playing && Date.now() - lastStateAt > 3000) scheduleS
 // ---- toolbar wiring (user actions)
 function applyVoiceUI() { els.voice.value = voice; }
 function userStart() {
-  if (!hasSong()) { showToast('No song yet. Play the keys, or ask the AI to write one.'); return; }
+  if (!hasSong()) { setStatus('還沒有和弦可以播放。請彈琴鍵，或請 AI 寫一段。', false); return; }
   startTransport({ sync: 'now' });
   notify('play', `User started playback (${song.bars} bars at ${effBpm()} BPM, ${VOICE_LABEL[voice]}${song.loop ? ', looping' : ''})`, { bpm, bars: song.bars, voice });
   scheduleState(true);
@@ -1112,13 +1134,22 @@ els.bpmInput.addEventListener('change', () => setBpmUI(els.bpmInput.value));
 els.bpmInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') els.bpmInput.blur(); });
 $('bpmDown').addEventListener('click', () => setBpmUI(bpm - 1));
 $('bpmUp').addEventListener('click', () => setBpmUI(bpm + 1));
-els.vol.addEventListener('input', () => { masterVolume = +els.vol.value / 100; if (master) master.gain.value = masterVolume; });
+els.vol.addEventListener('input', () => { masterVolume = +els.vol.value / 100; if (master) master.gain.value = masterVolume; readoutSync(); });
+els.menuVol.addEventListener('input', () => { els.vol.value = els.menuVol.value; els.vol.dispatchEvent(new Event('input')); });
+els.more.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (els.menu.classList.contains('open')) { els.menu.classList.remove('open'); els.more.setAttribute('aria-expanded', 'false'); return; }
+  readoutSync(); els.menu.classList.add('open'); els.more.setAttribute('aria-expanded', 'true');
+  const b = els.more.getBoundingClientRect(), mw = els.menu.offsetWidth;
+  els.menu.style.left = Math.max(4, Math.min(b.right - mw, window.innerWidth - mw - 4)) + 'px'; els.menu.style.top = (b.bottom + 4) + 'px';
+});
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu') && !e.target.closest('#moreBtn')) { els.menu.classList.remove('open'); els.more.setAttribute('aria-expanded', 'false'); } });
 els.loop.addEventListener('click', () => { song.loop = !song.loop; els.loop.setAttribute('aria-pressed', String(song.loop)); notify('loop', `User turned looping ${song.loop ? 'on' : 'off'}`, { loop: song.loop }); scheduleState(); });
 document.addEventListener('keydown', (e) => {
   if (e.code === 'Space' && (e.target === document.body || e.target === document.documentElement)) { e.preventDefault(); els.play.click(); }
 });
 function renderAll() {
-  buildKeyboard(); renderTimeline();
+  readoutSync(); buildKeyboard(); renderTimeline();
   els.bpmInput.value = String(bpm); applyVoiceUI();
   els.loop.setAttribute('aria-pressed', String(!!song.loop));
   updatePosText();
@@ -1130,6 +1161,7 @@ const fail = (text) => ({ content: [{ type: 'text', text: 'Error: ' + text }], i
 function reg(name, example, handler) {
   mup.registerFunction(name, async (rawArgs, source) => {
     const ai = source !== 'user';
+    callerLlm = source === 'llm';   // display only: the AI's mark is drawn for model calls
     const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs : {};
     try { return await handler(args, ai); }
     catch (e) {
@@ -1137,6 +1169,7 @@ function reg(name, example, handler) {
       console.warn('chord-pad: unexpected failure in ' + name, e);
       return fail(`${name} could not be completed because of an unexpected problem; nothing was changed. Check the arguments against the schema. Example: ${example}`);
     }
+    finally { callerLlm = false; }
   });
 }
 const audioNote = () => (audioRunning() ? '' : ' Note: the browser has not unlocked audio yet (the user must click the panel once); the timeline and visuals still run.');
@@ -1174,12 +1207,14 @@ reg('setVoice', '{"voice":"epiano","reverb":0.35}', (a, ai) => {
   if (at !== null) voiceAttack = at;
   if (rl !== null) voiceRelease = rl;
   scheduleState(true);
+  markSettings(els.voice, `樂器設為 ${({ piano: '鋼琴', epiano: '電鋼琴', pad: '合成墊音', organ: '管風琴', strings: '弦樂' })[voice] || voice}`);
   return ok(`Instrument: ${voice}${melodyVoice ? ' (melody: ' + melodyVoice + ')' : ''}, reverb ${reverbAmt}, attack ${voiceAttack}s, release ${voiceRelease}s.${tr.playing ? ' Applies to notes that start from now on.' : ''}`, { voice, melodyVoice, reverb: reverbAmt, attack: voiceAttack, release: voiceRelease });
 });
 
 reg('setBPM', '{"bpm":90,"swing":0}', (a, ai) => {
   const apply = tempoArgs(a);
   changeTempo(apply); scheduleState();
+  markSettings(els.tempoBox, `速度設為 ${effBpm()} BPM`);
   return ok(`Tempo set: ${effBpm()} BPM, swing ${swing}, one bar (${song.beatsPerBar} beats) = ${barMs()} ms.${tr.playing ? ' Playing; the new tempo is applied from now.' : ''} Use the same bpm in Sound Pad to play in time.`, { bpm, swing, barMs: barMs() });
 });
 
@@ -1232,7 +1267,7 @@ function writeSong(a, ai, defBeats, legacy) {
   doTempo(); doVoice();
   song = { bars, beatsPerBar: bpb, len, tempo: oneOff, chords: chordLane, melody: melLane, bass, loop: a.loop !== undefined && a.loop !== null ? !!a.loop : false };
   renderAll();
-  if (ai) highlightAi(`AI wrote ${bars} bars · ${chordLane.filter((c) => !c.rest).length} chords · ${melLane.length} notes`);
+  if (ai) highlightAi(`寫入了 ${bars} 小節，${chordLane.filter((c) => !c.rest).length} 個和弦，${melLane.length} 個音符`);
   scheduleState(true);
   return { warns, wasPlaying };
 }
