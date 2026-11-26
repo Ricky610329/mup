@@ -23,6 +23,10 @@
 //   --effort <level>   Override ANTHROPIC_EFFORT for the host.
 //   --viewport <WxH>   Page size in CSS pixels (default 1600x1000). Recordings and screenshots are this size times --scale.
 //   --scale <n>        Device pixels per CSS pixel (default 1). 1477x831 at 1.3 records 1920x1080 with larger interface text.
+//   --quality <q>      "normal" (default: JPEG 85 screencast, x264 CRF 20) or "high" (JPEG 100 screencast at full device resolution,
+//                      x264 CRF 14 at constant 30 fps with frames held, so timing stays true). For 4K: --viewport 1536x864 --scale 2.5
+//                      gives exactly 3840x2160. Chrome's screencast only delivers a frame when the page changes, and large frames
+//                      arrive slowly, so expect fewer distinct frames per second at 4K than at 1080p.
 //   --port <n>         First port to use (default 3520; the next one is used for Chrome).
 //
 // The host reads the repo's .env by itself, so real model calls cost money. Requires a built mup-mcp-server.
@@ -42,7 +46,7 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], scale: 1, port: 3520 };
+  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], scale: 1, quality: "normal", port: 3520 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--tasks") o.tasks = path.resolve(argv[++i]);
@@ -56,6 +60,7 @@ function parseArgs(argv) {
     else if (a === "--effort") o.effort = argv[++i];
     else if (a === "--viewport") o.viewport = argv[++i].split("x").map(Number);
     else if (a === "--scale") o.scale = Number(argv[++i]);
+    else if (a === "--quality") { o.quality = argv[++i]; if (!["normal", "high"].includes(o.quality)) throw new Error("--quality must be normal or high"); }
     else if (a === "--port") o.port = Number(argv[++i]);
     else throw new Error(`Unknown argument: ${a}`);
   }
@@ -137,7 +142,9 @@ async function runOnce(task, runIndex, opts) {
 
     for (let i = 0; i < 60; i++) { if (await evaluate("typeof chatSendText === 'function' && !!document.querySelector('#chatInput')")) break; await sleep(300); }
     await sleep(600);
-    if (opts.record) await send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
+    if (opts.record) await send("Page.startScreencast", opts.quality === "high"
+      ? { format: "jpeg", quality: 100, maxWidth: Math.round(opts.viewport[0] * opts.scale), maxHeight: Math.round(opts.viewport[1] * opts.scale), everyNthFrame: 1 }
+      : { format: "jpeg", quality: 85, everyNthFrame: 1 });
 
     const timeoutMs = (task.timeoutS ?? 180) * 1000;
     const steps = task.steps ?? task.prompts.map((prompt) => ({ prompt }));
@@ -179,7 +186,7 @@ async function runOnce(task, runIndex, opts) {
 
     const shot = await send("Page.captureScreenshot", { format: "png" });
     if (shot.result?.data) { result.screenshot = path.join(opts.out, `${tag}.png`); fs.writeFileSync(result.screenshot, Buffer.from(shot.result.data, "base64")); }
-    if (opts.record) { await send("Page.stopScreencast"); await sleep(300); result.video = writeVideo(frames, path.join(opts.out, `${tag}.mp4`)); }
+    if (opts.record) { await send("Page.stopScreencast"); await sleep(300); result.video = writeVideo(frames, path.join(opts.out, `${tag}.mp4`), opts.quality === "high"); }
     ws.close();
   } catch (err) {
     result.error = String(err.message ?? err);
@@ -227,7 +234,7 @@ async function clickInPanel(click, { send, evaluate }) {
 }
 
 /** Frames arrive only when the page changes, so each one is shown until the next arrives. */
-function writeVideo(frames, outFile) {
+function writeVideo(frames, outFile, high = false) {
   if (frames.length < 2) return null;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mup-frames-"));
   const lines = [];
@@ -239,7 +246,7 @@ function writeVideo(frames, outFile) {
   });
   lines.push(`file 'f${String(frames.length - 1).padStart(5, "0")}.jpg'`);
   fs.writeFileSync(path.join(dir, "list.txt"), lines.join("\n"));
-  const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "list.txt", "-vf", "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", outFile], { cwd: dir, encoding: "utf-8" });
+  const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", "list.txt", "-vf", "fps=30,scale=trunc(iw/2)*2:trunc(ih/2)*2", "-r", "30", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", high ? "14" : "20", ...(high ? ["-preset", "slow"] : []), outFile], { cwd: dir, encoding: "utf-8" });
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   if (r.status !== 0) { console.log(`ffmpeg failed: ${(r.stderr || r.error?.message || "").slice(0, 300)}`); return null; }
   return outFile;
