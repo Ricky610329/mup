@@ -1,0 +1,79 @@
+[
+  {
+    "fn": "createDoc",
+    "args": {
+      "name": "paper-notes",
+      "content": "# 論文閱讀筆記：Attention Is All You Need\n\n> 讀書會準備資料，內容由 AI 協助整理，之後會轉成投影片。\n\n## 摘要\nTransformer 完全以 **attention** 取代 recurrence 與 convolution，訓練更容易平行化，機器翻譯品質也更好。\n\n## 重點\n- 架構：encoder-decoder，每層含 multi-head self-attention\n- 結果：WMT14 En-De 達到 28.4 BLEU\n- 訓練成本：8 張 P100 約 3.5 天\n\n## 實驗結果\n| 模型 | BLEU (En-De) | 訓練成本 |\n|------|------|------|\n| Transformer (base) | 27.3 | 低 |\n| Transformer (big) | 28.4 | 中 |\n| ConvS2S | 25.2 | 高 |\n\n## 核心公式\n```python\ndef attention(q, k, v):\n    scores = q @ k.T / math.sqrt(k.shape[-1])\n    return softmax(scores) @ v\n```\n"
+    },
+    "waitMs": 900
+  },
+  {
+    "fn": "appendToDoc",
+    "args": {
+      "path": "paper-notes.md",
+      "content": "## 後續行動\n1. 重現 base 模型\n2. 比較 **self-attention** 與 RNN 的複雜度\n3. 整理成投影片\n"
+    },
+    "waitMs": 900
+  },
+  {
+    "fn": "getOutline",
+    "args": {
+      "path": "paper-notes.md"
+    }
+  },
+  {
+    "fn": "getSection",
+    "args": {
+      "path": "paper-notes.md",
+      "heading": "實驗結果"
+    },
+    "waitMs": 900
+  },
+  {
+    "fn": "annotate",
+    "args": {
+      "subAction": "create",
+      "filePath": "paper-notes.md",
+      "type": "todo",
+      "selectedText": "重現 base 模型",
+      "note": "本週完成"
+    },
+    "waitMs": 900
+  },
+  {
+    "fn": "annotate",
+    "args": {
+      "subAction": "create",
+      "filePath": "paper-notes.md",
+      "type": "important",
+      "selectedText": "28.4 BLEU",
+      "note": "核心數字，投影片要放"
+    },
+    "waitMs": 900
+  },
+  {
+    "fn": "annotate",
+    "args": {
+      "subAction": "list",
+      "filePath": "paper-notes.md"
+    }
+  },
+  {
+    "fn": "search",
+    "args": {
+      "query": "BLEU"
+    }
+  },
+  {
+    "fn": "readDoc",
+    "args": {
+      "path": "paper-notes.md",
+      "offset": 0,
+      "maxChars": 300
+    }
+  },
+  {
+    "fn": "getContext",
+    "args": {}
+  }
+]

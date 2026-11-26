@@ -7,113 +7,211 @@
   <script type="application/mup-manifest">
   {
     "name": "Markdown",
-    "description": "Markdown workspace with flat file model at .mup/mup-markdown/. LLM creates files with native Write tool then calls importFolder + loadFile to display. Supports annotations (highlight/note/TODO/question/important). Use getContext for user focus, loadFile to display.",
+    "description": "Markdown notes workspace: a file list, an editor and a rendered preview with annotations. The user types, selects text and annotates in the UI; you work through this panel's own functions, which keep the screen in sync. Files live in the workspace folder .mup/mup-markdown/ (flat, no subfolders; .md .markdown .mdx .txt, up to 1 MB each). To WRITE, use createDoc (new file), updateDoc (replace the whole file) and appendToDoc (add at the end): the panel opens the result, scrolls to what changed and highlights it for the user; there is no other way to write files. To READ, use getOutline (headings with line numbers), getSection (one section by heading text or line range) and readDoc (a whole file, in parts). loadFile only changes which existing file the user is looking at (createDoc/updateDoc/appendToDoc already open their file); importFolder rescans after files were added outside the panel. annotate adds highlight, note, todo, question or important marks on lines or quoted text; search finds text in all documents and annotations; getContext tells you what is open, selected, visible and annotated. Refer to a file by its name (\"notes.md\") or full path. Long results come in parts: when hasMore is true call again with offset set to nextOffset. The panel reports user edits, file switches, text selections and annotations to you, and keeps a state summary. Typical flow: createDoc {\"name\":\"notes\",\"content\":\"# Notes\\n\\n## Summary\\n...\"} -> appendToDoc {\"path\":\"notes.md\",\"content\":\"## Next steps\\n- ...\"} -> getOutline {\"path\":\"notes.md\"} -> getSection {\"path\":\"notes.md\",\"heading\":\"Summary\"} -> annotate {\"subAction\":\"create\",\"type\":\"todo\",\"lineStart\":3,\"note\":\"verify\"}.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true },
     "functions": [
-      { "name": "loadFile", "description": "Load a file into the viewer.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
-      { "name": "getContext", "description": "Get user's current context (workspacePath, currentFile, selection, recentFiles, annotations).", "inputSchema": { "type": "object", "properties": {} } },
-      { "name": "importFolder", "description": "Rescan workspace files. Call after creating new files with native Write tool.", "inputSchema": { "type": "object", "properties": {} } },
-      { "name": "search", "description": "Search file names and annotation text.", "inputSchema": { "type": "object", "properties": { "query": { "type": "string" } }, "required": ["query"] } },
-      { "name": "annotate", "description": "Create/update/resolve/delete/list annotations on file lines.", "inputSchema": { "type": "object", "properties": { "subAction": { "type": "string", "enum": ["create", "update", "resolve", "delete", "list"] }, "id": { "type": "string" }, "filePath": { "type": "string" }, "type": { "type": "string", "enum": ["highlight", "note", "todo", "question", "important"] }, "lineStart": { "type": "integer" }, "lineEnd": { "type": "integer" }, "selectedText": { "type": "string" }, "note": { "type": "string" } }, "required": ["subAction"] } },
-      { "name": "getOutline", "description": "Get a document's heading structure + annotations.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] } },
-      { "name": "getSection", "description": "Read a section by heading or line range.", "inputSchema": { "type": "object", "properties": { "heading": { "type": "string" }, "lineStart": { "type": "integer" }, "lineEnd": { "type": "integer" } } } },
-      { "name": "createDoc", "description": "Create a new markdown document in the workspace.", "inputSchema": { "type": "object", "properties": { "name": { "type": "string", "description": "File name (auto-adds .md)" }, "path": { "type": "string", "description": "Full path (overrides name)" }, "content": { "type": "string" } } } },
-      { "name": "updateDoc", "description": "Replace the full content of a document.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } }, "required": ["path", "content"] } },
-      { "name": "appendToDoc", "description": "Append content to the end of a document.", "inputSchema": { "type": "object", "properties": { "path": { "type": "string" }, "content": { "type": "string" } }, "required": ["path", "content"] } }
+      {
+        "name": "loadFile",
+        "description": "Show an existing workspace file in the viewer (changes what the user is looking at). path is the file name (\"notes.md\") or full path. Returns the line count and heading count. You do not need this after createDoc, updateDoc or appendToDoc, which already open their file. Fails with the list of available files if the name is unknown.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name in the workspace (\"notes.md\") or full path." }
+        }, "required": ["path"] }
+      },
+      {
+        "name": "getContext",
+        "description": "What the user is doing now: the open file (name, line count), whether it has unsaved edits, the view mode, the text the user has selected (with line numbers), the lines currently visible and the nearest heading, the open annotations on this file, recently opened files and all files in the workspace. Call it before answering questions about \"this\" or \"what I selected\".",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "importFolder",
+        "description": "Rescan the workspace folder (.mup/mup-markdown/) and return the file names. The panel's own createDoc keeps the list current, so you only need this after files were added or removed outside the panel.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "search",
+        "description": "Case-insensitive text search across the content of all workspace documents, file names and annotation text. Returns up to maxResults hits: type \"content\" (file, line number, the line, nearest heading), \"file\" or \"annotation\" (with id). Use the line numbers with getSection or annotate. Pass path to search one file only.",
+        "inputSchema": { "type": "object", "properties": {
+          "query": { "type": "string", "description": "Text to look for, for example \"attention\" or \"TODO\"." },
+          "path": { "type": "string", "description": "Optional: restrict the search to this file (name or path)." },
+          "maxResults": { "type": "integer", "description": "Maximum hits to return, 1-50. Default 20." }
+        }, "required": ["query"] }
+      },
+      {
+        "name": "annotate",
+        "description": "Manage annotations (marks the user sees in the preview and in the Annotations list). subAction: \"create\" needs a location, either lineStart (+ optional lineEnd) or selectedText (exact text from the document; its line is found for you); optional filePath (default: the open file), type (highlight, note, todo, question, important; default note if a note is given, else highlight) and note. \"update\" changes note and/or type of the annotation id. \"resolve\" marks id as done. \"delete\" removes id. \"list\" returns annotations (optionally for one filePath). ids look like \"ann_3\" (returned by create and list). The panel scrolls to a created or changed annotation and highlights it.",
+        "inputSchema": { "type": "object", "properties": {
+          "subAction": { "type": "string", "enum": ["create", "update", "resolve", "delete", "list"], "description": "What to do." },
+          "id": { "type": "string", "description": "Annotation id such as \"ann_3\" (update, resolve, delete)." },
+          "filePath": { "type": "string", "description": "File name or path. Default: the open file." },
+          "type": { "type": "string", "enum": ["highlight", "note", "todo", "question", "important"], "description": "Kind of mark." },
+          "lineStart": { "type": "integer", "description": "First line (1-based) of the annotated text." },
+          "lineEnd": { "type": "integer", "description": "Last line. Default: lineStart." },
+          "selectedText": { "type": "string", "description": "Exact text to mark, as it appears in the document source." },
+          "note": { "type": "string", "description": "Comment shown next to the mark." }
+        }, "required": ["subAction"] }
+      },
+      {
+        "name": "getOutline",
+        "description": "Heading structure of a document: for each heading its level, text, line number and endLine (the section runs from line to endLine, including subsections), plus total line count and the open annotations. Use the heading text with getSection, or the line numbers with getSection/annotate. Headings inside code fences are ignored.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name (\"notes.md\") or full path." }
+        }, "required": ["path"] }
+      },
+      {
+        "name": "getSection",
+        "description": "Read one part of a document: a section chosen by heading text (case-insensitive; exact match preferred, otherwise a unique partial match) or an explicit line range. path defaults to the open file. A section includes its subsections unless includeSubsections is false. Long sections are returned in parts of at most maxChars (default 3500): while hasMore is true call again with offset = nextOffset. The panel scrolls to the section and highlights it. Get heading texts and line numbers from getOutline.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name or path. Default: the open file." },
+          "heading": { "type": "string", "description": "Heading text, with or without the leading #s, for example \"Results\"." },
+          "lineStart": { "type": "integer", "description": "First line (1-based) when not using heading." },
+          "lineEnd": { "type": "integer", "description": "Last line. Default: end of the document." },
+          "includeSubsections": { "type": "boolean", "description": "With heading: include nested headings' text. Default true." },
+          "offset": { "type": "integer", "description": "Character offset into the section text, for reading in parts. Default 0." },
+          "maxChars": { "type": "integer", "description": "Maximum characters to return, 200-6000. Default 3500." }
+        } }
+      },
+      {
+        "name": "readDoc",
+        "description": "Read a whole document in parts. Returns content, the line range of this part (firstLine-lastLine), totalChars, totalLines, hasMore and nextOffset. While hasMore is true call again with offset = nextOffset. Prefer getOutline + getSection for large documents. Includes the user's unsaved edits if the file is open.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name or path. Default: the open file." },
+          "offset": { "type": "integer", "description": "Character offset to start from. Default 0." },
+          "maxChars": { "type": "integer", "description": "Maximum characters to return, 200-6000. Default 3500." }
+        } }
+      },
+      {
+        "name": "createDoc",
+        "description": "Create a new markdown document in the workspace and open it for the user. name is a plain file name (\".md\" is added if missing; folders are not supported). content is the full markdown text (default: a title heading). If a file with that name already exists it is replaced (pass overwrite:false to get an error instead; use appendToDoc to add to an existing file). Returns the file name, line count and outline. Use real newlines in content, for example \"# Title\\n\\n## Part 1\\ntext\".",
+        "inputSchema": { "type": "object", "properties": {
+          "name": { "type": "string", "description": "File name, for example \"reading-notes\" or \"reading-notes.md\"." },
+          "path": { "type": "string", "description": "Alternative to name: only its file name part is used (the workspace is flat)." },
+          "content": { "type": "string", "description": "Markdown text. Default: \"# <title>\"." },
+          "overwrite": { "type": "boolean", "description": "Default true: an existing file with this name is replaced. Pass false to get an error instead." },
+          "open": { "type": "boolean", "description": "Open the new file in the viewer. Default true." }
+        } }
+      },
+      {
+        "name": "updateDoc",
+        "description": "Replace the full content of a document (the file is created if it does not exist). To add text without losing the rest, use appendToDoc instead. The panel shows the document and highlights the first changed lines. Returns the new line count and outline.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name (\"notes.md\") or full path." },
+          "content": { "type": "string", "description": "The complete new markdown text." }
+        }, "required": ["path", "content"] }
+      },
+      {
+        "name": "appendToDoc",
+        "description": "Append markdown to the end of an existing document (a blank line is inserted between the old and new text). The panel scrolls to the new text and highlights it. Returns the line where the new content starts and the new total. The file is created if it does not exist.",
+        "inputSchema": { "type": "object", "properties": {
+          "path": { "type": "string", "description": "File name (\"notes.md\") or full path." },
+          "content": { "type": "string", "description": "Markdown to add, for example \"## Next steps\\n- item one\\n- item two\"." }
+        }, "required": ["path", "content"] }
+      }
     ]
   }
   </script>
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
-  <!-- Top bar -->
+<body class="mode-split">
   <div id="topBar">
-    <button id="sidebarToggleTop" class="icon-btn" title="Toggle sidebar">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    <button id="sidebarToggleTop" class="btn icon" title="Show or hide the file list" aria-label="Toggle sidebar">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
     </button>
     <span id="topTitle">Markdown</span>
     <div class="top-spacer"></div>
-    <div class="view-toggle">
+    <span id="saveState" aria-live="polite"></span>
+    <div class="view-toggle" id="viewToggle" style="display:none">
       <button class="vt-btn" data-mode="edit" title="Edit only">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+        <span class="lbl">Edit</span>
       </button>
-      <button class="vt-btn active" data-mode="split" title="Split view">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+      <button class="vt-btn" data-mode="split" title="Split view">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+        <span class="lbl">Split</span>
       </button>
       <button class="vt-btn" data-mode="preview" title="Preview only">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+        <span class="lbl">Preview</span>
       </button>
     </div>
-    <button id="saveBtn" class="icon-btn save-btn" style="display:none" title="Save (Ctrl+S)">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17,21 17,13 7,13 7,21"/><polyline points="7,3 7,8 15,8"/></svg>
+    <button id="saveBtn" class="btn" style="display:none" title="Save (Ctrl+S)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17,21 17,13 7,13 7,21"/><polyline points="7,3 7,8 15,8"/></svg>
+      <span class="lbl">Save</span>
     </button>
   </div>
 
   <div id="mainLayout">
-  <!-- Sidebar: file tree -->
-  <div id="sidebar">
-    <div id="sidebarHeader">
-      <span class="sidebar-title">Files</span>
-      <div style="display:flex;gap:4px">
-        <button id="uploadBtn" class="icon-btn" title="Upload file">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+    <aside id="sidebar">
+      <div class="sidebar-header">
+        <span class="sidebar-title">Files</span>
+        <button id="uploadBtn" class="btn" title="Upload file">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span class="lbl">Upload</span>
         </button>
-        <button id="newFileBtn" class="icon-btn" title="New file">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        <button id="newFileBtn" class="btn" title="New file">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          <span class="lbl">New</span>
         </button>
+        <input type="file" id="fileInput" accept=".md,.mdx,.txt,.markdown" style="display:none">
       </div>
-      <input type="file" id="fileInput" accept=".md,.mdx,.txt,.markdown" style="display:none">
-    </div>
-    <div id="fileTree" class="file-tree"></div>
-  </div>
-  <div id="sidebarResizer"></div>
+      <div id="newFileRow" style="display:none"><input type="text" id="newFileInput" placeholder="File name, e.g. notes" aria-label="New file name" maxlength="80"></div>
+      <div id="fileTree" class="file-tree"></div>
+      <div id="outlineWrap" class="side-section" style="display:none">
+        <div class="sidebar-header"><span class="sidebar-title">Outline</span></div>
+        <div id="outlineTree" class="side-list"></div>
+      </div>
+      <div id="annWrap" class="side-section" style="display:none">
+        <div class="sidebar-header"><span class="sidebar-title">Annotations</span><span id="annCount" class="count"></span></div>
+        <div id="annList" class="side-list"></div>
+      </div>
+    </aside>
+    <div id="scrim"></div>
+    <div id="sidebarResizer"></div>
 
-  <!-- Main content -->
-  <div id="content">
-    <div id="contentToolbar" style="display:none">
-      <span id="breadcrumb"></span>
-      <span id="editStatus"></span>
-    </div>
-    <div id="editorContainer">
-      <div id="editorWrap">
-        <div id="lineNumbers"></div>
-        <textarea id="editor" spellcheck="false" placeholder="Start writing markdown..."></textarea>
-        <div id="editorMirror"></div>
-      </div>
-      <div id="divider"></div>
-      <div id="viewer">
-        <div id="emptyState">
-          <div class="empty-icon">Md</div>
-          <div class="empty-text">Select a file or create a new one</div>
+    <div id="content">
+      <div id="editorContainer">
+        <div id="editorWrap">
+          <div id="lineNumbers"></div>
+          <textarea id="editor" spellcheck="false" placeholder="Start writing markdown..."></textarea>
+          <div id="editorMirror"></div>
+        </div>
+        <div id="divider"></div>
+        <div id="viewer">
+          <div id="emptyState">
+            <div class="empty-icon">
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+            </div>
+            <div class="empty-text">Select a file or create a new one</div>
+            <div class="empty-example">Try: &ldquo;Create notes.md with a summary and next steps&rdquo;</div>
+          </div>
         </div>
       </div>
+      <div id="statusBar"><span id="statusInfo">No file loaded</span></div>
+      <div id="aiToast" style="display:none"></div>
     </div>
-    <div id="statusBar"><span id="statusInfo">No file loaded</span></div>
   </div>
-  </div><!-- end #mainLayout -->
 
   <!-- Floating annotation toolbar -->
   <div id="annotationToolbar" style="display:none">
-    <button data-type="highlight" title="Highlight">H</button>
-    <button data-type="note" title="Note">N</button>
-    <button data-type="todo" title="TODO">T</button>
-    <button data-type="question" title="Question">?</button>
-    <button data-type="important" title="Important">!</button>
+    <button data-type="highlight" title="Highlight"><i></i>H</button>
+    <button data-type="note" title="Note"><i></i>N</button>
+    <button data-type="todo" title="TODO"><i></i>T</button>
+    <button data-type="question" title="Question"><i></i>?</button>
+    <button data-type="important" title="Important"><i></i>!</button>
   </div>
   <div id="noteModal" style="display:none">
-    <input type="text" id="noteInput" placeholder="Add a note...">
-    <button id="noteSave">Save</button>
-    <button id="noteCancel">Cancel</button>
+    <input type="text" id="noteInput" placeholder="Add a note..." maxlength="500">
+    <button id="noteSave" class="btn primary">Save</button>
+    <button id="noteCancel" class="btn">Cancel</button>
   </div>
   <!-- Delete confirm -->
-  <div id="deleteModal" style="display:none">
-    <div class="modal-title">Remove from KB?</div>
-    <p class="modal-desc">Remove <strong id="deleteFileName"></strong> from the knowledge base. The file on disk will not be deleted.</p>
+  <div id="deleteModal" style="display:none" role="dialog" aria-modal="true">
+    <div class="modal-title">Delete file?</div>
+    <p class="modal-desc">Delete <strong id="deleteFileName"></strong> from the workspace? This removes the file from disk and its annotations.</p>
     <div class="modal-actions">
-      <button id="deleteConfirm" class="btn-danger">Remove</button>
-      <button id="deleteCancel">Cancel</button>
+      <button id="deleteCancel" class="btn">Cancel</button>
+      <button id="deleteConfirm" class="btn danger">Delete</button>
     </div>
   </div>
 

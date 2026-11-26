@@ -1,0 +1,13 @@
+[
+  { "fn": "importFolder", "args": {}, "waitMs": 200 },
+  { "fn": "loadPDF", "args": { "path": "sample.pdf" }, "waitMs": 1200 },
+  { "fn": "getContext", "args": {} },
+  { "fn": "goToPage", "args": { "page": 2 }, "waitMs": 900 },
+  { "fn": "getPageText", "args": { "page": 2, "maxChars": 200 } },
+  { "fn": "getPageText", "args": { "page": 2, "offset": 200, "maxChars": 200 } },
+  { "fn": "searchPDF", "args": { "query": "ai", "maxResults": 3 }, "waitMs": 900 },
+  { "fn": "goToPage", "args": { "page": 3 }, "waitMs": 900 },
+  { "fn": "setSelection", "args": { "page": 3, "x": 50, "y": 60, "w": 320, "h": 140 }, "waitMs": 900 },
+  { "fn": "captureSelection", "args": { "saveTo": "region.png" }, "waitMs": 400 },
+  { "fn": "getContext", "args": {} }
+]
