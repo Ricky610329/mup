@@ -106,6 +106,7 @@ async function runOnce(task, runIndex, opts) {
 
     chrome = spawn(findChrome(), ["--headless=new", "--mute-audio", "--disable-gpu", "--no-first-run", "--hide-scrollbars", "--autoplay-policy=no-user-gesture-required",
       "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--window-size=${opts.viewport[0]},${opts.viewport[1]}`,
+      ...(opts.scale !== 1 ? [`--force-device-scale-factor=${opts.scale}`] : []),
       `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${profile}`, `http://127.0.0.1:${opts.port}/`], { stdio: "ignore" });
 
     let target;
@@ -132,7 +133,7 @@ async function runOnce(task, runIndex, opts) {
     // Headless Chrome reports reduced motion, which would turn the panels' highlight animations into static marks.
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     // Exact page size, so recordings and screenshots are exactly the requested resolution.
-    await send("Emulation.setDeviceMetricsOverride", { width: opts.viewport[0], height: opts.viewport[1], deviceScaleFactor: opts.scale, mobile: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: opts.viewport[0], height: opts.viewport[1], deviceScaleFactor: 0, mobile: false });   // 0 keeps the browser's own scale (set by --force-device-scale-factor when --scale is given)
 
     for (let i = 0; i < 60; i++) { if (await evaluate("typeof chatSendText === 'function' && !!document.querySelector('#chatInput')")) break; await sleep(300); }
     await sleep(600);
