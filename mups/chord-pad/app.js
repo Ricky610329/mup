@@ -160,12 +160,14 @@ function parseArp(v) {
 }
 
 // ---------------------------------------------------------------- 2. audio engine
-// Signal path, as in the original panel:
-//   voice -> note level gain -> bus -> inBus --+--> dry (1.0) ----------------------> master (1.0) -> destination
-//                                              +--> wet (reverb, 0.3) -> convolver -> master
-//                                              +--> analyser (side branch for the level meter, output goes nowhere)
-// There is no compressor, no shaper and no limiter. The buses and master are plain gains at 1.0.
-let ctx = null, master = null, analyser = null, dry = null, wet = null, conv = null, inBus = null, liveBus = null;
+// Signal path:
+//   voice -> note gain (velocity x instrument trim x chord-size factor) -> bus -> inBus --+--> dry (1.0) ------------+
+//                                              +--> wet (reverb, 0.3) -> convolver ---------------------------------+
+//   -> mix (headroom, -6.9 dB) -> limiter (safety only: -4 dBFS, ratio 20, 2 ms attack) -> master (volume slider) -> out
+//   The analyser for the level meter is a side branch on inBus. The limiter is the same as Sound Pad's, so both
+//   panels have the same look-ahead delay and stay aligned.
+let ctx = null, master = null, analyser = null, dry = null, wet = null, conv = null, inBus = null, liveBus = null, mixBus = null, limiter = null;
+const MIX_GAIN = 0.45;
 let masterVolume = 1.0, reverbAmt = 0.3;
 let clockOffset = null;
 const wall = () => (performance.timeOrigin + performance.now()) / 1000;
@@ -192,8 +194,15 @@ function ensureAudio() {
       dry = ctx.createGain(); wet = ctx.createGain();
       dry.gain.value = 1; wet.gain.value = reverbAmt;
       master = ctx.createGain(); master.gain.value = masterVolume; master.connect(ctx.destination);
-      dry.connect(master);
-      wet.connect(conv).connect(master);
+      limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.15;
+      // After the limiter each panel is turned down a further 3.5 dB. One panel alone then peaks near -4 dBFS,
+      // and the two panels playing together (their outputs simply add) stay under full scale.
+      const outTrim = ctx.createGain(); outTrim.gain.value = 0.668;
+      limiter.connect(outTrim); outTrim.connect(master);
+      mixBus = ctx.createGain(); mixBus.gain.value = MIX_GAIN; mixBus.connect(limiter);
+      dry.connect(mixBus);
+      wet.connect(conv).connect(mixBus);
       inBus = ctx.createGain(); inBus.gain.value = 1;
       inBus.connect(dry); inBus.connect(wet);
       analyser = ctx.createAnalyser(); analyser.fftSize = 1024; inBus.connect(analyser);
@@ -207,16 +216,29 @@ function ensureAudio() {
 }
 const audioRunning = () => !!ctx && ctx.state === 'running';
 function refreshAudioState() { document.body.classList.toggle('need-gesture', !!ctx && ctx.state !== 'running' && !!tr && tr.playing); }
-function updateClockOffset() {
-  if (!audioRunning() || ctx.currentTime < 0.2) { clockOffset = null; return; } // not running, or the clock has only just started
-  // Map wall-clock time to AudioContext time: read both clocks together and subtract the output latency
-  // so that a note scheduled for wall time T is heard at T.
+// Wall clock -> audio clock (same code in Sound Pad). AudioContext.getOutputTimestamp() tells which context time is
+// reaching the speakers at which performance time, so contextTime - performanceTime is the offset that makes a note
+// scheduled for wall time T sound at T; it is steady to about 0.1 ms. currentTime minus the output latency (it moves
+// in ~10 ms blocks) is the fallback while the timestamp is not yet valid, or where it is missing.
+function readClockOffset() {
+  if (!audioRunning() || ctx.currentTime < 0.3) return null;
   const w1 = wall(), c = ctx.currentTime, w2 = wall();
   const lat = typeof ctx.outputLatency === 'number' && ctx.outputLatency < 0.5 ? ctx.outputLatency : (ctx.baseLatency || 0);
-  const o = (c - lat) - (w1 + w2) / 2;
-  // Slew slowly: currentTime advances in blocks, so only a large jump re-anchors; otherwise move at most 1 ms per tick.
-  if (clockOffset === null || Math.abs(o - clockOffset) > 0.25) clockOffset = o;
-  else clockOffset += Math.max(-0.001, Math.min(0.001, (o - clockOffset) * 0.05));
+  const rough = (c - lat) - (w1 + w2) / 2;
+  try {
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0 && ts.contextTime > 0) {
+      const o = ts.contextTime - (performance.timeOrigin + ts.performanceTime) / 1000;
+      if (Math.abs(o - rough) < 0.1) return { o, exact: true };
+    }
+  } catch (e) { /* fall back */ }
+  return { o: rough, exact: false };
+}
+function updateClockOffset() {
+  const r = readClockOffset();
+  if (!r) { clockOffset = null; return; }
+  if (clockOffset === null || Math.abs(r.o - clockOffset) > 0.03) clockOffset = r.o;
+  else clockOffset += (r.o - clockOffset) * (r.exact ? 0.3 : 0.03);
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (ctx || tr.playing) ensureAudio(); }, { capture: true, passive: true }));
 // The original stopAll() silenced everything that was sounding, notes from playChord and key taps included, and ran at
@@ -264,9 +286,12 @@ let voiceAttack = 0.01, voiceRelease = 0.3;
 // argument (the original read one global), and the caller passes the AudioContext time `when` it wants.
 function playNoteWithVoice(freq, when, duration, velocity, output, currentVoice) {
   const c = ctx;
-  const atk = voiceAttack;
-  const rel = voiceRelease;
-  const endTime = when + duration;
+  // attack >= 3 ms and release >= 30 ms so no note starts or ends with a step; a note shorter than its attack stage
+  // is held until that stage ends, so its envelope never jumps from a half-finished ramp to the sustain level.
+  const atk = Math.max(0.003, voiceAttack);
+  const rel = Math.max(0.03, voiceRelease);
+  const stage = { piano: 0.08, epiano: atk, pad: Math.max(atk, 0.3), organ: atk, strings: Math.max(atk, 0.15) }[currentVoice] || atk;
+  const endTime = when + Math.max(duration, stage + 0.005);
   const releaseEnd = endTime + rel;
   const nodes = [];
 
@@ -364,9 +389,9 @@ function playNoteWithVoice(freq, when, duration, velocity, output, currentVoice)
         g.gain.setValueAtTime(0, when);
         g.gain.linearRampToValueAtTime(vol, when + atk);
         g.gain.setValueAtTime(vol, endTime);
-        g.gain.linearRampToValueAtTime(0, endTime + 0.02);
+        g.gain.linearRampToValueAtTime(0, endTime + Math.max(0.02, Math.min(rel, 0.06)));
         osc.connect(g).connect(output);
-        osc.start(when); osc.stop(endTime + 0.05);
+        osc.start(when); osc.stop(endTime + 0.07);
         nodes.push(osc);
       }
       break;
@@ -400,26 +425,32 @@ function playNoteWithVoice(freq, when, duration, velocity, output, currentVoice)
   }
   return nodes;
 }
-// Start time for a note. A note that is meant to sound right now starts at ctx.currentTime exactly, as every note of
-// the original panel did. A later one is placed on a render-quantum boundary (128 frames, 2.7 ms): the original's notes
-// all began on one, because they were timed from ctx.currentTime, and the electric piano voice (FM) changes level by up
-// to half a dB with where in the quantum it starts, so keeping that alignment keeps its level.
-function startAt(t) {
-  const now = ctx.currentTime;
-  if (!(t > now)) return now;
-  return Math.ceil(t * ctx.sampleRate / 128 - 1e-6) * 128 / ctx.sampleRate;
-}
-// One note through the voice. `vel` is applied the way the original did it, by call type:
-//  - chords and melody notes (as scheduled by the original scheduleChord / playMelody): the voice runs at velocity 1
-//    behind a gain node holding `vel`;
-//  - key taps (the original playKeyTap): the voice itself gets velocity `vel` and nothing sits in between.
-function playNote(t, midi, durSec, vel, bus, which, voiceVel) {
+// Start time for a note: its exact audio-clock time. A note due now starts 15 ms ahead: currentTime moves in ~10 ms
+// blocks, and an envelope that starts in the already-rendered past would jump instead of ramping up from zero.
+function startAt(t) { return Math.max(t, ctx.currentTime + 0.015); }
+// Instrument trims (dB) so that a Cmaj7 at velocity 0.7 has the same momentary loudness (BS.1770) on every instrument.
+const VOICE_TRIM_DB = { piano: -1.4, epiano: -5.5, pad: -1.2, organ: -1.6, strings: -2.1 };
+// One note through the voice, behind a gain node holding velocity x trim x 1/sqrt(n), where n is the number of notes
+// of the chord it belongs to: a chord is as loud as one note of the same instrument instead of n times louder.
+// `n` is given by the sequencer and playChord; notes started without it at the same time on the same bus (a chord
+// block tapped in the timeline) are grouped and scaled together.
+let noteGroup = { when: -1, bus: null, which: null, gains: [], vel: 0 };
+function playNote(t, midi, durSec, vel, bus, which, voiceVel, n) {
   if (!audioRunning()) return null;
   const name = which === 'melody' && melodyVoice ? melodyVoice : voice;
   const when = startAt(t);
-  let out = bus;
-  if (!voiceVel) { out = ctx.createGain(); out.gain.value = vel; out.connect(bus); }
-  return playNoteWithVoice(midiFreq(midi), when, durSec, voiceVel ? vel : 1, out, name);
+  const out = ctx.createGain();
+  const base = vel * Math.pow(10, (VOICE_TRIM_DB[name] || 0) / 20);
+  if (n) out.gain.value = base / Math.sqrt(Math.max(1, n));
+  else {
+    const g = noteGroup;
+    if (g.bus === bus && g.which === which && Math.abs(g.when - when) < 0.002 && Math.abs(g.vel - base) < 1e-9) g.gains.push(out);
+    else noteGroup = { when, bus, which, gains: [out], vel: base };
+    const k = noteGroup.gains.length;
+    noteGroup.gains.forEach((x) => { x.gain.value = base / Math.sqrt(k); });
+  }
+  out.connect(bus);
+  return playNoteWithVoice(midiFreq(midi), when, durSec, 1, out, name);
 }
 
 // ---------------------------------------------------------------- 4. song model
@@ -652,7 +683,7 @@ function buildPlan() {
     // As in the original scheduleChord: a chord sounds all its notes together for the whole chord length; an
     // arpeggiated chord strums them one after another (up, or from the top for "down"), each held to the chord end.
     const seq = c.arp === 'down' ? c.midis.slice().reverse() : c.midis.slice();
-    seq.forEach((m, k) => plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: m, dur: c.dur, vel: NOTE_VEL, which: 'chord', ci: i, arp: c.arp ? { k, n: seq.length } : null }));
+    seq.forEach((m, k) => plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: m, dur: c.dur, vel: NOTE_VEL, which: 'chord', ci: i, n: seq.length, arp: c.arp ? { k, n: seq.length } : null }));
   });
   // Melody notes are gated to 90% of their length, as in the original playMelody.
   song.melody.forEach((n) => plan.push({ beat: n.beat, ord: 3, kind: 'note', midi: n.midi, dur: n.dur * 0.9, vel: n.vel, which: 'melody' }));
@@ -689,7 +720,7 @@ function startTransport(opts) {
   if (o.sync === 'bar') t0 = Math.ceil((now + (cold ? 0.65 : 0.25)) / barLen) * barLen;
   const plan = buildPlan();
   let ptr = 0; while (ptr < plan.length && plan[ptr].beat < fromBeat - 1e-6) ptr++;
-  tr = { playing: true, finishing: false, bus: makeBus(), timer: null, plan, ptr, pass: 0, t0, fromBeat, cues: [], cur: { beat: fromBeat, bar: Math.floor((fromBeat + 1e-6) / bpb) + 1 }, loops: 0, startEmitted: !!o.silent, silentStart: !!o.silent };
+  tr = { playing: true, finishing: false, bus: makeBus(), timer: null, plan, ptr, pass: 0, t0, fromBeat, cues: [], cur: { beat: fromBeat, bar: Math.floor((fromBeat + 1e-6) / bpb) + 1 }, loops: 0, startEmitted: !!o.silent, silentStart: !!o.silent, aoff: null };
   tr.timer = setInterval(tick, TICK_MS);
   setPlayUI(true); refreshAudioState();
   tick();
@@ -769,7 +800,10 @@ function scheduleEv(ev, t) {
     if (dur <= 0) return;
   }
   const bus = tr.bus;
-  if (audioRunning() && clockOffset !== null && bus) { try { playNote(t + off + clockOffset, ev.midi, dur, ev.vel, bus, ev.which, false); } catch (e) { /* never stall the sequencer */ } }
+  if (audioRunning() && clockOffset !== null && bus) {
+    if (tr.aoff === null) tr.aoff = clockOffset; // one wall->audio offset per start: later clock readings never nudge notes
+    try { playNote(t + off + tr.aoff, ev.midi, dur, ev.vel, bus, ev.which, false, ev.n || 1); } catch (e) { /* never stall the sequencer */ }
+  }
   tr.cues.push({ t: t + off, kind: 'on', midi: ev.midi, which: ev.which, ci: ev.ci, bass: ev.bass });
   tr.cues.push({ t: t + off + Math.min(dur, 8), kind: 'off', midi: ev.midi, which: ev.which, bass: ev.bass });
   tr.cues.sort((a, b) => a.t - b.t);
@@ -1336,8 +1370,8 @@ reg('playMelody', '{"notes":"E4 G4 B4:2 - | A4 G4 E4:4","bpm":100}', (a, ai) => 
   return ok(`Playing a melody of ${plural(song.melody.length, 'note')} (${Math.round(totalBeats() * 100) / 100} beats) at ${effBpm()} BPM: ${melodyText()}. ` + playResult(r, 'now', '').trim() + warnTail(warns), { bars: song.bars, bpm: effBpm(), notes: song.melody.length, durationMs: Math.round(totalBeats() * beatSec() * 1000) });
 });
 
-// playChord keeps the original panel's timing: the duration is in beats at a fixed 120 BPM (so 2 beats = 1 second),
-// whatever the panel tempo is. The chord is played once, right now, on top of anything already playing.
+// playChord: the duration is in beats at the panel tempo. The chord is played once, right now, on top of anything
+// already playing.
 reg('playChord', '{"chord":"Am7","duration":4,"arpeggiate":"up"}', (a, ai) => {
   if (a.chord === undefined || a.chord === null) bad('playChord needs `chord`, a name such as "Am7" or a list of notes such as ["C4","E4","G4"].');
   const warns = [];
@@ -1348,18 +1382,18 @@ reg('playChord', '{"chord":"Am7","duration":4,"arpeggiate":"up"}', (a, ai) => {
   const c = parseChord(a.chord, { warns, octave, key: a.key });
   if (c.rest) bad('a rest cannot be played; give a chord name.');
   ensureAudio();
-  const sec = dur * 60 / 120;
+  const sec = dur * 60 / bpm;
   const plan = chordNotePlan(c.midis, sec, arp);
   if (audioRunning()) {
     const t = ctx.currentTime;
     const out = ctx.createGain(); out.gain.value = vel; out.connect(liveBus);
-    plan.forEach(([dt, m, d]) => { try { playNote(t + dt, m, d, 1, out, 'chord', true); } catch (e) { /* ignore */ } });
+    plan.forEach(([dt, m, d]) => { try { playNote(t + dt, m, d, 1, out, 'chord', true, plan.length); } catch (e) { /* ignore */ } });
   }
   showChordNow(c);
   plan.forEach(([dt, m, d]) => { setTimeout(() => keyOn(m, pcColor(c.midis[0])), dt * 1000); setTimeout(() => keyOff(m), (dt + d) * 1000); });
   setTimeout(() => { if (!tr.playing && !liveNotes.size) clearStage(); }, sec * 1000 + voiceRelease * 1000 + 100);
   emit('chord-start', { chord: c.name, notes: c.midis.map((m) => midiName(m)), source: 'playChord' });
-  return ok(`Played ${c.name} (${c.midis.map((m) => midiName(m)).join(' ')}) for ${dur} beats = ${Math.round(sec * 1000)} ms (playChord always counts beats at 120 BPM) at velocity ${Math.round(vel * 100) / 100}${arp ? ', arpeggiated ' + arp : ''} on ${voice}.${warnTail(warns)}${audioNote()}`, { chord: c.name, notes: c.midis.map((m) => midiName(m)), durationMs: Math.round(sec * 1000) });
+  return ok(`Played ${c.name} (${c.midis.map((m) => midiName(m)).join(' ')}) for ${dur} beats = ${Math.round(sec * 1000)} ms (at ${bpm} BPM) at velocity ${Math.round(vel * 100) / 100}${arp ? ', arpeggiated ' + arp : ''} on ${voice}.${warnTail(warns)}${audioNote()}`, { chord: c.name, notes: c.midis.map((m) => midiName(m)), durationMs: Math.round(sec * 1000) });
 });
 
 reg('startPlayback', '{"sync":"bar"}', (a) => {

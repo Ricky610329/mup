@@ -84,11 +84,13 @@ function parsePitch(v, pad) {
   return out;
 }
 // ---------------------------------------------------------------- 2. audio engine
-// Signal path, as in the original panel: voice -> its own level gain -> (bus) -> master -> destination.
-// Nothing else sits in the path: no compressor, no shaper, no reverb, no limiter. `master` and the buses are
-// plain gains at 1.0, so they do not change the sound; the analyser for the level meter hangs off `master` on a
-// side branch and its output goes nowhere.
-let ctx = null, master = null, analyser = null, liveBus = null;
+// Signal path: voice -> per-hit gain (level x voice trim, 1.5 ms fade-in) -> bus -> mix (headroom, -4.4 dB)
+//   -> limiter (safety only: threshold -4 dBFS, ratio 20, 2 ms attack; idle on typical material) -> master (the
+//   user's volume slider, <= 1) -> destination. The meter's analyser hangs off `master`.
+// The limiter is a DynamicsCompressorNode; it delays the signal by its fixed look-ahead, exactly as in Chord Pad,
+// so the two panels stay aligned.
+let ctx = null, master = null, analyser = null, liveBus = null, mixBus = null, limiter = null;
+const MIX_GAIN = 0.6;
 let masterVolume = 1;
 let clockOffset = null; // audioTime - wallTime for a note that is heard at that wall time (output latency removed)
 let nowOffset = null;   // ctx.currentTime - wallTime: the clock frame in which a voice that starts "now" is placed
@@ -101,7 +103,14 @@ function ensureAudio() {
       ctx = new AC({ latencyHint: 'interactive' });
       master = ctx.createGain(); master.gain.value = masterVolume; master.connect(ctx.destination);
       analyser = ctx.createAnalyser(); analyser.fftSize = 512; master.connect(analyser);
-      liveBus = ctx.createGain(); liveBus.gain.value = 1; liveBus.connect(master);
+      limiter = ctx.createDynamicsCompressor();
+      limiter.threshold.value = -4; limiter.knee.value = 0; limiter.ratio.value = 20; limiter.attack.value = 0.002; limiter.release.value = 0.15;
+      // After the limiter each panel is turned down a further 3.5 dB. One panel alone then peaks near -4 dBFS,
+      // and the two panels playing together (their outputs simply add) stay under full scale.
+      const outTrim = ctx.createGain(); outTrim.gain.value = 0.668;
+      limiter.connect(outTrim); outTrim.connect(master);
+      mixBus = ctx.createGain(); mixBus.gain.value = MIX_GAIN; mixBus.connect(limiter);
+      liveBus = ctx.createGain(); liveBus.gain.value = 1; liveBus.connect(mixBus);
       ctx.onstatechange = refreshAudioState;
     }
     if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
@@ -113,27 +122,43 @@ const audioRunning = () => !!ctx && ctx.state === 'running';
 function refreshAudioState() {
   document.body.classList.toggle('need-gesture', !!ctx && ctx.state !== 'running' && !!tr && tr.playing);
 }
-function updateClockOffset() {
-  if (!audioRunning() || ctx.currentTime < 0.2) { clockOffset = null; nowOffset = null; return; } // not running, or the clock has only just started
-  // Map wall-clock time to AudioContext time: read both clocks together and subtract the output latency
-  // so that a note scheduled for wall time T is heard at T.
+// Wall clock -> audio clock (same code in Chord Pad). AudioContext.getOutputTimestamp() tells which context time is
+// reaching the speakers at which performance time, so contextTime - performanceTime is the offset that makes a note
+// scheduled for wall time T sound at T; it is steady to about 0.1 ms. currentTime minus the output latency (it moves
+// in ~10 ms blocks) is the fallback while the timestamp is not yet valid, or where it is missing.
+function readClockOffset() {
+  if (!audioRunning() || ctx.currentTime < 0.3) return null;
   const w1 = wall(), c = ctx.currentTime, w2 = wall();
   const lat = typeof ctx.outputLatency === 'number' && ctx.outputLatency < 0.5 ? ctx.outputLatency : (ctx.baseLatency || 0);
-  const o = (c - lat) - (w1 + w2) / 2;
-  nowOffset = c - (w1 + w2) / 2;
-  // Slew slowly: currentTime advances in blocks, so only a large jump re-anchors; otherwise move at most 1 ms per tick.
-  if (clockOffset === null || Math.abs(o - clockOffset) > 0.25) clockOffset = o;
-  else clockOffset += Math.max(-0.001, Math.min(0.001, (o - clockOffset) * 0.05));
+  const rough = (c - lat) - (w1 + w2) / 2;
+  try {
+    const ts = ctx.getOutputTimestamp ? ctx.getOutputTimestamp() : null;
+    if (ts && ts.performanceTime > 0 && ts.contextTime > 0) {
+      const o = ts.contextTime - (performance.timeOrigin + ts.performanceTime) / 1000;
+      if (Math.abs(o - rough) < 0.1) return { o, exact: true };
+    }
+  } catch (e) { /* fall back */ }
+  return { o: rough, exact: false };
+}
+function updateClockOffset() {
+  const r = readClockOffset();
+  if (!r) { clockOffset = null; nowOffset = null; return; }
+  nowOffset = r.o;
+  if (clockOffset === null || Math.abs(r.o - clockOffset) > 0.03) clockOffset = r.o;
+  else clockOffset += (r.o - clockOffset) * (r.exact ? 0.3 : 0.03);
 }
 // First user gesture anywhere in the panel unlocks audio (browsers block it until then).
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (ctx || tr.playing) ensureAudio(); }, { capture: true, passive: true }));
 
-function makeBus() { if (!ensureAudio() || !ctx) return null; const g = ctx.createGain(); g.connect(master); return g; }
-// Stopping the sequencer does not cut hits that have already started: as in the original panel they ring out
-// (the longest voice is the 0.8 s crash). The bus is only disconnected once nothing can still be sounding.
+function makeBus() { if (!ensureAudio() || !ctx) return null; const g = ctx.createGain(); g.connect(mixBus); g.hits = []; return g; }
+// Stop: hits already scheduled for later (the scheduler works up to 0.2 s ahead) are cut before they start, and
+// hits that are sounding fade out (time constant 30 ms, silent after about 0.2 s).
 function fadeBus(bus) {
   if (!bus || !ctx) return;
-  setTimeout(() => { try { bus.disconnect(); } catch (e) { /* ignore */ } }, 3000);
+  const t = ctx.currentTime;
+  for (const h of bus.hits || []) if (h.t > t) { try { h.g.disconnect(); } catch (e) { /* ignore */ } }
+  try { bus.gain.cancelScheduledValues(t); bus.gain.setValueAtTime(bus.gain.value, t); bus.gain.setTargetAtTime(0, t, 0.03); } catch (e) { /* ignore */ }
+  setTimeout(() => { try { bus.disconnect(); } catch (e) { /* ignore */ } }, 1500);
 }
 
 // ---------------------------------------------------------------- 3. voices
@@ -144,11 +169,20 @@ function fadeBus(bus) {
 //    original's own note tables and counters.
 // Per-hit level is `vol` times the original per-voice factor, exactly as before.
 
-// ---- Master gain (one per hit, as in the original) ----
+// ---- Per-hit gain: level x the voice's trim, opened with a 1.5 ms linear fade-in so no hit starts with a step ----
+// Trims (dB) bring each voice's single-hit momentary loudness (BS.1770, 400 ms window) at level 0.7 to a drum-mix
+// target: kick -18, snare -19, bass/sub -20, bass2 -21, clap/crash -22, brass -23, pluck/synth/stab -24,
+// openhat/rim/perc -25, hihat/ride -27 LUFS (before the -4.4 dB mix gain).
+const TRIM_DB = { kick: -0.6, snare: 1.8, clap: 14.1, rim: 6.9, hihat: 2.3, openhat: 1.4, ride: 6.0, crash: -6.0, bass: 4.4, bass2: 3.7, sub: 1.6, pluck: 5.2, brass: 4.3, synth: 7.7, stab: 6.3, perc: 6.5 };
+let curPad = null, curT = 0;
 function masterGain(vol, bus) {
   const g = ctx.createGain();
-  g.gain.value = vol;
+  const v = vol * Math.pow(10, (TRIM_DB[curPad] || 0) / 20);
+  g.gain.value = 0; // a new gain node is 1 until its first event; start it closed
+  g.gain.setValueAtTime(0, curT);
+  g.gain.linearRampToValueAtTime(v, curT + 0.0015);
   g.connect(bus || liveBus);
+  if (bus && bus.hits) { bus.hits.push({ t: curT, g }); if (bus.hits.length > 96) bus.hits.splice(0, bus.hits.length - 96); }
   return g;
 }
 
@@ -244,9 +278,9 @@ function sCrash(vol, t, o) {
 let bassStep = 0;
 function sBass(vol, t, o) {
   const c = ctx, out = masterGain(vol, o.bus);
-  const walk = [55, 82.4, 65.4, 98, 73.4, 110, 82.4, 123.5];
+  const walk = [55, 55, 82.4, 55]; // A1 A1 E2 A1, counted per lane from the start of the section
   let freq;
-  if (o.midi) freq = midiFreq(o.midi[0]); else { freq = walk[bassStep % walk.length]; bassStep++; }
+  if (o.midi) freq = midiFreq(o.midi[0]); else freq = walk[(o.idx || 0) % walk.length];
   const osc = c.createOscillator(), g = c.createGain();
   const f = c.createBiquadFilter(); f.type = 'lowpass';
   osc.type = 'sawtooth'; osc.frequency.value = freq;
@@ -258,9 +292,9 @@ function sBass(vol, t, o) {
 let bassStep2 = 0;
 function sBass2(vol, t, o) {
   const c = ctx, out = masterGain(vol, o.bus);
-  const notes = [73.4, 82.4, 98, 110];
+  const notes = [110, 110, 82.4, 98]; // A2 A2 E2 G2, counted per lane
   let freq;
-  if (o.midi) freq = midiFreq(o.midi[0]); else { freq = notes[bassStep2 % notes.length]; bassStep2++; }
+  if (o.midi) freq = midiFreq(o.midi[0]); else freq = notes[(o.idx || 0) % notes.length];
   const osc = c.createOscillator(), g = c.createGain();
   osc.type = 'square'; osc.frequency.value = freq;
   const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600;
@@ -271,15 +305,15 @@ function sBass2(vol, t, o) {
 function sSub(vol, t, o) {
   const c = ctx, out = masterGain(vol, o.bus);
   const osc = c.createOscillator(), g = c.createGain();
-  osc.type = 'sine'; osc.frequency.value = o.midi ? midiFreq(o.midi[0]) : 45;
+  osc.type = 'sine'; osc.frequency.value = o.midi ? midiFreq(o.midi[0]) : 55; // A1 unless notes are given
   g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
   osc.connect(g).connect(out); osc.start(t); osc.stop(t + 0.4);
 }
 
 function sPluck(vol, t, o) {
   const c = ctx, out = masterGain(vol * 0.6, o.bus);
-  const notes = [523.3, 587.3, 659.3, 784, 880];
-  const freq = o.midi ? midiFreq(o.midi[0]) : notes[Math.floor(Math.random() * notes.length)];
+  const notes = [440, 523.3, 659.3, 523.3]; // A4 C5 E5 C5, cycled per lane
+  const freq = o.midi ? midiFreq(o.midi[0]) : notes[(o.idx || 0) % notes.length];
   const osc = c.createOscillator(), g = c.createGain();
   const f = c.createBiquadFilter(); f.type = 'lowpass';
   osc.type = 'sawtooth'; osc.frequency.value = freq;
@@ -290,10 +324,10 @@ function sPluck(vol, t, o) {
 
 let brassStep = 0;
 function sBrass(vol, t, o) {
-  const c = ctx, out = masterGain(vol * 0.35, o.bus);
+  const c = ctx, out = masterGain(vol * 0.35 * (o.midi ? Math.sqrt(4 / Math.max(1, o.midi.length)) : 1), o.bus); // as loud as a 4-note chord whatever the note count
   const chords = [[220, 261.6, 329.6, 392], [293.7, 349.2, 440, 523.3], [196, 246.9, 293.7, 349.2], [261.6, 329.6, 392, 493.9]];
   let chord;
-  if (o.midi) chord = o.midi.map(midiFreq); else { chord = chords[brassStep % chords.length]; brassStep++; }
+  if (o.midi) chord = o.midi.map(midiFreq); else chord = chords[0]; // Am7 unless notes are given
   chord.forEach(freq => {
     const osc = c.createOscillator(), g = c.createGain();
     const f = c.createBiquadFilter(); f.type = 'lowpass';
@@ -306,8 +340,8 @@ function sBrass(vol, t, o) {
 
 function sSynth(vol, t, o) {
   const c = ctx, out = masterGain(vol * 0.5, o.bus);
-  const notes = [523.3, 587.3, 659.3, 784];
-  const freq = o.midi ? midiFreq(o.midi[0]) : notes[Math.floor(Math.random() * notes.length)];
+  const notes = [659.3, 587.3, 523.3, 440]; // E5 D5 C5 A4, cycled per lane
+  const freq = o.midi ? midiFreq(o.midi[0]) : notes[(o.idx || 0) % notes.length];
   const osc = c.createOscillator(), g = c.createGain();
   const f = c.createBiquadFilter(); f.type = 'lowpass';
   osc.type = 'sawtooth'; osc.frequency.value = freq;
@@ -317,8 +351,8 @@ function sSynth(vol, t, o) {
 }
 
 function sStab(vol, t, o) {
-  const c = ctx, out = masterGain(vol * 0.4, o.bus);
-  const chord = o.midi ? o.midi.map(midiFreq) : [330, 415, 494]; // E4 Ab4 B4
+  const c = ctx, out = masterGain(vol * 0.4 * (o.midi ? Math.sqrt(3 / Math.max(1, o.midi.length)) : 1), o.bus); // as loud as a 3-note chord
+  const chord = o.midi ? o.midi.map(midiFreq) : [220, 261.6, 329.6]; // A3 C4 E4 (Am) unless notes are given
   chord.forEach(freq => {
     const osc = c.createOscillator(), g = c.createGain();
     osc.type = 'square'; osc.frequency.value = freq;
@@ -349,8 +383,10 @@ function fire(pad, at, vol, opts) {
   const f = VOICES[pad];
   if (!f || !audioRunning()) return;
   const o = opts || {};
-  let t = ctx.currentTime;
-  if (at > t) t = Math.ceil(at * ctx.sampleRate / 128 - 1e-6) * 128 / ctx.sampleRate; // on a render-quantum boundary, like ctx.currentTime
+  // exact audio-clock time. A hit due now starts 15 ms ahead: currentTime moves in ~10 ms blocks, and an envelope
+  // that starts in the already-rendered past would jump instead of ramping up from zero.
+  const t = Math.max(at, ctx.currentTime + 0.015);
+  curPad = pad; curT = t;
   try { f(vol, t, o); } catch (e) { /* never break the sequencer */ }
 }
 function auditionPad(pad, vol, midi) {
@@ -366,8 +402,8 @@ function auditionPad(pad, vol, midi) {
 // ---------------------------------------------------------------- 4. song model + parsing
 class UserError extends Error {}
 const bad = (msg) => { throw new UserError(msg); };
-// Defaults are the original panel's: 120 BPM, swing 0.6 (a shuffle feel), pattern volume 0.7.
-let bpm = 120, swing = 0.6, volume = 0.7;
+// Defaults: 120 BPM, straight time (swing 0; swing only when asked for), pattern volume 0.7.
+let bpm = 120, swing = 0, volume = 0.7;
 // song: sections hold the patterns; order = list of section names (may repeat); loop = repeat at the end.
 let song = { sections: [], order: [], loop: false };
 let viewName = null;         // section shown in the step grid
@@ -580,12 +616,12 @@ function songLine() {
 }
 
 // ---------------------------------------------------------------- 5. transport
-// Timing, as in the original panel: a 25 ms tick looks 100 ms ahead and starts every step it finds inside that window
-// right away (the original voices always started at ctx.currentTime), so a hit sounds up to 100 ms before its
-// nominal grid time, with up to 25 ms of tick jitter. The first step of a start is placed exactly. Set
-// ORIGINAL_STEP_TIMING to false to place every hit exactly on its grid time instead (tighter against Chord Pad,
-// but not the timing the panel was tuned with).
-const ORIGINAL_STEP_TIMING = true;
+// Timing: a 25 ms tick looks 200 ms ahead and schedules every hit in that window at its exact grid time on the audio
+// clock (start(t)). Grid times are sums of exact step lengths (swing applied per step pair), so timer jitter never
+// moves a hit and nothing accumulates. The wall-clock grid is converted to audio time with one offset fixed at
+// the start of playback (tr.aoff), so later clock readings cannot nudge notes either.
+// ORIGINAL_STEP_TIMING = true restores the old behaviour (hits started when the tick saw them, up to 0.1 s early).
+const ORIGINAL_STEP_TIMING = false;
 const LOOKAHEAD = ORIGINAL_STEP_TIMING ? 0.1 : 0.2, TICK_MS = 25;
 let tr = { playing: false, finishing: false, fired: false, bus: null, timer: null, cues: [], oi: 0, step: 0, next: 0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: 0 };
 const barSec = () => 240 / bpm;
@@ -623,7 +659,7 @@ function startTransport(opts) {
   const cold = !audioRunning() || ctx.currentTime < 0.25;
   let t0 = now + 0.08 + (cold ? 0.4 : 0);
   if (o.sync === 'bar') t0 = Math.ceil((now + (cold ? 0.65 : 0.25)) / bs) * bs;
-  tr = { playing: true, finishing: false, fired: false, bus: makeBus(), timer: null, cues: [], oi, step, next: t0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: t0 };
+  tr = { playing: true, finishing: false, fired: false, bus: makeBus(), timer: null, cues: [], oi, step, next: t0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: t0, aoff: null };
   tr.timer = setInterval(tick, TICK_MS);
   followPlay = true;
   setPlayUI(true);
@@ -691,14 +727,13 @@ function scheduleStep() {
     if (!(v > 0)) continue;
     hits.push(pad);
     if (!audioRunning() || clockOffset === null) continue;
-    const o = { bus: tr.bus };
-    if (lane.notes) {
-      let n = 0; for (let i = 0; i < tr.step; i++) if (lane.steps[i] > 0) n++;
-      o.midi = lane.notes[n % lane.notes.length];
-    }
+    if (tr.aoff === null) tr.aoff = clockOffset;
+    let n = 0; for (let i = 0; i < tr.step; i++) if (lane.steps[i] > 0) n++;
+    const o = { bus: tr.bus, idx: n };
+    if (lane.notes) o.midi = lane.notes[n % lane.notes.length];
     // The original panel placed every step, the first included, at ctx.currentTime; keeping all of them in that
     // frame keeps the spacing between steps exactly as it was.
-    fire(pad, exact ? t + (ORIGINAL_STEP_TIMING ? nowOffset : clockOffset) : 0, (lane.volume != null ? lane.volume : (sec.vol != null ? sec.vol : volume)) * v, o);
+    fire(pad, exact ? t + (ORIGINAL_STEP_TIMING ? nowOffset : tr.aoff) : 0, (lane.volume != null ? lane.volume : (sec.vol != null ? sec.vol : volume)) * v, o);
   }
   tr.fired = true;
   // the cue (flash, playhead, events) is due when the sound starts
@@ -1244,7 +1279,7 @@ function lanesSummary(sec) {
 const warnTail = (w) => (w.length ? ` Adjusted: ${w.join('; ')}.` : '');
 const EX_SONG = '{"bpm":170,"sections":[{"name":"groove","bars":4,"tracks":{"kick":"x.........x.....","snare":"....x.......x...","hihat":"x.x.x.x.x.x.x.x."}}],"play":true}';
 
-reg('setBPM', '{"bpm":120,"swing":0.6}', (a, ai) => {
+reg('setBPM', '{"bpm":120,"swing":0}', (a, ai) => {
   // As in the original panel, a call without a bpm sets the default tempo of 120.
   const noBpm = a.bpm === undefined || a.bpm === null || a.bpm === 0 || a.bpm === '';
   const apply = applyTempoArgs(noBpm ? { ...a, bpm: 120 } : a);
