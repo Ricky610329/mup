@@ -1,0 +1,254 @@
+[
+  {
+    "fn": "createPresentation",
+    "args": {
+      "title": "Attention Is All You Need",
+      "subtitle": "Vaswani et al. · NeurIPS 2017 · 論文導讀",
+      "theme": "light",
+      "aspectRatio": "16:9"
+    }
+  },
+  {
+    "fn": "addSlide",
+    "args": {
+      "layout": "content",
+      "content": {
+        "title": "為什麼需要注意力機制？",
+        "body": "- RNN 必須逐步計算，無法平行化訓練\n- 長距離依賴在序列中容易遺失\n- 注意力讓任一位置直接「看見」所有位置\n- **Transformer** 完全拋棄遞迴與卷積"
+      }
+    }
+  },
+  {
+    "fn": "addSlide",
+    "args": {
+      "layout": "section",
+      "content": {
+        "title": "Method",
+        "subtitle": "The Transformer architecture"
+      }
+    }
+  },
+  {
+    "fn": "addSlide",
+    "args": {
+      "layout": "two-column",
+      "content": {
+        "title": "Encoder and decoder",
+        "left": "### Encoder\n- 6 identical layers\n- Multi-head self-attention\n- Position-wise feed-forward network",
+        "right": "### Decoder\n- 6 identical layers\n- Masked self-attention\n- Cross-attention over the encoder output"
+      }
+    }
+  },
+  {
+    "fn": "addSlide",
+    "args": {
+      "layout": "image-text",
+      "content": {
+        "title": "Scaled dot-product attention",
+        "imageUrl": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 400'%3E%3Crect width='400' height='400' fill='%23dbeafe'/%3E%3Cg fill='none' stroke='%231d4ed8' stroke-width='3'%3E%3Crect x='60' y='60' width='120' height='60' rx='10' fill='%23ffffff'/%3E%3Crect x='220' y='60' width='120' height='60' rx='10' fill='%23ffffff'/%3E%3Crect x='140' y='170' width='120' height='60' rx='10' fill='%23bfdbfe'/%3E%3Crect x='140' y='280' width='120' height='60' rx='10' fill='%23ffffff'/%3E%3Cpath d='M120 120 L180 170 M280 120 L220 170 M200 230 L200 280'/%3E%3C/g%3E%3Cg font-family='sans-serif' font-size='18' fill='%230f172a' text-anchor='middle'%3E%3Ctext x='120' y='96'%3EQuery%3C/text%3E%3Ctext x='280' y='96'%3EKey%3C/text%3E%3Ctext x='200' y='206'%3Esoftmax%3C/text%3E%3Ctext x='200' y='316'%3EValue%3C/text%3E%3C/g%3E%3C/svg%3E",
+        "body": "- Queries, keys and values are learned projections\n- Weights = softmax(QKᵀ / √d)\n- Eight heads attend in parallel, then concatenate",
+        "imagePosition": "left",
+        "imageFit": "contain"
+      }
+    }
+  },
+  {
+    "fn": "addTable",
+    "args": {
+      "title": "Results on WMT 2014",
+      "caption": "Source: Table 2 of the paper",
+      "headers": [
+        "Model",
+        "EN-DE BLEU",
+        "EN-FR BLEU",
+        "Training cost"
+      ],
+      "rows": [
+        [
+          "GNMT + RL",
+          "24.6",
+          "39.9",
+          "High"
+        ],
+        [
+          "ConvS2S",
+          "25.2",
+          "40.5",
+          "High"
+        ],
+        [
+          "Transformer (base)",
+          "27.3",
+          "38.1",
+          "Low"
+        ],
+        [
+          "Transformer (big)",
+          "**28.4**",
+          "**41.8**",
+          "Medium"
+        ]
+      ]
+    }
+  },
+  {
+    "fn": "addChart",
+    "args": {
+      "type": "bar",
+      "title": "Translation quality (BLEU)",
+      "caption": "Higher is better",
+      "data": {
+        "labels": [
+          "GNMT + RL",
+          "ConvS2S",
+          "Transformer base",
+          "Transformer big"
+        ],
+        "datasets": [
+          {
+            "label": "EN-DE",
+            "data": [
+              24.6,
+              25.2,
+              27.3,
+              28.4
+            ]
+          },
+          {
+            "label": "EN-FR",
+            "data": [
+              39.9,
+              40.5,
+              38.1,
+              41.8
+            ]
+          }
+        ]
+      },
+      "options": {
+        "yMin": 20,
+        "showValues": true,
+        "yLabel": "BLEU"
+      }
+    }
+  },
+  {
+    "fn": "addSlide",
+    "args": {
+      "layout": "content",
+      "content": {
+        "title": "Takeaways",
+        "body": [
+          "Attention alone is enough for strong sequence models",
+          "Training parallelises across positions",
+          "New state of the art on WMT 2014 at a fraction of the cost"
+        ]
+      }
+    }
+  },
+  {
+    "fn": "setSpeakerNotes",
+    "args": {
+      "index": 0,
+      "notes": "Welcome everyone. In one sentence: the paper replaces recurrence with attention."
+    }
+  },
+  {
+    "fn": "setSpeakerNotes",
+    "args": {
+      "index": 6,
+      "notes": "Point out that the big model wins on both language pairs."
+    }
+  },
+  {
+    "fn": "setSpeakerNotes",
+    "args": {
+      "index": 7,
+      "notes": "Close with the one-line takeaway, then invite questions."
+    }
+  },
+  {
+    "fn": "updateChart",
+    "args": {
+      "index": 6,
+      "options": {
+        "yMax": 50,
+        "legendPosition": "top"
+      },
+      "caption": "Higher is better (WMT 2014 newstest)"
+    }
+  },
+  {
+    "fn": "getSlide",
+    "args": {
+      "index": 6
+    }
+  },
+  {
+    "fn": "getSlides",
+    "args": {}
+  },
+  {
+    "fn": "setTheme",
+    "args": {
+      "theme": "midnight"
+    },
+    "waitMs": 300
+  },
+  {
+    "fn": "goToSlide",
+    "args": {
+      "index": 4
+    },
+    "waitMs": 200
+  },
+  {
+    "fn": "enterReadingMode",
+    "args": {
+      "index": 0
+    },
+    "waitMs": 200
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingNext",
+    "args": {},
+    "waitMs": 120
+  },
+  {
+    "fn": "readingGoTo",
+    "args": {
+      "index": 6
+    },
+    "waitMs": 300
+  }
+]
