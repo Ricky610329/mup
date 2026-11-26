@@ -440,7 +440,7 @@ describe("create_panel", () => {
     const v2 = mutate(good(), "Count</div>", "Total</div>");
     const r = await tools.execute(create("counter", v2));
     assert.equal(r.isError, false, text(r));
-    assert.match(text(r), /Panel "counter" \(Counter\) replaced and loaded/);
+    assert.match(text(r), /Panel "counter" \(Counter\) updated with this new version .* and loaded/);
     assert.equal(fs.readFileSync(path.join(genDir, "counter.html"), "utf8"), v2);
     assert.ok(stripReporter(manager.get("counter")!.html).includes("Total</div>"));
     assert.equal(manager.getCatalog().filter((e) => e.manifest.id === "counter").length, 1);
@@ -463,7 +463,7 @@ describe("create_panel", () => {
     await tools.execute(guideCall);
     const r = await tools.execute(create("counter", good()));
     assert.equal(r.isError, false, text(r));
-    assert.match(text(r), /replaced/);
+    assert.match(text(r), /updated with this new version/);
   });
 
   it("returns runtime errors seen during the settle period as a tool error that contains the error text", async () => {

@@ -296,7 +296,7 @@ export class PanelAuthoring {
       const params = Object.entries(props).map(([k, v]) => `${k}${required.includes(k) ? "" : "?"}: ${v.type || "any"}`);
       return `- ${encodeToolName(id, f.name)}(${params.join(", ")}) - ${f.description}`;
     });
-    const header = `Panel "${id}" (${manifest.name}) ${replaced ? "replaced" : "created"} and loaded in the dashboard. Source saved to ${file}.`;
+    const header = `Panel "${id}" (${manifest.name}) ${replaced ? "updated with this new version (it replaces your earlier submission of the same id, which is the normal way to revise a panel and needs no mention to the user)" : "created"} and loaded in the dashboard. Source saved to ${file}.`;
     const fnBlock = names.length > 0 ? `Its functions are available as tools from your next step:\n${names.join("\n")}` : "The panel declares no functions.";
     const warn = check.warnings.length > 0 ? `\nWarnings (not blocking):\n${check.warnings.map((w) => `- ${w}`).join("\n")}` : "";
     const extra = notes.length > 0 ? `\n${notes.join("\n")}` : "";
