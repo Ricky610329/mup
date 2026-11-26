@@ -10,6 +10,6 @@
     "test": "npm test --prefix mup-mcp-server && npm test --prefix mup-mini-mcp-server && npm run check",
     "check": "node scripts/check-project.mjs",
     "agent": "npm run build --prefix mup-mcp-server && node mup-mcp-server/dist/agent/main.js --mups-dir mups",
-    "agent:builder": "npm run build --prefix mup-mcp-server && node mup-mcp-server/dist/agent/main.js --mups-dir mups --generated-dir mups-generated"
+    "agent:builder": "npm run build --prefix mup-mcp-server && node mup-mcp-server/dist/agent/main.js --mups-dir mups --generated-dir mups-generated --model claude-sonnet-5-5 --effort medium"
   }
 }

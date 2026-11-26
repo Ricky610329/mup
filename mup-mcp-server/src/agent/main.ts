@@ -35,6 +35,10 @@ export interface AgentCliConfig {
   generatedDir?: string;
   port: number;
   provider?: string;
+  /** Model id for this run; wins over ANTHROPIC_MODEL / OPENAI_MODEL. */
+  model?: string;
+  /** Reasoning effort for this run (Anthropic); wins over ANTHROPIC_EFFORT. */
+  effort?: string;
   noOpen: boolean;
   noEnvFile: boolean;
   help: boolean;
@@ -55,6 +59,8 @@ export function parseAgentArgs(argv: string[]): AgentCliConfig {
       config.port = Number(value());
       if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new StartupError("--port must be an integer between 1 and 65535.");
     } else if (arg === "--provider") config.provider = value();
+    else if (arg === "--model") config.model = value();
+    else if (arg === "--effort") config.effort = value();
     else if (arg === "--no-open") config.noOpen = true;
     else if (arg === "--no-env-file") config.noEnvFile = true;
     else if (arg === "--help" || arg === "-h") config.help = true;
@@ -74,6 +80,8 @@ Options:
   --generated-dir <dir>  Let the model write new panels into <dir> (created on first use) and load the ones already there
   --port <port>        UI panel port (default: ${CONFIG.defaultPort})
   --provider <name>    anthropic | openai | fake (or set MUP_AGENT_PROVIDER)
+  --model <id>         Model for this run (overrides ANTHROPIC_MODEL / OPENAI_MODEL)
+  --effort <level>     Reasoning effort for this run: low | medium | high | xhigh | max (overrides ANTHROPIC_EFFORT)
   --no-open            Don't auto-open the browser
   --no-env-file        Don't read .env files (cwd, then repo root)
   -h, --help           Show this help
@@ -172,7 +180,11 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     if (loaded.files.length > 0) log(`Loaded ${loaded.applied.length} variable(s) from: ${loaded.files.join(", ")}`);
   }
   const providerName = resolveProviderName(cli.provider, process.env);
-  const provider = createProvider(providerName, process.env);
+  // --model and --effort apply to this run only, on top of whatever .env sets.
+  const providerEnv: NodeJS.ProcessEnv = { ...process.env };
+  if (cli.model) providerEnv[providerName === "openai" ? "OPENAI_MODEL" : "ANTHROPIC_MODEL"] = cli.model;
+  if (cli.effort) providerEnv.ANTHROPIC_EFFORT = cli.effort;
+  const provider = createProvider(providerName, providerEnv);
 
   const mupFiles: string[] = [];
   const mupsDirs: string[] = [];

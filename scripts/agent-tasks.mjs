@@ -7,6 +7,9 @@
 // tasks.json: [{ "id": "slides", "prompts": ["first message", "second message"],
 //                "files": [{ "from": "C:/abs/or/relative-to-tasks-file.pdf", "to": ".mup/mup-pdf-reader/paper.pdf" }],
 //                "expect": ["text the final reply should contain"], "timeoutS": 180 }]
+// Instead of "prompts", a task may give "steps": [{ "prompt": "..." }, { "click": { "panel": "mup-chess", "selector": "#board",
+//   "fx": 0.5, "fy": 0.5 }, "waitMs": 800 }, { "waitMs": 2000 }] to act as the user on a panel between messages. A click is a real
+// mouse event at a fraction (fx, fy) of the selected element inside the panel, shown with a visible pointer in recordings.
 //
 // Options:
 //   --tasks <file>     Task list (required).
@@ -16,7 +19,9 @@
 //   --record           Also save an .mp4 of each run (needs ffmpeg on PATH). Video only: there is no audio.
 //   --provider <name>  Passed to the host (default: whatever .env selects).
 //   --builder          Enable panel generation (the host's --generated-dir), for tasks that ask for a new panel.
-//   --viewport <WxH>   Browser window (default 1600x1000).
+//   --model <id>       Override ANTHROPIC_MODEL for the host (for example a stronger model for --builder runs).
+//   --effort <level>   Override ANTHROPIC_EFFORT for the host.
+//   --viewport <WxH>   Page size in CSS pixels; recordings have exactly this size (default 1600x1000).
 //   --port <n>         First port to use (default 3520; the next one is used for Chrome).
 //
 // The host reads the repo's .env by itself, so real model calls cost money. Requires a built mup-mcp-server.
@@ -36,7 +41,7 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, viewport: [1600, 1000], port: 3520 };
+  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], port: 3520 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--tasks") o.tasks = path.resolve(argv[++i]);
@@ -46,6 +51,8 @@ function parseArgs(argv) {
     else if (a === "--record") o.record = true;
     else if (a === "--provider") o.provider = argv[++i];
     else if (a === "--builder") o.builder = true;
+    else if (a === "--model") o.model = argv[++i];
+    else if (a === "--effort") o.effort = argv[++i];
     else if (a === "--viewport") o.viewport = argv[++i].split("x").map(Number);
     else if (a === "--port") o.port = Number(argv[++i]);
     else throw new Error(`Unknown argument: ${a}`);
@@ -79,7 +86,7 @@ async function runOnce(task, runIndex, opts) {
   if (opts.provider) hostArgs.push("--provider", opts.provider);
   if (opts.builder) hostArgs.push("--generated-dir", path.join(workdir, "generated"));
   const hostLog = [];
-  const host = spawn(process.execPath, hostArgs, { cwd: workdir, env: { ...process.env, MUP_AGENT_TRACE: traceFile }, stdio: ["ignore", "pipe", "pipe"] });
+  const host = spawn(process.execPath, hostArgs, { cwd: workdir, env: { ...process.env, MUP_AGENT_TRACE: traceFile, ...(opts.model ? { ANTHROPIC_MODEL: opts.model } : {}), ...(opts.effort ? { ANTHROPIC_EFFORT: opts.effort } : {}) }, stdio: ["ignore", "pipe", "pipe"] });
   host.stdout.on("data", (d) => hostLog.push(String(d)));
   host.stderr.on("data", (d) => hostLog.push(String(d)));
   let hostExit = null;
@@ -122,13 +129,22 @@ async function runOnce(task, runIndex, opts) {
     await send("Runtime.enable"); await send("Page.enable");
     // Headless Chrome reports reduced motion, which would turn the panels' highlight animations into static marks.
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+    // Exact page size, so recordings and screenshots are exactly the requested resolution.
+    await send("Emulation.setDeviceMetricsOverride", { width: opts.viewport[0], height: opts.viewport[1], deviceScaleFactor: 1, mobile: false });
 
     for (let i = 0; i < 60; i++) { if (await evaluate("typeof chatSendText === 'function' && !!document.querySelector('#chatInput')")) break; await sleep(300); }
     await sleep(600);
     if (opts.record) await send("Page.startScreencast", { format: "jpeg", quality: 85, everyNthFrame: 1 });
 
     const timeoutMs = (task.timeoutS ?? 180) * 1000;
-    for (const [pi, prompt] of task.prompts.entries()) {
+    const steps = task.steps ?? task.prompts.map((prompt) => ({ prompt }));
+    const promptCount = steps.filter((s) => s.prompt).length;
+    let pi = -1;
+    for (const step of steps) {
+      if (step.click) await clickInPanel(step.click, { send, evaluate });
+      if (!step.prompt) { await sleep(step.waitMs ?? 600); continue; }
+      const prompt = step.prompt;
+      pi++;
       const sentAt = Date.now();
       await evaluate(`chatSendText(${JSON.stringify(prompt)})`);
       let ended = null;
@@ -143,7 +159,7 @@ async function runOnce(task, runIndex, opts) {
       result.turns.push({ prompt, seconds: ended ? +((ended.t - sentAt) / 1000).toFixed(1) : null, firstToolSeconds: firstTool ? +((firstTool.t - firstTool.ms - sentAt) / 1000).toFixed(1) : null,
         iterations: ended?.iterations ?? null, hitCap: ended?.hitCap ?? null, error: ended ? ended.error : "timed out waiting for the turn to end" });
       if (!ended) break;
-      await sleep(1200);
+      await sleep(step.waitMs ?? 1200);
     }
 
     await sleep(task.settleMs ?? 1500);
@@ -155,7 +171,7 @@ async function runOnce(task, runIndex, opts) {
     const msgs = JSON.parse((await evaluate("JSON.stringify(chatMessages.map(m=>({role:m.role,text:String(m.text)})))")) || "[]");
     result.reply = msgs.filter((m) => m.role !== "user").map((m) => m.text).join("\n---\n").slice(0, 1500);
     if (task.expect) result.expectMet = task.expect.every((e) => result.reply.includes(e));
-    const allEnded = result.turns.length === task.prompts.length && result.turns.every((t) => t.seconds !== null && !t.error && !t.hitCap);
+    const allEnded = result.turns.length === promptCount && result.turns.every((t) => t.seconds !== null && !t.error && !t.hitCap);
     result.clean = allEnded && result.toolErrors.length === 0 && result.pageErrors.length === 0 && result.expectMet !== false;
 
     const shot = await send("Page.captureScreenshot", { format: "png" });
@@ -173,6 +189,38 @@ async function runOnce(task, runIndex, opts) {
     try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
   }
   return result;
+}
+
+/**
+ * Act as the user: a real mouse click at a fraction of an element inside a panel's iframe. A drawn pointer glides to the
+ * spot first, because headless Chrome shows no cursor and a recording would otherwise show things changing by themselves.
+ */
+async function clickInPanel(click, { send, evaluate }) {
+  const point = await evaluate(`(() => {
+    const id = ${JSON.stringify(click.panel)};
+    const item = [...document.querySelectorAll('.grid-stack-item')].find(e => e.getAttribute('gs-id') === id || e.id === id || e.dataset.mupId === id);
+    const frame = item && item.querySelector('iframe');
+    const el = frame && frame.contentDocument && frame.contentDocument.querySelector(${JSON.stringify(click.selector)});
+    if (!el) return null;
+    const f = frame.getBoundingClientRect(), r = el.getBoundingClientRect();
+    return { x: f.left + r.left + r.width * ${Number(click.fx ?? 0.5)}, y: f.top + r.top + r.height * ${Number(click.fy ?? 0.5)} };
+  })()`);
+  if (!point) throw new Error(`click target not found: ${click.panel} ${click.selector}`);
+  await evaluate(`(() => {
+    let c = document.getElementById('demoPointer');
+    if (!c) {
+      c = document.createElement('div'); c.id = 'demoPointer';
+      c.style.cssText = 'position:fixed;left:0;top:0;z-index:2147483647;pointer-events:none;width:28px;height:28px;transition:transform .55s cubic-bezier(.2,.8,.2,1);transform:translate(' + (innerWidth * .55) + 'px,' + (innerHeight * .9) + 'px)';
+      c.innerHTML = '<svg width="28" height="28" viewBox="0 0 28 28"><path d="M5 3l16 9-7 2-3 8z" fill="#0F172A" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg><span style="position:absolute;left:-8px;top:-8px;width:28px;height:28px;border-radius:50%;border:3px solid #2563EB;opacity:0"></span>';
+      document.body.appendChild(c); c.getBoundingClientRect();
+    }
+    c.style.transform = 'translate(${point.x - 5}px,${point.y - 3}px)';
+  })()`);
+  await sleep(700);
+  for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+    await send("Input.dispatchMouseEvent", { type, x: point.x, y: point.y, button: type === "mouseMoved" ? "none" : "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: type === "mouseMoved" ? 0 : 1 });
+  }
+  await evaluate(`(() => { const s = document.querySelector('#demoPointer span'); if (s) s.animate([{ opacity: .9, transform: 'scale(.4)' }, { opacity: 0, transform: 'scale(1.6)' }], { duration: 450 }); })()`);
 }
 
 /** Frames arrive only when the page changes, so each one is shown until the next arrives. */
