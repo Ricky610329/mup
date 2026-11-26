@@ -1,5 +1,5 @@
 import { PROVIDER_NAMES, type Provider, type ProviderName } from "../types.js";
-import { AnthropicProvider, DEFAULT_ANTHROPIC_MODEL } from "./anthropic.js";
+import { ANTHROPIC_EFFORTS, AnthropicProvider, DEFAULT_ANTHROPIC_EFFORT, DEFAULT_ANTHROPIC_MODEL, type AnthropicEffort } from "./anthropic.js";
 import { OpenAIProvider } from "./openai.js";
 import { FakeProvider } from "./fake.js";
 
@@ -20,7 +20,11 @@ export function createProvider(name: ProviderName, env: NodeJS.ProcessEnv): Prov
     case "anthropic": {
       const key = env.ANTHROPIC_API_KEY?.trim();
       if (!key) throw new StartupError("ANTHROPIC_API_KEY is not set (required for --provider anthropic).");
-      return new AnthropicProvider(key, env.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL);
+      const effort = env.ANTHROPIC_EFFORT?.trim().toLowerCase() || DEFAULT_ANTHROPIC_EFFORT;
+      if (!(ANTHROPIC_EFFORTS as readonly string[]).includes(effort)) {
+        throw new StartupError(`ANTHROPIC_EFFORT must be one of ${ANTHROPIC_EFFORTS.join(", ")} (got "${effort}").`);
+      }
+      return new AnthropicProvider(key, env.ANTHROPIC_MODEL?.trim() || DEFAULT_ANTHROPIC_MODEL, effort as AnthropicEffort);
     }
     case "openai": {
       const key = env.OPENAI_API_KEY?.trim();

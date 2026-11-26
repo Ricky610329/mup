@@ -5,6 +5,8 @@ import { buildMupDetail } from "../handlers.js";
 import { CONFIG } from "../config.js";
 import type { FunctionResult, MupFunction } from "../types.js";
 import type { ImagePart, ToolCall, ToolDef, ToolResultPart } from "./types.js";
+import type { PanelAuthoring } from "./authoring.js";
+import { AUTHORING_TOOL_NAMES, CREATE_PANEL_TOOL, READ_SOURCE_TOOL } from "./names.js";
 
 // ---- Limits ----
 
@@ -14,6 +16,8 @@ export const DEFAULT_MAX_RESULT_CHARS = 30_000;
 export const DEFAULT_MAX_IMAGE_BYTES = 4_500_000;
 
 export const OPEN_PANEL_TOOL = "open_panel";
+/** Tool names a panel function must never be given. */
+const RESERVED_TOOL_NAMES = new Set<string>([OPEN_PANEL_TOOL, ...AUTHORING_TOOL_NAMES]);
 
 // ---- Tool name encoding ----
 
@@ -49,7 +53,7 @@ export class ToolRegistry {
   /** Register a pair and return its (unique) tool name. */
   add(mupId: string, functionName: string): string {
     let name = encodeToolName(mupId, functionName);
-    const clash = (n: string) => n === OPEN_PANEL_TOOL || (this.byName.has(n) && !this.same(n, mupId, functionName));
+    const clash = (n: string) => RESERVED_TOOL_NAMES.has(n) || (this.byName.has(n) && !this.same(n, mupId, functionName));
     if (clash(name)) name = hashedToolName(mupId, functionName);
     for (let i = 2; clash(name); i++) name = `${hashedToolName(mupId, functionName).slice(0, 64 - 4)}_${i}`;
     this.byName.set(name, { mupId, functionName });
@@ -180,6 +184,8 @@ export interface ToolHostDeps {
   maxResultChars?: number;
   /** Agent-side ceiling for one function call (the bridge has its own 30 s timeout). */
   toolTimeoutMs?: number;
+  /** When set, the host also offers get_panel_authoring_guide, create_panel and read_panel_source. */
+  authoring?: PanelAuthoring;
 }
 
 export interface ToolExecution {
@@ -209,7 +215,23 @@ export class ToolHost {
       .map((m) => ({ mupId: m.manifest.id, panelName: m.manifest.name, functions: m.manifest.functions }));
     const built = buildToolRegistry(panels);
     this.registry = built.registry;
+    if (this.deps.authoring) built.tools.splice(1, 0, ...this.deps.authoring.toolDefs());
     return built.tools;
+  }
+
+  /** Which panel and function a call targets (for activity events); never throws. */
+  describe(call: ToolCall): { mupId?: string; fn?: string } {
+    const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+    if (call.name === OPEN_PANEL_TOOL) return { mupId: str(call.args?.panelId) };
+    if (call.name === CREATE_PANEL_TOOL) return { mupId: str(call.args?.id) };
+    if (call.name === READ_SOURCE_TOOL) return { mupId: str(call.args?.panelId) };
+    const target = this.registry.resolve(call.name);
+    return target ? { mupId: target.mupId, fn: target.functionName } : {};
+  }
+
+  /** Offer a panel event to the host-side consumers (currently the runtime-error reporter). True when consumed. */
+  handlePanelEvent(mupId: string, event: string, data: unknown): boolean {
+    return this.deps.authoring?.recordPanelEvent(mupId, event, data) ?? false;
   }
 
   async execute(call: ToolCall): Promise<ToolExecution> {
@@ -219,6 +241,12 @@ export class ToolHost {
         const id = call.args?.panelId;
         this.activeCallMupId = typeof id === "string" ? id : null;
         return await this.openPanel(call.args ?? {});
+      }
+
+      if (this.deps.authoring?.handles(call.name)) {
+        const id = call.name === CREATE_PANEL_TOOL ? call.args?.id : call.name === READ_SOURCE_TOOL ? call.args?.panelId : undefined;
+        this.activeCallMupId = typeof id === "string" ? id : null;
+        return await this.deps.authoring.execute(call);
       }
 
       let target = this.registry.resolve(call.name);
@@ -284,6 +312,12 @@ export class ToolHost {
       if (timer) clearTimeout(timer);
     }
     const content = convertFunctionResult(result, { maxChars: this.deps.maxResultChars });
+    const authoring = this.deps.authoring;
+    if (authoring?.isGenerated(mupId)) {
+      // Errors the page raised during or just after the call (the injected reporter forwards them).
+      const late = await authoring.collectRuntimeErrors(mupId);
+      if (late) content.push({ type: "text", text: late });
+    }
     const text = content.map((p) => (p.type === "text" ? p.text : "[image]")).join(" ").trim();
     this.deps.onCall?.(mupId, functionName, args, text);
     return { content, isError: !!result.isError, mupId };

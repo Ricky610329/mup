@@ -22,8 +22,8 @@ const conversation: Message[] = [
 ];
 
 describe("anthropic adapter (pure conversion)", () => {
-  it("default model is claude-opus-5-5", () => {
-    assert.equal(DEFAULT_ANTHROPIC_MODEL, "claude-opus-5-5");
+  it("default model is claude-haiku-5-5", () => {
+    assert.equal(DEFAULT_ANTHROPIC_MODEL, "claude-haiku-5-5");
   });
 
   it("converts tool definitions to input_schema form", () => {
@@ -161,7 +161,7 @@ describe("provider selection and startup errors", () => {
     assert.throws(() => createProvider("openai", { OPENAI_MODEL: "m" }), /OPENAI_API_KEY/);
     assert.equal(createProvider("fake", {}).name, "fake");
     const a = createProvider("anthropic", { ANTHROPIC_API_KEY: "k" });
-    assert.equal(a.model, "claude-opus-5-5");
+    assert.equal(a.model, "claude-haiku-5-5");
     assert.equal(createProvider("anthropic", { ANTHROPIC_API_KEY: "k", ANTHROPIC_MODEL: "claude-sonnet-5-5" }).model, "claude-sonnet-5-5");
     assert.equal(createProvider("openai", { OPENAI_API_KEY: "k", OPENAI_MODEL: "some-model" }).model, "some-model");
     assert.ok(new FakeProvider());

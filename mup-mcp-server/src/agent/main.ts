@@ -15,6 +15,7 @@ import { CONFIG } from "../config.js";
 import { scanHtmlFiles, buildFolderTree } from "../scanner.js";
 import type { FolderTreeNode, SendLoadMupFn } from "../types.js";
 import { Agent, type TurnInput } from "./agent.js";
+import { PanelAuthoring, adoptGeneratedPanels } from "./authoring.js";
 import { ToolHost, DEFAULT_MAX_RESULT_CHARS } from "./tools.js";
 import { buildSystemPrompt } from "./prompt.js";
 import { defaultEnvFiles, loadEnvFiles } from "./env.js";
@@ -29,6 +30,8 @@ const log = (message: string) => console.error(`${TAG} ${message}`);
 
 export interface AgentCliConfig {
   mupsDirs: string[];
+  /** Folder for panels the model writes (<id>.html). Enables get_panel_authoring_guide / create_panel / read_panel_source. */
+  generatedDir?: string;
   port: number;
   provider?: string;
   noOpen: boolean;
@@ -46,6 +49,7 @@ export function parseAgentArgs(argv: string[]): AgentCliConfig {
       return v;
     };
     if (arg === "--mups-dir") config.mupsDirs.push(path.resolve(value()));
+    else if (arg === "--generated-dir") config.generatedDir = path.resolve(value());
     else if (arg === "--port") {
       config.port = Number(value());
       if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) throw new StartupError("--port must be an integer between 1 and 65535.");
@@ -66,6 +70,7 @@ Usage:
 
 Options:
   --mups-dir <dir>     Load all .html MUP panels from a directory (repeatable)
+  --generated-dir <dir>  Let the model write new panels into <dir> (created on first use) and load the ones already there
   --port <port>        UI panel port (default: ${CONFIG.defaultPort})
   --provider <name>    anthropic | openai | fake (or set MUP_AGENT_PROVIDER)
   --no-open            Don't auto-open the browser
@@ -166,6 +171,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     mupFiles.push(...scanHtmlFiles(dir));
     mupsDirs.push(dir);
   }
+  // Generated panels are scanned first so a same-id built-in from --mups-dir wins if the two ever collide.
+  if (cli.generatedDir && fs.existsSync(cli.generatedDir) && fs.statSync(cli.generatedDir).isDirectory()) {
+    mupFiles.unshift(...scanHtmlFiles(cli.generatedDir));
+  }
   const workspaceRoot = path.resolve(process.cwd());
   if (mupsDirs.length === 0) {
     const savedPath = WorkspaceManager.getSavedMupsPath(workspaceRoot);
@@ -205,6 +214,12 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     catch (err: unknown) { log(`Skip ${file}: ${(err as Error).message}`); }
   }
 
+  // Give panels that survived a restart the same runtime-error reporter as freshly created ones (before workspace restore).
+  if (cli.generatedDir) {
+    const adopted = adoptGeneratedPanels(manager, cli.generatedDir);
+    if (adopted > 0) log(`Generated panels loaded from ${cli.generatedDir}: ${adopted}`);
+  }
+
   const serverFolderTree: FolderTreeNode[] = [];
   for (const dir of mupsDirs) serverFolderTree.push(...buildFolderTree(dir, manager));
 
@@ -234,13 +249,16 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
 
   // --- Agent ---
   const maxResultChars = Number(process.env.MUP_AGENT_MAX_RESULT_CHARS);
+  const authoring = cli.generatedDir
+    ? new PanelAuthoring({ manager, bridge, generatedDir: cli.generatedDir, onActivated: () => ws.markMetadataDirty(), log })
+    : undefined;
   const toolHost = new ToolHost({
-    manager, bridge,
+    manager, bridge, authoring,
     onActivated: () => ws.markMetadataDirty(),
     onCall: (mupId, fn, args, text) => { ws.addCallHistory(mupId, fn, args, text); ws.markMetadataDirty(); },
     maxResultChars: Number.isFinite(maxResultChars) && maxResultChars > 0 ? maxResultChars : DEFAULT_MAX_RESULT_CHARS,
   });
-  const agent = new Agent({ provider, tools: toolHost, manager, systemPrompt: () => buildSystemPrompt(manager), log });
+  const agent = new Agent({ provider, tools: toolHost, manager, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
 
   // While the host speaks, the microphone may hear it: the Voice panel's interactions must not start a new turn.
   // (sendMessage causes no chat interaction, and a user message typed meanwhile must never be dropped.)
@@ -266,7 +284,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       else if (!final) bridge.sendRaw({ type: "thinking", active: true }); // sendMessage renders below the indicator; put it back at the bottom
     },
     onTurnEnd: () => { if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false }); },
+    // For a later UI change: shows what the AI is doing. The browser ignores message types it does not know.
+    onToolActivity: (activity) => { bridge.sendRaw({ type: "agent-activity", ...activity }); },
   };
+
+  // Runtime errors that generated panels report (the injected reporter uses mup.emitEvent) are consumed here,
+  // never treated as user interactions.
+  bridge.typedOn("mup-event", (mupId, event, data) => { toolHost.handlePanelEvent(mupId, event, data); });
 
   // --- Interactions that start a turn ---
   const submit = (input: TurnInput) => { void agent.submit(input); };

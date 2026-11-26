@@ -158,6 +158,7 @@ export type ServerMessage =
   | { type: "mups-path-warnings"; warnings: string[] }
   | { type: "permission-request"; requestId: string; toolName: string; description: string; inputPreview: string }
   | { type: "thinking"; active: boolean }
+  | { type: "agent-activity"; phase: "start" | "end"; callId: string; tool: string; mupId?: string; fn?: string; ok?: boolean; ms?: number }
   | { type: "set-layout"; layout: GridLayoutItem[] }
   | { type: "get-layout" }
   | { type: "system-response"; requestId: string; result: { content?: string; error?: string } };

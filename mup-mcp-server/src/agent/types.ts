@@ -41,7 +41,15 @@ export type Message =
        */
       raw?: unknown;
     }
-  | { role: "tool"; results: ToolResult[] };
+  | {
+      role: "tool";
+      results: ToolResult[];
+      /**
+       * What the user did on the panels while the tools ran. Adapters deliver it as its own user-turn text
+       * AFTER the tool results, never inside a tool result: models treat text inside tool results as untrusted.
+       */
+      note?: string;
+    };
 
 export type StopReason = "end" | "tool_use" | "max_tokens" | "refusal" | "other";
 

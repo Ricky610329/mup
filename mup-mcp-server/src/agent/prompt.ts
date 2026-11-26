@@ -8,7 +8,21 @@ export function oneLine(description: string, max = 140): string {
 
 type PromptManager = Pick<MupManager, "getCatalog" | "getAll" | "isSystemMup">;
 
-export function buildSystemPrompt(manager: PromptManager): string {
+export interface PromptOptions {
+  /** The host offers get_panel_authoring_guide, create_panel and read_panel_source. */
+  authoring?: boolean;
+}
+
+const AUTHORING_PROMPT = [
+  "## Building new panels",
+  "- When no existing panel fits what the user asks for, build one: you can write a complete panel (a tool plus its UI in one HTML file) and it runs immediately.",
+  "- First call get_panel_authoring_guide (once per session) and follow it exactly; create_panel refuses to run before that. Then call create_panel with a short slug id and the full HTML.",
+  "- If create_panel reports errors, they are specific: fix exactly those in the HTML and call create_panel again with the same id (it replaces the panel). Keep going until it succeeds, but do not loop on the same error; if you cannot fix it, tell the user plainly.",
+  "- After create_panel succeeds, the panel's functions are tools on your next step. Demonstrate the panel by calling one of its functions, then reply briefly with what you built and how the user can use it.",
+  "- To change a panel you created (for example \"make the buttons bigger\"), call read_panel_source for its id, edit that HTML and call create_panel with the same id. read_panel_source also shows how built-in panels are written; built-in panels cannot be overwritten.",
+];
+
+export function buildSystemPrompt(manager: PromptManager, options: PromptOptions = {}): string {
   const catalog = manager.getCatalog().filter((e) => !manager.isSystemMup(e.manifest.id));
   const catalogIds = new Set(catalog.map((e) => e.manifest.id));
   const instances = manager.getAll().filter((m) => !manager.isSystemMup(m.manifest.id) && !catalogIds.has(m.manifest.id));
@@ -40,5 +54,6 @@ export function buildSystemPrompt(manager: PromptManager): string {
     "- Markdown panel (mup-markdown): write documents with createDoc, updateDoc and appendToDoc. Ignore any mention of a \"native Write tool\" in its description; no such tool exists here. Then use loadFile to show the document.",
     "- Voice panel (mup-voice): each speak call must be short, one or two sentences. A function call times out after 30 seconds, so split long narration across several speak calls. When the user spoke to you, the host also speaks your final text reply, so do not repeat it with speak.",
     "- Chat: your plain text reply is delivered to the chat by the host. Do not try to call any chat function.",
+    ...(options.authoring ? ["", ...AUTHORING_PROMPT] : []),
   ].join("\n");
 }

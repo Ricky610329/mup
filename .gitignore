@@ -29,3 +29,6 @@ tools/
 
 # Demo scripts (personal)
 demos/
+
+# Panels written by the standalone agent (create_panel); each file is a shareable app
+mups-generated/

@@ -229,13 +229,16 @@ describe("agent loop with the fake provider", () => {
 });
 
 describe("panel activity notes", () => {
-  it("reports notify-level interactions, drops silent/chat/self-caused ones, and appends to the next tool result", async () => {
+  it("reports notify-level interactions, drops silent/chat/self-caused ones, and delivers the note after the tool results, not inside one", async () => {
     let seenByModel = "";
+    let lastResultText = "";
     const script: FakeScript = (req) => {
       const results = req.messages.filter((m) => m.role === "tool").length;
       if (results === 0) return call("c1", "open_panel", { panelId: "mup-progress" });
       if (results === 1) return call("c2", "mup-progress__addTask", { taskId: "t", name: "n" });
-      seenByModel = lastToolText(req);
+      lastResultText = lastToolText(req);
+      const lastTool = req.messages.filter((m) => m.role === "tool").pop();
+      seenByModel = lastTool && lastTool.role === "tool" ? lastTool.note ?? "" : "";
       return say("done");
     };
     let manager!: MupManager;
@@ -258,6 +261,7 @@ describe("panel activity notes", () => {
     const firstUser = ctx.agent.history[0] as { text: string };
     assert.match(firstUser.text, /^hi\n\n\[Panel activity since your last step\]\n\[Board\] move: user moved piece$/);
     assert.match(seenByModel, /\[Board\] click: user clicked cell B2/);
+    assert.doesNotMatch(lastResultText, /user clicked cell B2/);
     for (const m of ctx.agent.history) {
       const blob = JSON.stringify(m);
       assert.doesNotMatch(blob, /self echo|quiet click|typed text/);

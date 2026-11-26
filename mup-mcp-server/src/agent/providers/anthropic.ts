@@ -1,8 +1,11 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Message, Provider, ProviderRequest, ProviderResponse, StopReason, ToolCall, ToolDef, ToolResultPart } from "../types.js";
 
-// Model default: SKILL "claude-api" (Current Models, "ALWAYS use claude-opus-5-5 unless the user explicitly names a different model").
-export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
+// Model and effort chosen by the project owner: Haiku 5.5 at high effort (Haiku's own default effort is medium).
+export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
+export const ANTHROPIC_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type AnthropicEffort = (typeof ANTHROPIC_EFFORTS)[number];
+export const DEFAULT_ANTHROPIC_EFFORT: AnthropicEffort = "high";
 export const ANTHROPIC_MAX_TOKENS = 32_000;
 
 /** Beta: lets the API drop (instead of rejecting) thinking blocks whose conversation prefix changed, e.g. when a panel is opened and the tool list grows. */
@@ -19,6 +22,48 @@ const IMAGE_MIME = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"
 /** Models that take `thinking: {type: "adaptive"}` (Opus/Sonnet 4.6+, Haiku 5+, Fable, Mythos). Older ones (e.g. Haiku 4.5) need it omitted. */
 export function supportsAdaptiveThinking(model: string): boolean {
   return /^claude-(opus-(4-[6-9]|[5-9])|sonnet-(4-6|[5-9])|haiku-[5-9]|fable-|mythos-)/.test(model);
+}
+
+/**
+ * Models that run the preserved-thinking check and accept `thinking.block_binding`. This host rebuilds the tool
+ * list when a panel opens, so on these models stale thinking blocks must be dropped rather than rejected.
+ */
+export function supportsThinkingBinding(model: string): boolean {
+  return /^claude-(fable-5-[12]|mythos-5-[12]|opus-5-5|sonnet-5-5|haiku-5-5)$/.test(model);
+}
+
+/** Models with server-side refusal fallbacks. Haiku 5.5 has none, so `fallbacks` is not sent for it. */
+export function supportsServerFallback(model: string): boolean {
+  return /^claude-(fable-5-[12]|opus-5|opus-5-5|sonnet-5-5)$/.test(model);
+}
+
+/** `xhigh` arrived with Opus 4.7; Opus 4.6 and Sonnet 4.6 do not accept it. */
+function effortFor(model: string, effort: AnthropicEffort): AnthropicEffort {
+  return effort === "xhigh" && /^claude-(opus|sonnet)-4-6$/.test(model) ? "high" : effort;
+}
+
+export interface AnthropicRequestOptions {
+  thinking?: { type: "adaptive"; block_binding?: { prefix_mismatch_behavior: "drop_block" } };
+  output_config?: { effort: AnthropicEffort };
+  fallbacks?: "default";
+  betas?: string[];
+}
+
+/** The model-dependent part of a request, kept pure so it can be tested without a client. */
+export function anthropicRequestOptions(model: string, effort: AnthropicEffort): AnthropicRequestOptions {
+  if (!supportsAdaptiveThinking(model)) return {};
+  const betas: string[] = [];
+  const options: AnthropicRequestOptions = { thinking: { type: "adaptive" }, output_config: { effort: effortFor(model, effort) } };
+  if (supportsThinkingBinding(model)) {
+    options.thinking = { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } };
+    betas.push(THINKING_BINDING_BETA);
+  }
+  if (supportsServerFallback(model)) {
+    options.fallbacks = "default";
+    betas.push(SERVER_FALLBACK_BETA);
+  }
+  if (betas.length > 0) options.betas = betas;
+  return options;
 }
 
 export function toAnthropicTools(tools: ToolDef[]): Anthropic.Beta.Messages.BetaTool[] {
@@ -60,15 +105,15 @@ export function toAnthropicMessages(messages: Message[]): BetaMessageParam[] {
         out.push({ role: "assistant", content });
       }
     } else {
-      out.push({
-        role: "user",
-        content: m.results.map((r): BetaToolResultBlockParam => ({
-          type: "tool_result",
-          tool_use_id: r.callId,
-          content: toAnthropicToolResultContent(r.content),
-          ...(r.isError ? { is_error: true } : {}),
-        })),
-      });
+      const content: BetaContentBlockParam[] = m.results.map((r): BetaToolResultBlockParam => ({
+        type: "tool_result",
+        tool_use_id: r.callId,
+        content: toAnthropicToolResultContent(r.content),
+        ...(r.isError ? { is_error: true } : {}),
+      }));
+      // User activity is a text block after the last tool_result, never inside one.
+      if (m.note) content.push({ type: "text", text: m.note });
+      out.push({ role: "user", content });
     }
   }
   return out;
@@ -102,14 +147,11 @@ export class AnthropicProvider implements Provider {
   readonly name = "anthropic";
   private client: Anthropic;
 
-  constructor(apiKey: string, readonly model: string = DEFAULT_ANTHROPIC_MODEL) {
+  constructor(apiKey: string, readonly model: string = DEFAULT_ANTHROPIC_MODEL, readonly effort: AnthropicEffort = DEFAULT_ANTHROPIC_EFFORT) {
     this.client = new Anthropic({ apiKey });
   }
 
   async complete(request: ProviderRequest): Promise<ProviderResponse> {
-    const adaptive = supportsAdaptiveThinking(this.model);
-    const betas: string[] = [];
-    if (adaptive) betas.push(THINKING_BINDING_BETA, SERVER_FALLBACK_BETA);
     const stream = this.client.beta.messages.stream({
       model: this.model,
       max_tokens: ANTHROPIC_MAX_TOKENS,
@@ -117,11 +159,7 @@ export class AnthropicProvider implements Provider {
       tools: toAnthropicTools(request.tools),
       messages: toAnthropicMessages(request.messages),
       cache_control: { type: "ephemeral" },
-      ...(adaptive ? {
-        thinking: { type: "adaptive" as const, block_binding: { prefix_mismatch_behavior: "drop_block" as const } },
-        fallbacks: "default" as const,
-        betas,
-      } : {}),
+      ...anthropicRequestOptions(this.model, this.effort),
     });
     return fromAnthropicMessage(await stream.finalMessage());
   }

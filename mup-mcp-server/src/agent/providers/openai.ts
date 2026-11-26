@@ -59,6 +59,8 @@ export function toOpenAIInput(messages: Message[]): ResponseInputItem[] {
       for (const r of m.results) {
         out.push({ type: "function_call_output", call_id: r.callId, output: toOpenAIToolOutput(r.content, r.isError) });
       }
+      // User activity goes in its own user message after the outputs, not inside a function output.
+      if (m.note) out.push({ role: "user", content: m.note });
     }
   }
   return out;

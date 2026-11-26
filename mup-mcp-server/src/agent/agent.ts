@@ -28,15 +28,29 @@ export interface TextInfo {
   final: boolean;
 }
 
+/** One tool call, as shown to the UI ("what is the AI doing"). Sent twice: phase "start" and phase "end". */
+export interface ToolActivity {
+  phase: "start" | "end";
+  callId: string;
+  tool: string;
+  mupId?: string;
+  fn?: string;
+  /** end only */
+  ok?: boolean;
+  /** end only: duration in milliseconds */
+  ms?: number;
+}
+
 export interface AgentHooks {
   onTurnStart?(input: TurnInput): void | Promise<void>;
   onText?(text: string, info: TextInfo): void | Promise<void>;
   onTurnEnd?(input: TurnInput, outcome: TurnOutcome): void | Promise<void>;
+  onToolActivity?(activity: ToolActivity): void;
 }
 
 export interface AgentDeps {
   provider: Provider;
-  tools: { buildTools(): ToolDef[]; execute(call: ToolCall): Promise<ToolExecution> };
+  tools: { buildTools(): ToolDef[]; execute(call: ToolCall): Promise<ToolExecution>; describe?(call: ToolCall): { mupId?: string; fn?: string } };
   manager: Pick<MupManager, "drainEvents" | "getNotificationLevel">;
   systemPrompt: () => string;
   maxIterations?: number;
@@ -53,7 +67,7 @@ export function estimateTokens(messages: Message[]): number {
   for (const m of messages) {
     if (m.role === "user") chars += m.text.length;
     else if (m.role === "assistant") { chars += m.text.length; for (const c of m.toolCalls) chars += c.name.length + JSON.stringify(c.args).length; }
-    else for (const r of m.results) parts(r.content);
+    else { for (const r of m.results) parts(r.content); chars += m.note?.length ?? 0; }
   }
   return Math.ceil(chars / 4) + images * 1500;
 }
@@ -132,6 +146,11 @@ export class Agent {
   }
 
   private log(message: string): void { this.deps.log?.(message); }
+
+  private activity(a: ToolActivity): void {
+    try { this.hooks.onToolActivity?.(a); }
+    catch (err) { this.log(`onToolActivity hook failed: ${errText(err)}`); }
+  }
 
   private async emit(text: string, input: TurnInput, final: boolean, outcome: TurnOutcome): Promise<void> {
     if (!text.trim()) return;
@@ -231,8 +250,7 @@ export class Agent {
 
       this.collectEvents();
       const note2 = this.takeNote();
-      if (note2) results[results.length - 1].content.push({ type: "text", text: note2 });
-      this.history.push({ role: "tool", results });
+      this.history.push(note2 ? { role: "tool", results, note: note2 } : { role: "tool", results });
     }
 
     outcome.hitCap = true;
@@ -247,12 +265,16 @@ export class Agent {
       return { ...base, isError: true, content: [{ type: "text", text: "Not run: your reply was cut off by the output limit before this call was complete. Retry with shorter arguments." }] };
     }
     const startedAt = Date.now();
+    let target: { mupId?: string; fn?: string } = {};
+    try { target = this.deps.tools.describe?.(call) ?? {}; } catch { /* activity details are optional */ }
+    this.activity({ phase: "start", callId: call.id, tool: call.name, ...target });
     let exec: ToolExecution;
     try {
       exec = await this.deps.tools.execute(call);
     } catch (err) {
       exec = { isError: true, content: [{ type: "text", text: `Tool "${call.name}" failed: ${errText(err)}` }] };
     }
+    this.activity({ phase: "end", callId: call.id, tool: call.name, ...target, mupId: exec.mupId ?? target.mupId, ok: !exec.isError, ms: Date.now() - startedAt });
     // The panel we just called echoes our own action back as an interaction; do not tell the model about that.
     this.collectEvents(exec.mupId, startedAt);
     return { ...base, isError: exec.isError, content: exec.content.length > 0 ? exec.content : [{ type: "text", text: "(no output)" }] };
