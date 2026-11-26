@@ -1,10 +1,11 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
-/* Tokens: copied from docs/DESIGN.md. Highlighter yellow (--mark) belongs to the AI only. */
+/* docs/DESIGN.md version 3: near-monochrome, space and tone instead of lines, controls wait until needed. Highlighter yellow (--mark) belongs to the AI only. */
 :root {
-  --paper: #EEF0EE;
+  --paper: #EDEEF0;
   --surface: #FFFFFF;
-  --surface-2: #F6F7F6;
+  --surface-2: #F3F4F6;
+  --surface-3: #E7E9EC;
   --ink: #17202C;
   --ink-2: #4B5563;
   --ink-3: #8B94A1;
@@ -12,17 +13,10 @@
   --line-strong: #AEB6C0;
   --mark: #FFD84A;
   --mark-ink: #6B5200;
-  --ok: #2F7D5C;   --ok-tint: #E4F1EB;
-  --warn: #A9650F; --warn-tint: #F6ECDD;
   --bad: #BE3B30;  --bad-tint: #F7E4E2;
   --radius: 6px;
   --radius-case: 10px;
-  --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
   --float: 0 10px 28px rgba(15, 23, 32, .16);
-  --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
-  --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
-  --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
-  --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
   --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
   --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
   --font-code: "Cascadia Mono", Consolas, "SF Mono", "Noto Sans Mono CJK TC", "Microsoft JhengHei", "PingFang TC", monospace;
@@ -30,25 +24,12 @@
   --ink-wash-2: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 body.dark {
-  --paper: #0F1318;
-  --surface: #1A2028;
-  --surface-2: #212833;
-  --ink: #E9EDF2;
-  --ink-2: #A8B1BD;
-  --ink-3: #6E7886;
-  --line: #2C3440;
-  --line-strong: #46505E;
-  --mark: #FFD84A;
-  --mark-ink: #FFE9A0;
-  --ok: #58B58D;   --ok-tint: #1D3A30;
-  --warn: #E0A04A; --warn-tint: #3A2E1B;
-  --bad: #EB6B5E;  --bad-tint: #3D2422;
-  --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+  --paper: #0F1318;  --surface: #1A2028;  --surface-2: #232A35;  --surface-3: #2D3542;
+  --ink: #E9EDF2;    --ink-2: #A8B1BD;    --ink-3: #6E7886;
+  --line: #2C3440;   --line-strong: #46505E;
+  --mark: #FFD84A;   --mark-ink: #FFE9A0;
+  --bad: #EB6B5E;    --bad-tint: #3D2422;
   --float: 0 10px 28px rgba(0, 0, 0, .5);
-  --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
-  --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
-  --fam-sound: #E89470; --fam-sound-tint: #3B261D;
-  --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
 }
 
 html, body { height: 100%; }
@@ -69,85 +50,84 @@ button, input, textarea { font: inherit; color: inherit; }
 }
 .btn-main { padding: 0 12px; background: var(--ink); border: 1px solid var(--ink); color: var(--surface); }
 .btn-main:hover { opacity: .88; }
-.btn-word { border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.btn-word:hover { border-color: var(--line-strong); }
+.btn-word { border: 0; background: transparent; color: var(--ink); }
+.btn-word:hover { background: var(--surface-2); }
 .ib {
   min-width: 30px; height: 30px; padding: 0; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
   border: 0; border-radius: var(--radius); background: transparent; color: var(--ink-2); cursor: pointer;
 }
-.ib:hover:not(:disabled) { background: var(--paper); color: var(--ink); }
-.ib[aria-pressed="true"] { background: var(--line); color: var(--ink); }
+.ib:hover:not(:disabled) { background: var(--surface-2); color: var(--ink); }
+.ib:active:not(:disabled), .ib[aria-pressed="true"] { background: var(--surface-3); color: var(--ink); }
 .ib.ib-ink { background: var(--ink); color: var(--surface); }
 .ib.ib-ink:hover:not(:disabled) { background: var(--ink); opacity: .88; color: var(--surface); }
-.vr { width: 1px; height: 18px; background: var(--line); flex-shrink: 0; }
 
-/* ---- Tool row (40px) ---- */
+/* ---- Top row (40px): the main action, the file, the passing note; the rest waits for the pointer ---- */
 #topBar {
   height: 40px; flex-shrink: 0; padding: 0 8px; gap: 8px;
   display: flex; align-items: center; overflow: hidden;
-  border-bottom: 1px solid var(--line); background: var(--surface-2);
+  background: var(--surface);
 }
+.hov { opacity: 0; }
+body:hover .hov, .hov:focus-within, .hov:focus-visible { opacity: 1; }
+@media (hover: none) { .hov { opacity: 1; } }
 .title-wrap { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-2); }
 .title-wrap:has(#topTitle:empty) { display: none; }
 #topTitle { font-size: 13px; font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.top-spacer { flex: 1; min-width: 4px; }
-#saveState { display: none; align-items: center; gap: 4px; height: 22px; padding: 0 6px; border-radius: var(--radius); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; flex-shrink: 0; }
-#saveState .ic { width: 14px; height: 14px; }
-#saveState.dirty, #saveState.saved, #saveState.failed { display: inline-flex; }
-#saveState.dirty { background: var(--surface); }
-#saveState.saved { background: var(--ok-tint); color: var(--ok); }
-#saveState.failed { background: var(--bad-tint); color: var(--bad); }
-.seg { display: flex; flex-shrink: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); overflow: hidden; }
+.top-spacer { flex: 1; min-width: 4px; display: flex; align-items: center; justify-content: flex-end; overflow: hidden; }
+/* The one quiet place for passing information: what the AI just did, or what went wrong, for a few seconds. */
+#statusNote { align-items: center; max-width: 100%; font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#statusNote .ic { width: 14px; height: 14px; margin-right: 4px; flex: none; }
+#statusNote.error { color: var(--bad); }
+#statusNote .mk { display: inline-block; width: 8px; height: 8px; background: var(--mark); margin-right: 6px; vertical-align: 0; flex: none; }
+/* Autosave is silent: only unsaved work (one quiet dot) or a failure (in red) shows. */
+#saveState { display: none; align-items: center; justify-content: center; width: 24px; height: 30px; color: var(--ink-3); flex-shrink: 0; }
+#saveState.dirty, #saveState.failed { display: inline-flex; }
+#saveState.failed { color: var(--bad); }
+.seg { display: flex; flex-shrink: 0; gap: 2px; padding: 2px; border-radius: var(--radius); background: var(--surface-2); }
 .vt-btn {
-  width: 30px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 0; background: transparent; color: var(--ink-2); cursor: pointer;
+  width: 28px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 4px; background: transparent; color: var(--ink-3); cursor: pointer;
 }
-.vt-btn + .vt-btn { border-left: 1px solid var(--line); }
-.vt-btn:hover { background: var(--surface-2); color: var(--ink); }
-.vt-btn.active { background: var(--ink); color: var(--surface); }
+.vt-btn:hover { color: var(--ink); }
+.vt-btn.active { background: var(--surface); color: var(--ink); }
 body.no-split .vt-btn[data-mode="split"] { display: none; }
 body.tiny #topTitle, body.tiny .title-wrap { display: none; }
 body.tiny #saveState { display: none !important; }
 body.tiny #topBar { padding: 0 6px; gap: 4px; }
 @media (max-width: 440px) { #newFileBtn .lbl { display: none; } #newFileBtn { width: 30px; padding: 0; } }
+body.tiny #statusNote { display: none !important; }
 
 /* ---- Layout ---- */
 #mainLayout { flex: 1; display: flex; overflow: hidden; min-height: 0; position: relative; }
 
 /* ---- Sidebar ---- */
 #sidebar {
-  width: 224px; flex-shrink: 0; background: var(--surface);
-  border-right: 1px solid var(--line);
+  width: 224px; flex-shrink: 0; background: var(--surface-2);
   display: flex; flex-direction: column; overflow: hidden; min-width: 0;
 }
-#sidebar.collapsed { width: 0 !important; border-right: none; }
+#sidebar.collapsed { width: 0 !important; }
 #sidebar.collapsed + #scrim + #sidebarResizer { display: none; }
-.sidebar-header {
-  height: 32px; padding: 0 12px; display: flex; align-items: center; gap: 8px;
-  border-bottom: 1px solid var(--line); flex-shrink: 0; background: var(--surface-2); color: var(--ink-2);
-}
-.count { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); background: var(--paper); font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-2); }
-.count:empty { display: none; }
-#newFileRow { padding: 8px; border-bottom: 1px solid var(--line); position: relative; }
+.side-head { padding: 0 16px 4px; font-size: 12px; font-weight: 600; color: var(--ink-3); }
+#newFileRow { padding: 8px 8px 0; position: relative; }
 #newFileRow > .ic { position: absolute; left: 18px; top: 16px; color: var(--ink-3); pointer-events: none; }
 #newFileInput, #noteInput {
-  width: 100%; height: 30px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: var(--surface); outline: none; font-size: 13px;
+  width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: var(--radius);
+  outline: none; font-size: 13px;
 }
-#newFileInput { padding-left: 30px; }
-#newFileInput:focus, #noteInput:focus { border-color: var(--ink); }
+#newFileInput { padding-left: 30px; background: var(--surface); }
+#noteInput { background: var(--surface-2); }
+#newFileInput:focus, #noteInput:focus { box-shadow: inset 0 0 0 1px var(--line-strong); }
 #newFileInput::placeholder, #noteInput::placeholder, #editor::placeholder { color: var(--ink-3); }
-.file-tree { flex: 0 1 auto; max-height: 42%; overflow-y: auto; overflow-x: hidden; padding: 4px; min-height: 48px; }
-.side-section { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line); }
-.side-section .sidebar-header { border-top: none; }
-.side-list { overflow-y: auto; padding: 4px; }
+.file-tree { flex: 0 1 auto; max-height: 42%; overflow-y: auto; overflow-x: hidden; padding: 8px; min-height: 48px; }
+.side-section { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; margin-top: 8px; }
+.side-list { overflow-y: auto; padding: 0 8px 8px; }
 .file-item {
   height: 32px; padding: 0 4px 0 8px; font-size: 13px; cursor: pointer;
   display: flex; align-items: center; gap: 8px; border-radius: var(--radius); color: var(--ink);
 }
 .file-item .ic { color: var(--ink-2); }
-.file-item:hover { background: var(--surface-2); }
-.file-item.active { background: var(--surface-2); font-weight: 600; box-shadow: inset 0 0 0 1px var(--line); }
+.file-item:hover { background: var(--surface); }
+.file-item.active { background: var(--surface-3); font-weight: 600; }
 .file-item.active .ic { color: var(--ink); }
 .file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
 .file-delete, .ann-actions button {
@@ -155,35 +135,35 @@ body.tiny #topBar { padding: 0 6px; gap: 4px; }
   cursor: pointer; flex-shrink: 0; border-radius: var(--radius);
 }
 .file-delete { opacity: 0; }
-.file-item:hover .file-delete, .file-delete:focus-visible { opacity: 1; }
-body.narrow .file-delete { opacity: 1; }
-.file-delete:hover, .ann-actions button:hover { color: var(--ink); background: var(--paper); }
-.file-delete:hover, .ann-actions button[data-act="delete"]:hover { color: var(--bad); background: var(--bad-tint); }
-.side-empty { padding: 16px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 12px; color: var(--ink-3); }
-.side-empty .ic { width: 24px; height: 24px; stroke-width: 1.5; }
+.file-item:hover .file-delete, .file-item:focus-within .file-delete, .file-delete:focus-visible { opacity: 1; }
+@media (hover: none) { .file-delete { opacity: 1; } }
+.file-delete:hover, .ann-actions button:hover { color: var(--ink); background: var(--surface); }
+.file-delete:hover, .ann-actions button[data-act="delete"]:hover { color: var(--bad); background: transparent; }
+.side-empty { padding: 8px 12px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; font-size: 12px; color: var(--ink-3); }
+.side-empty .ic { display: none; }
 
 .outline-item { min-height: 28px; padding: 3px 8px; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--ink-2); display: flex; align-items: center; gap: 6px; }
-.outline-item .ic { width: 12px; height: 12px; color: var(--ink-3); }
 .outline-item .o-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.outline-item:hover { background: var(--surface-2); color: var(--ink); }
+.outline-item:hover { background: var(--surface); color: var(--ink); }
 .outline-item.l1 { font-weight: 600; color: var(--ink); }
 
 .ann-item { padding: 6px 8px; border-radius: var(--radius); cursor: pointer; display: flex; gap: 8px; align-items: flex-start; font-size: 12px; }
-.ann-item:hover { background: var(--surface-2); }
+.ann-item:hover { background: var(--surface); }
 .ann-item > .ic { margin-top: 2px; color: var(--ink-2); }
 .ann-body { flex: 1; min-width: 0; }
-.ann-meta { color: var(--ink-3); font-size: 12px; }
+.ann-meta { display: none; }   /* the line range is the row's tooltip */
 .ann-quote { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ann-note { color: var(--ink); overflow-wrap: anywhere; }
 .ann-item.resolved { opacity: .55; }
 .ann-item.resolved .ann-quote, .ann-item.resolved .ann-note { text-decoration: line-through; }
 .ann-actions { display: flex; opacity: 0; }
-.ann-item:hover .ann-actions, .ann-actions:focus-within { opacity: 1; }
-body.narrow .ann-actions { opacity: 1; }
+.ann-item:hover .ann-actions, .ann-item:focus-within .ann-actions, .ann-actions:focus-within { opacity: 1; }
+@media (hover: none) { .ann-actions { opacity: 1; } }
 
-#sidebarResizer { width: 1px; cursor: col-resize; background: var(--line); flex-shrink: 0; position: relative; z-index: 10; }
+/* The drag handle has no line at rest; a tone strip shows under the pointer. */
+#sidebarResizer { width: 0; cursor: col-resize; flex-shrink: 0; position: relative; z-index: 10; }
 #sidebarResizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: -3px; right: -3px; }
-#sidebarResizer:hover, #sidebarResizer.active { background: var(--ink); }
+#sidebarResizer:hover::after, #sidebarResizer.active::after { background: var(--surface-3); }
 #scrim { display: none; }
 
 body.narrow #sidebar {
@@ -191,7 +171,7 @@ body.narrow #sidebar {
   width: min(248px, 84%) !important; box-shadow: var(--float);
   transform: translateX(0); transition: transform 160ms ease;
 }
-body.narrow #sidebar.collapsed { transform: translateX(-102%); box-shadow: none; border-right: 1px solid var(--line); }
+body.narrow #sidebar.collapsed { transform: translateX(-102%); box-shadow: none; }
 body.narrow #sidebarResizer { display: none; }
 body.narrow #sidebar:not(.collapsed) + #scrim { display: block; position: absolute; inset: 0; z-index: 39; background: rgba(15, 23, 32, .3); }
 
@@ -202,7 +182,7 @@ body.narrow #sidebar:not(.collapsed) + #scrim { display: block; position: absolu
 /* Editor: source text, so it keeps a code face. Line numbers are readings. */
 #editorWrap { flex: 1; display: flex; overflow-y: auto; overflow-x: hidden; min-width: 0; position: relative; background: var(--surface); }
 #lineNumbers {
-  padding: 12px 0; width: 44px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--line);
+  padding: 12px 0; width: 44px; flex-shrink: 0; background: var(--surface);
   font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 13px; line-height: 1.7; color: var(--ink-3);
   text-align: right; user-select: none; position: sticky; left: 0; z-index: 1;
 }
@@ -221,7 +201,7 @@ body.narrow #sidebar:not(.collapsed) + #scrim { display: block; position: absolu
   line-break: strict;
 }
 .editor-band { position: absolute; left: 44px; right: 0; z-index: 0; pointer-events: none; }
-#divider { width: 1px; background: var(--line); flex-shrink: 0; }
+#divider { width: 12px; background: var(--surface-2); flex-shrink: 0; }
 
 body.mode-edit #viewer, body.mode-edit #divider { display: none; }
 body.mode-preview #editorWrap, body.mode-preview #divider { display: none; }
@@ -229,13 +209,13 @@ body.no-file #editorWrap, body.no-file #divider { display: none; }
 
 /* Empty state */
 #emptyState { min-height: 100%; padding: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--ink-2); font-size: 13px; line-height: 1.5; }
-.empty-tile { width: 72px; height: 72px; margin-bottom: 8px; border-radius: var(--radius-case); background: var(--fam-doc-tint); color: var(--fam-doc); display: flex; align-items: center; justify-content: center; }
-.empty-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
-#emptyState .empty-text { font-size: 15px; font-weight: 600; color: var(--ink); }
+.empty-icon { margin-bottom: 8px; color: var(--ink-3); }
+.empty-icon .ic { width: 28px; height: 28px; stroke-width: 1.5; }
+#emptyState .empty-text { font-size: 14px; font-weight: 600; color: var(--ink); }
 #viewer #emptyState p { margin: 0; max-width: 28em; }
-#emptyState p.ex { color: var(--ink-2); }
+#emptyState p.ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
 body.tiny #emptyState p.ex:last-child { display: none; }
-@media (max-height: 420px) { .empty-tile { width: 56px; height: 56px; margin-bottom: 4px; } .empty-tile .ic { width: 32px; height: 32px; } }
+@media (max-height: 420px) { .empty-icon { margin-bottom: 2px; } .empty-icon .ic { width: 22px; height: 22px; } #emptyState p.ex:last-child { display: none; } }
 
 /* ---- The rendered note: a reading surface ---- */
 #viewer {
@@ -269,8 +249,8 @@ body.no-file #viewer { padding: 0; }
 #viewer em { font-style: normal; text-emphasis: filled dot; text-emphasis-position: under right; }
 #viewer a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 0.22em; }
 #viewer a:hover { text-decoration-color: var(--ink); }
-#viewer code { font-family: var(--font-code); font-size: 0.86em; background: var(--paper); padding: 0.1em 0.4em; border-radius: var(--radius); }
-#viewer pre { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; margin: 0 0 1.1em; line-height: 1.6; }
+#viewer code { font-family: var(--font-code); font-size: 0.86em; background: var(--surface-2); padding: 0.1em 0.4em; border-radius: var(--radius); }
+#viewer pre { background: var(--surface-2); border-radius: var(--radius); padding: 12px 16px; overflow-x: auto; margin: 0 0 1.1em; line-height: 1.6; }
 #viewer pre code { font-size: 0.84em; background: none; padding: 0; border-radius: 0; white-space: pre; }
 #viewer blockquote { margin: 0 0 1em; padding: 0 0 0 1em; border-left: 1px solid var(--line-strong); color: var(--ink-2); }
 #viewer blockquote > :last-child { margin-bottom: 0; }
@@ -291,15 +271,15 @@ body.no-file #viewer { padding: 0; }
 .annotation-mark[data-type="todo"] { border-bottom: 2px dashed var(--ink); }
 .annotation-mark[data-type="question"] { border-bottom: 2px dotted var(--ink); }
 .annotation-mark[data-type="important"] { border-bottom: 2px solid var(--ink); background-color: var(--ink-wash); }
-.md-block.ann-block { outline: 1px solid var(--line-strong); outline-offset: 4px; }
+.md-block.ann-block { background: var(--ink-wash-2); }
+/* The note on a mark is plain small text beside it, not a chip. */
 .ann-badge {
-  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 6px; border-radius: var(--radius); vertical-align: 1px;
-  background: var(--surface-2); border: 1px solid var(--line);
+  display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; vertical-align: 1px;
   font-family: var(--font-ui); font-size: 12px; line-height: 20px; font-weight: 400; letter-spacing: 0; white-space: nowrap; max-width: 220px;
-  overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); cursor: pointer; user-select: none;
+  overflow: hidden; text-overflow: ellipsis; color: var(--ink-3); cursor: pointer; user-select: none;
 }
 .ann-badge .ic { width: 14px; height: 14px; }
-.ann-badge:hover { color: var(--ink); border-color: var(--line-strong); }
+.ann-badge:hover { color: var(--ink); }
 body.tiny .ann-badge { display: none; }
 
 /* ---- The AI's mark: a highlighter stroke, then the pointing outline ---- */
@@ -319,23 +299,9 @@ body.dark .ai-write { background-position: left bottom; background-size: 100% 2p
 .editor-band.ai-point { outline-offset: -2px; }
 .ai-write.ann-item, .ai-write.annotation-mark { border-radius: 2px; }
 
-/* ---- Status line (26px): what is open, and the note about the last AI action ---- */
-#statusBar {
-  height: 26px; padding: 0 12px; font-size: 12px; color: var(--ink-2);
-  border-top: 1px solid var(--line); background: var(--surface);
-  display: flex; align-items: center; gap: 12px; flex-shrink: 0; overflow: hidden; white-space: nowrap;
-}
-#statusInfo { overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 12px; }
-#statusInfo .st { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
-#statusInfo .st .ic { width: 14px; height: 14px; color: var(--ink-3); }
-#statusNote { display: inline-flex; align-items: center; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
-#statusNote .ic { width: 14px; height: 14px; margin-right: 4px; flex: none; }
-#statusNote.error { color: var(--bad); }
-#statusNote .mk { display: inline-block; width: 8px; height: 8px; background: var(--mark); margin-right: 6px; vertical-align: 0; flex: none; }
-
 /* ---- Menus and dialogs (float above the page) ---- */
 #annotationToolbar {
-  position: fixed; background: var(--surface); border: 1px solid var(--line);
+  position: fixed; background: var(--surface);
   border-radius: var(--radius-case); padding: 3px; box-shadow: var(--float);
   display: flex; gap: 2px; z-index: 100;
 }
@@ -345,14 +311,14 @@ body.dark .ai-write { background-position: left bottom; background-size: 100% 2p
 }
 #annotationToolbar button:hover { background: var(--surface-2); color: var(--ink); }
 #noteModal {
-  position: fixed; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); padding: 8px;
+  position: fixed; background: var(--surface); border-radius: var(--radius-case); padding: 8px;
   box-shadow: var(--float); display: flex; align-items: center; gap: 6px; z-index: 101; width: min(400px, calc(100% - 16px));
 }
 #noteModal input { flex: 1; min-width: 0; }
 
 #deleteModal {
   position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case);
+  background: var(--surface); border-radius: var(--radius-case);
   padding: 16px; box-shadow: var(--float); z-index: 200; width: min(320px, calc(100% - 24px));
 }
 #deleteModal .modal-title { font-size: 15px; font-weight: 600; margin-bottom: 4px; }

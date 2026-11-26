@@ -84,34 +84,20 @@ function reg(name, fn) {
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch {} }
 function loadStore() { try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d && d._v === 4) store = d; } catch {} }
 
-// ---- Status line and the AI's mark ----
+// ---- The passing note and the AI's mark ----
 let noteTimer = null, findQuery = '';
 function nums(str) { return String(str).replace(/(\d+(?:[.,]\d+)?(?:×\d+)?)/g, '<span class="n">$1</span>'); }
-const stItem = (icon, html) => '<span class="st">' + ic(icon) + html + '</span>';
-function renderStatus() {
-  const el = $('statusMain');
-  const parts = [];
-  if (!pdfDoc) parts.push(stItem('file-text', '<span>尚未開啟</span>'));
-  else {
-    parts.push(`<span class="st st-file" title="${esc(pdfName)}">${ic('file-text')}<span class="st-name">${esc(pdfName)}</span></span>`);
-    parts.push(stItem('layers', nums(`<span>${currentPage}/${totalPages} 頁</span>`)));
-    parts.push(stItem('zoom-in', nums(`<span>${Math.round(zoomFactor * 100)}%</span>`)));
-    if (selectMode && !selection) parts.push(stItem('square-dashed-mouse-pointer', '<span>拖曳標記</span>'));
-    if (selection) parts.push(stItem('square-dashed-mouse-pointer', nums(`<span>第 ${selection.page} 頁 · ${Math.round(selection.w)}×${Math.round(selection.h)} pt</span>`)));
-    if (finds.length) parts.push(stItem('search', nums(`<span>「${esc(findQuery.slice(0, 20))}」 ${finds.length}</span>`)));
-    if (selectedText) parts.push(stItem('type', nums(`<span>已選取 · 第 ${selectedText.page} 頁</span>`)));
-  }
-  el.innerHTML = parts.join('');
-}
-// A short note about the last action. Model actions get the mark square; the person's own errors get a red one.
+// There is no status line: the page is the toolbar's readout, the file is highlighted in the list, the region carries its own label.
+function renderStatus() {}
+// A short note about the last action in the slack of the top row. Model actions get the mark square; errors are red.
 function showNote(text, kind) {
   const n = $('statusNote');
   n.textContent = text;
+  n.title = text;
   n.className = kind === 'bad' ? 'bad' : '';
   n.style.display = '';
-  $('statusMain').style.display = 'none';
   clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => { n.style.display = 'none'; $('statusMain').style.display = ''; }, kind === 'bad' ? 6000 : 4000);
+  noteTimer = setTimeout(() => { n.style.display = 'none'; }, kind === 'bad' ? 6000 : 4000);
 }
 function zhReadError(msg) {
   const m = String(msg || '');
@@ -681,7 +667,6 @@ document.addEventListener('mouseup', () => { if (!resizing) return; resizing = f
 
 function renderFileList() {
   const tree = $('fileTree');
-  $('fileCount').textContent = String(files.length);
   if (!files.length) {
     tree.innerHTML = '<div class="side-empty">' + ic('folder-open') + '<span>還沒有 PDF</span></div>';
     return;
@@ -693,7 +678,6 @@ function renderFileList() {
 function renderOutline() {
   const wrap = $('outlineWrap');
   wrap.style.display = pdfOutline.length ? '' : 'none';
-  $('outlineCount').textContent = String(pdfOutline.length);
   $('outlineTree').innerHTML = pdfOutline.map((o) =>
     `<div class="outline-item" data-page="${o.page || ''}" style="padding-left:${8 + (o.level - 1) * 12}px"><span class="o-title" title="${esc(o.title)}">${esc(o.title)}</span><span class="o-page">${o.page || ''}</span></div>`
   ).join('');

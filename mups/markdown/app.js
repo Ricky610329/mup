@@ -100,7 +100,7 @@ function loadStore() {
   nextAnnId = store.annotations.reduce((m, a) => Math.max(m, parseInt(String(a.id || '').replace('ann_', ''), 10) || 0), 0) + 1;
 }
 
-// ---- Feedback: one note in the status line (the AI's mark is a small yellow square) ----
+// ---- Feedback: one passing note in the slack of the top row (the AI's mark is a small yellow square) ----
 let noteTimer = null;
 function zhError(t) {
   t = String(t); let m;
@@ -114,15 +114,16 @@ function zhError(t) {
   return t;
 }
 function showToast(text, kind) {
-  const el = $('statusNote'), info = $('statusInfo');
+  const el = $('statusNote');
   el.replaceChildren();
   el.className = kind === 'error' ? 'error' : '';
   if (kind !== 'error') { const m = document.createElement('i'); m.className = 'mk'; el.appendChild(m); }
   if (kind === 'error') el.insertAdjacentHTML('beforeend', ic('circle-alert'));
   el.appendChild(document.createTextNode(kind === 'error' ? zhError(text) : text));
-  el.style.display = ''; info.style.display = 'none';
+  el.title = kind === 'error' ? zhError(text) : text;
+  el.style.display = '';
   clearTimeout(noteTimer);
-  noteTimer = setTimeout(() => { el.style.display = 'none'; info.style.display = ''; }, kind === 'error' ? 5000 : 4000);
+  noteTimer = setTimeout(() => { el.style.display = 'none'; }, kind === 'error' ? 5000 : 4000);
 }
 function notify(action, summary, data) { try { mup.notifyInteraction(action, summary, data); } catch {} }
 
@@ -490,7 +491,6 @@ document.addEventListener('mouseup', () => { if (!resizing) return; resizing = f
 function sortedFiles() { return [...files].sort((a, b) => base(a).toLowerCase().localeCompare(base(b).toLowerCase())); }
 function renderFileList() {
   const tree = $('fileTree');
-  $('fileCount').textContent = String(files.length);
   if (!files.length) { tree.innerHTML = '<div class="side-empty">' + ic('notebook-pen') + '<span>還沒有筆記</span></div>'; return; }
   tree.innerHTML = sortedFiles().map((f) =>
     `<div class="file-item${currentFile && samePath(currentFile.path, f) ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}">${ic('file-text')}<span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="刪除檔案" aria-label="刪除 ${esc(base(f))}">${ic('trash-2')}</button></div>`
@@ -500,16 +500,14 @@ function renderOutline() {
   const wrap = $('outlineWrap');
   const hs = currentFile ? parseHeadings(currentText()) : [];
   wrap.style.display = hs.length ? '' : 'none';
-  $('outlineCount').textContent = String(hs.length);
-  $('outlineTree').innerHTML = hs.slice(0, 200).map((h) => `<div class="outline-item l${h.level}" data-line="${h.line}" style="padding-left:${8 + (h.level - 1) * 12}px" title="${esc(h.text)}">${ic('hash')}<span class="o-text">${esc(h.text)}</span></div>`).join('');
+  $('outlineTree').innerHTML = hs.slice(0, 200).map((h) => `<div class="outline-item l${h.level}" data-line="${h.line}" style="padding-left:${8 + (h.level - 1) * 12}px" title="${esc(h.text)}"><span class="o-text">${esc(h.text)}</span></div>`).join('');
 }
 function renderAnnList() {
   const wrap = $('annWrap');
   const list = currentFile ? store.annotations.filter((a) => a.file === currentFile.name) : [];
   wrap.style.display = list.length ? '' : 'none';
-  $('annCount').textContent = String(list.filter((a) => !a.resolved).length);
   $('annList').innerHTML = list.map((a) =>
-    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}" title="${esc(TYPE_ZH[a.type] || a.type)}">${ic(TYPE_ICON[a.type] || 'message-square')}<div class="ann-body">${a.lineStart ? `<div class="ann-meta">第 <span class="num">${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : ''}</span> 行</div>` : ''}${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? '重新開啟' : '標為完成'}" aria-label="${a.resolved ? '重新開啟' : '標為完成'}">${ic(a.resolved ? 'rotate-ccw' : 'check')}</button><button data-act="delete" title="刪除註解" aria-label="刪除註解">${ic('trash-2')}</button></div></div>`
+    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}" title="${esc((TYPE_ZH[a.type] || a.type) + (a.lineStart ? '・第 ' + a.lineStart + (a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : '') + ' 行' : ''))}">${ic(TYPE_ICON[a.type] || 'message-square')}<div class="ann-body">${a.lineStart ? `<div class="ann-meta">第 <span class="num">${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : ''}</span> 行</div>` : ''}${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? '重新開啟' : '標為完成'}" aria-label="${a.resolved ? '重新開啟' : '標為完成'}">${ic(a.resolved ? 'rotate-ccw' : 'check')}</button><button data-act="delete" title="刪除註解" aria-label="刪除註解">${ic('trash-2')}</button></div></div>`
   ).join('');
 }
 function renderSidebar() { renderFileList(); renderOutline(); renderAnnList(); }
@@ -696,11 +694,9 @@ async function openFile(path, opts = {}) {
   if (opts.user) notify('file-opened', `User opened "${name}" (${countLines(r.text)} lines, ${parseHeadings(r.text).length} headings).`, { name, lines: countLines(r.text) });
   return { ok: true };
 }
+// There is no status line (no line, character or annotation counts); only the title in the top row follows the open file.
 function updateStatus() {
-  if (!currentFile) { $('statusInfo').innerHTML = '<span class="st">' + ic('file-text') + '<span>尚未開啟</span></span>'; $('topTitle').textContent = ''; $('topTitle').title = ''; return; }
-  const text = currentText(), n = store.annotations.filter((a) => a.file === currentFile.name && !a.resolved).length;
-  const part = (icon, v, unit) => `<span class="st">${ic(icon)}<span><span class="num">${v}</span>${unit ? ' ' + unit : ''}</span></span>`;
-  $('statusInfo').innerHTML = part('list', countLines(text), '行') + part('type', text.length.toLocaleString(), '字') + (n ? part('message-square', n, '') : '');
+  if (!currentFile) { $('topTitle').textContent = ''; $('topTitle').title = ''; }
 }
 
 // ==== EDITOR ====
@@ -729,8 +725,9 @@ let saveTimer = null;
 function setSaveState(s) {
   const el = $('saveState');
   el.className = s;
-  el.title = s === 'dirty' ? '尚未儲存' : s === 'saved' ? '已儲存' : s === 'failed' ? '儲存失敗' : '';
-  el.innerHTML = s === 'dirty' ? ic('circle-dot') + '未存' : s === 'saved' ? ic('circle-check') + '已存' : s === 'failed' ? ic('circle-alert') + '失敗' : '';
+  el.title = s === 'dirty' ? '尚未儲存' : s === 'failed' ? '儲存失敗' : '';
+  el.setAttribute('aria-label', el.title);
+  el.innerHTML = s === 'dirty' ? ic('circle-dot') : s === 'failed' ? ic('circle-alert') : '';   // autosave is silent: no word, nothing after a successful save
 }
 function markDirty() {
   dirty = true; setSaveState('dirty');

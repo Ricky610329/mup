@@ -852,24 +852,20 @@ function startFlash(i) {
   flashTimer = setTimeout(clearFlashClasses, MARK_MS + 50);
 }
 
-// ---- status line (24px): where the view is, and a note of what the AI just did. No floating toasts. ----
+// ---- the passing note: what the AI just did (or what went wrong), in the slack of the top row for a few seconds. No toasts. ----
 let statusTimer = null, statusHold = false;
 const numify = (html) => html.replace(/\d+(?:[:.\/]\d+)*/g, '<span class="num">$&</span>');
-const slItem = (icon, html, cls) => '<span class="sl-item' + (cls ? ' ' + cls : '') + '">' + ic(icon) + '<span class="sl-text">' + html + '</span></span>';
 function renderStatus() {
   syncToolbar();
   if (statusHold) return;
   const el = $('statusLine');
-  if (!el) return;
-  if (!slides.length) { el.innerHTML = slItem('layers', numify('0 頁')); return; }
-  const th = themes[theme] || themes.light;
-  el.innerHTML = slItem('layers', numify((currentIndex + 1) + '/' + slides.length + ' 頁')) + slItem('fullscreen', '<span class="num">' + esc(aspectRatio) + '</span>') + slItem('palette', esc(th.label));
+  if (el) el.innerHTML = '';
 }
 function setStatus(text, opts) {
   opts = opts || {};
   const el = $('statusLine');
   statusHold = true;
-  el.innerHTML = '<span class="sl-note' + (opts.bad ? ' sl-bad' : '') + '">' + (opts.ai ? '<i class="sl-sq"></i>' : '') + (opts.bad ? ic('circle-alert') : '') + '<span class="sl-text">' + numify(esc(text)) + '</span></span>' + (opts.undo ? '<button class="sl-undo" id="statusUndo" title="復原" aria-label="復原">' + ic('undo-2') + '<span>復原</span></button>' : '');
+  el.innerHTML = '<span class="sl-note' + (opts.bad ? ' sl-bad' : '') + '" title="' + esc(text) + '">' + (opts.ai ? '<i class="sl-sq"></i>' : '') + (opts.bad ? ic('circle-alert') : '') + '<span class="sl-text">' + numify(esc(text)) + '</span></span>' + (opts.undo ? '<button class="sl-undo" id="statusUndo" title="復原" aria-label="復原">' + ic('undo-2') + '<span>復原</span></button>' : '');
   const u = el.querySelector('#statusUndo');
   if (u) u.addEventListener('click', () => { statusHold = false; clearTimeout(statusTimer); renderStatus(); opts.undo(); });
   clearTimeout(statusTimer);
@@ -904,7 +900,7 @@ function scaleThumbs() {
   });
 }
 function thumbHTML(s, i) {
-  return `<div class="slide-thumb-side"><span class="slide-thumb-num mark-hl">${i + 1}</span>${ic(kindIcon(s), 'slide-thumb-kind')}</div><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div><button class="slide-thumb-delete" title="刪除這一頁" aria-label="刪除第 ${i + 1} 頁">${ic('x')}</button></div>`;
+  return `<div class="slide-thumb-side"><span class="slide-thumb-num mark-hl">${i + 1}</span></div><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div><button class="slide-thumb-delete" title="刪除這一頁" aria-label="刪除第 ${i + 1} 頁">${ic('x')}</button></div>`;
 }
 function renderThumbnails() {
   const listEl = $('slideList');
@@ -982,7 +978,7 @@ function renderCanvas() {
   fitContent(wrap);
 }
 function emptyStateHTML() {
-  return '<div class="empty-tile">' + ic('presentation') + '</div>' +
+  return '<div class="empty-icon">' + ic('presentation') + '</div>' +
     '<p class="empty-line">和 AI 一起做簡報</p>' +
     '<p class="ex">「幫我把這篇論文做成八頁簡報」</p>' +
     '<p class="ex">「做一份深色主題的產品簡報」</p>';
@@ -1087,11 +1083,11 @@ function renderEditPanel() {
   const special = slide._chart || slide._table;
   const opt = (map, cur) => Object.keys(map).map((k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + map[k] + '</option>').join('');
   const ib = (id, icon, title, extra, dis) => '<button class="ib' + (extra ? ' ' + extra : '') + '" id="' + id + '" title="' + title + '" aria-label="' + title + '"' + (dis ? ' disabled' : '') + '>' + ic(icon) + '</button>';
-  let html = '<div class="edit-head"><div class="edit-head-title">第 <span class="num">' + (currentIndex + 1) + '</span> 頁</div><span class="tag">' + ic(kindIcon(slide)) + esc(kindZh(slide)) + '</span></div><div class="edit-actions">' +
+  let html = '<div class="edit-head"><div class="edit-head-title">第 <span class="num">' + (currentIndex + 1) + '</span> 頁</div><div class="edit-actions">' +
     ib('editUp', 'chevron-up', '往前移一頁', '', currentIndex === 0) +
     ib('editDown', 'chevron-down', '往後移一頁', '', currentIndex === slides.length - 1) +
     ib('editDup', 'copy', '複製這一頁') +
-    ib('editDel', 'trash-2', '刪除這一頁', 'danger') + '</div>';
+    ib('editDel', 'trash-2', '刪除這一頁', 'danger') + '</div></div>';
   html += field('版面', '<select class="edit-input" id="editLayout"' + (special ? ' disabled' : '') + '>' + (special ? '<option>' + (slide._chart ? '圖表' : '表格') + '</option>' : opt(LAYOUT_ZH, slide.layout)) + '</select>');
   if (slide.layout !== 'blank') html += inputField('標題', 'editTitle', c.title || '', '投影片標題');
   if (slide._chart) {
@@ -1116,6 +1112,8 @@ function renderEditPanel() {
   }
   html += areaField('講者備註', 'editNotes', slide.notes || '', 3, '不會顯示在投影片上');
   panel.innerHTML = html;
+  const csv = panel.querySelector('#editChartCsv, #editTableCsv'), hint = panel.querySelector('#csvHint');
+  if (csv && hint) csv.title = hint.textContent;
   bindEditPanel(panel, slide);
 }
 
@@ -1372,19 +1370,26 @@ const pop = (function wirePop() {
 $('layoutBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('layoutBtn'), LAYOUTS.map((k) => ({ icon: KIND_ICON[k], label: LAYOUT_ZH[k], checked: k === newLayout, run: () => { newLayout = k; syncToolbar(); } }))); });
 $('themeBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('themeBtn'), THEME_NAMES.map((k) => { const t = themes[k]; return { swatch: '<span class="swatch" style="background:' + t.bg + '"><i style="background:' + t.accent + '"></i></span>', label: t.label, checked: k === theme, run: () => chooseTheme(k) }; })); });
 $('ratioBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('ratioBtn'), RATIO_NAMES.map((k) => ({ icon: 'fullscreen', label: k, checked: k === aspectRatio, run: () => chooseRatio(k) }))); });
+// Theme and ratio open their own list in the same place (deferred: the first menu is still handling the click).
+const themeRows = () => THEME_NAMES.map((k) => { const t = themes[k]; return { swatch: '<span class="swatch" style="background:' + t.bg + '"><i style="background:' + t.accent + '"></i></span>', label: t.label, checked: k === theme, run: () => chooseTheme(k) }; });
+const ratioRows = () => RATIO_NAMES.map((k) => ({ icon: 'fullscreen', label: k, checked: k === aspectRatio, run: () => chooseRatio(k) }));
 $('moreBtn').addEventListener('click', (e) => {
   e.stopPropagation();
-  const hidden = (id) => $(id).offsetParent === null;
-  const rows = [];
-  if (hidden('readingBtn')) rows.push({ icon: 'eye', label: '閱讀', run: () => $('readingBtn').click() });
-  if (hidden('presentBtn')) rows.push({ icon: 'play', label: '播放', run: () => $('presentBtn').click() });
-  if (hidden('saveBtn')) rows.push({ icon: 'save', label: '儲存', run: actSave });
-  if (hidden('libraryBtn')) rows.push({ icon: 'library', label: '簡報庫', run: actLibrary });
-  if (rows.length) rows.push('-');
-  rows.push({ icon: 'file-down', label: '列印或存成 PDF', run: exportPDF });
-  rows.push({ icon: 'download', label: '匯出 HTML', run: downloadHTML });
-  rows.push('-');
-  rows.push({ icon: 'rotate-ccw', label: '新簡報', run: actNew });
+  const th = themes[theme] || themes.light;
+  const rows = [
+    { icon: 'eye', label: '閱讀', run: () => $('readingBtn').click() },
+    { icon: 'play', label: '播放', run: () => $('presentBtn').click() },
+    '-',
+    { icon: 'palette', label: '主題', value: th.label, run: () => setTimeout(() => pop.open($('moreBtn'), themeRows()), 0) },
+    { icon: 'fullscreen', label: '畫面比例', value: aspectRatio, run: () => setTimeout(() => pop.open($('moreBtn'), ratioRows()), 0) },
+    '-',
+    { icon: 'save', label: '儲存', run: actSave },
+    { icon: 'library', label: '簡報庫', run: actLibrary },
+    { icon: 'file-down', label: '列印或存成 PDF', run: exportPDF },
+    { icon: 'download', label: '匯出 HTML', run: downloadHTML },
+    '-',
+    { icon: 'rotate-ccw', label: '新簡報', run: actNew },
+  ];
   pop.open($('moreBtn'), rows);
 });
 
@@ -1545,7 +1550,7 @@ function renderLibraryPanel() {
     const item = document.createElement('div');
     item.className = 'library-item';
     const th = themes[entry.theme];
-    item.innerHTML = ic('presentation') + '<div class="library-item-info" tabindex="0" role="button" title="開啟這份簡報"><div class="library-item-title">' + esc(entry.name === 'Untitled' ? '未命名簡報' : entry.name) + '</div><div class="library-item-meta"><span>' + ic('layers') + '<span class="num">' + (Number(entry.slideCount) || 0) + '</span></span><span class="num">' + esc(entry.aspectRatio) + '</span><span>' + ic('clock') + '<span class="num">' + esc(fmtDate(entry.date)) + '</span></span></div></div><button class="ib library-item-open" title="開啟" aria-label="開啟 ' + esc(entry.name) + '">' + ic('folder-open') + '</button><button class="ib danger library-item-delete" title="刪除" aria-label="刪除 ' + esc(entry.name) + '">' + ic('trash-2') + '</button>';
+    item.innerHTML = '<div class="library-item-info" tabindex="0" role="button" title="' + esc('開啟這份簡報（' + (Number(entry.slideCount) || 0) + ' 頁，' + entry.aspectRatio + '，' + fmtDate(entry.date) + '）') + '"><div class="library-item-title">' + esc(entry.name === 'Untitled' ? '未命名簡報' : entry.name) + '</div></div><button class="ib library-item-open" title="開啟" aria-label="開啟 ' + esc(entry.name) + '">' + ic('folder-open') + '</button><button class="ib danger library-item-delete" title="刪除" aria-label="刪除 ' + esc(entry.name) + '">' + ic('trash-2') + '</button>';
     const open = () => {
       applyLibraryEntry(entry);
       render(); saveNow();

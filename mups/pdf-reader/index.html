@@ -97,27 +97,24 @@
     <input type="file" id="fileInput" accept=".pdf,application/pdf" style="display:none">
     <button id="sidebarToggle" class="ib" title="顯示或隱藏檔案清單" aria-label="顯示或隱藏檔案清單" aria-pressed="true"><svg data-i="panel-left"></svg></button>
     <div id="pageControls" style="display:none">
-      <span class="vr"></span>
-      <button id="selectToggle" class="btn-word" title="選取工具：在頁面上拖曳以標記區域" aria-pressed="false"><svg data-i="square-dashed-mouse-pointer"></svg><span class="lbl">選取區域</span></button>
-      <span class="vr"></span>
+      <button id="selectToggle" class="ib" title="選取工具：在頁面上拖曳以標記區域" aria-label="選取區域" aria-pressed="false"><svg data-i="square-dashed-mouse-pointer"></svg></button>
       <button id="prevPage" class="ib" title="上一頁" aria-label="上一頁"><svg data-i="chevron-left"></svg></button>
       <input type="number" id="pageInput" min="1" value="1" aria-label="頁碼" title="頁碼">
       <span id="pageTotal">/ 0</span>
       <button id="nextPage" class="ib" title="下一頁" aria-label="下一頁"><svg data-i="chevron-right"></svg></button>
-      <span class="vr zoom-ctl"></span>
       <button id="zoomOut" class="ib zoom-ctl" title="縮小" aria-label="縮小"><svg data-i="zoom-out"></svg></button>
       <button id="zoomLevel" class="ib ib-read zoom-ctl" title="恢復符合寬度" aria-label="恢復符合寬度">100%</button>
       <button id="zoomIn" class="ib zoom-ctl" title="放大" aria-label="放大"><svg data-i="zoom-in"></svg></button>
       <button id="moreBtn" class="ib" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false" aria-controls="popMenu"><svg data-i="ellipsis"></svg></button>
     </div>
+    <span id="statusNote" role="status" aria-live="polite" style="display:none"></span>
   </div>
   <div class="pop" id="popMenu" role="menu"></div>
   <div id="mainLayout">
     <aside id="sidebar">
-      <div class="sidebar-header" title="檔案" aria-label="檔案"><svg data-i="folder-open"></svg><span id="fileCount" class="count">0</span></div>
       <div id="fileTree" class="file-tree"></div>
       <div id="outlineWrap" style="display:none">
-        <div class="sidebar-header" title="目錄" aria-label="目錄"><svg data-i="list"></svg><span id="outlineCount" class="count">0</span></div>
+        <div class="side-head">目錄</div>
         <div id="outlineTree" class="outline-tree"></div>
       </div>
     </aside>
@@ -125,7 +122,7 @@
     <div id="sidebarResizer"></div>
     <div id="content">
       <div id="emptyState">
-        <div class="empty-tile"><svg data-i="book-open"></svg></div>
+        <div class="empty-icon"><svg data-i="book-open"></svg></div>
         <p class="empty-text">和 AI 一起讀 PDF</p>
         <p class="empty-example">「打開 paper.pdf，摘要第 1 頁」</p>
         <p class="empty-example">「搜尋 attention，帶我過去」</p>
@@ -135,7 +132,6 @@
       </div>
     </div>
   </div>
-  <div id="statusBar" role="status" aria-live="polite"><span id="statusMain"></span><span id="statusNote" style="display:none"></span></div>
   <div id="deleteModal" style="display:none" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
     <div class="modal-title" id="deleteTitle">刪除檔案？</div>
     <p class="modal-desc">要從工作區刪除 <strong id="deleteFileName"></strong> 嗎？檔案會從磁碟移除，無法復原。</p>
