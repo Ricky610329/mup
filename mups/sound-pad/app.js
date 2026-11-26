@@ -774,48 +774,30 @@ let aiTimer = null;
 let rulerEls = [], rulerBase = 0, rulerCur = -1;   // bar numbers above the grid
 let callerLlm = false;                              // true while a model call is being handled: only then does the panel draw the AI's mark
 
-// ---- status line (one 24px line; a note about the model's last action replaces it for 4 s)
+// ---- the transient note (in the slack of the top row): what the model just did, or what went wrong, for 4 s, then nothing
 let statusNote = null, statusNoteMark = false, statusNoteTimer = null, statusKey = '';
 // The few icons the panel draws itself (inner markup from docs/icons/icons.json, Lucide).
 const ICONS = {
-  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
-  layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>'
 };
 const iconSvg = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-// A status part is a string, a number ({n}), an icon ({ic}), a position ({pos}), a quiet separator ({dim}) or a name ({name}).
+// A note part is a string or a number ({n}).
 const sn = (n) => ({ n });
-function baseStatus() {
-  if (!song.sections.length) return ['尚無節奏'];
-  const total = totalBars();
-  if (tr.playing && tr.cur) {
-    const c = tr.cur, beat = Math.floor((c.step % c.spb) / Math.max(1, c.spb / 4)) + 1;
-    return [{ ic: 'play' }, { pos: currentBar() + '.' + beat }, { dim: '/' }, sn(total), '小節', { dim: '·' }, { name: c.name }];
-  }
-  return [{ ic: 'layers' }, sn(song.order.length), { dim: '·' }, sn(total), '小節'];
-}
-function statusTip() {
-  if (statusNote !== null || !song.sections.length) return '';
-  if (tr.playing && tr.cur) { const c = tr.cur, beat = Math.floor((c.step % c.spb) / Math.max(1, c.spb / 4)) + 1; return `第 ${currentBar()} 小節第 ${beat} 拍，共 ${totalBars()} 小節，${c.name}`; }
-  return `${song.order.length} 個段落，共 ${totalBars()} 小節`;
-}
 function renderStatus() {
-  const parts = statusNote !== null ? (Array.isArray(statusNote) ? statusNote : [statusNote]) : baseStatus();
+  const parts = statusNote !== null ? (Array.isArray(statusNote) ? statusNote : [statusNote]) : [];
   const key = (statusNote !== null ? 'n' : 'b') + JSON.stringify(parts);
   if (key === statusKey) return;
   statusKey = key;
-  els.statusLine.classList.toggle('note', statusNote !== null && statusNoteMark);
-  const box = els.statusText; box.textContent = '';
-  box.title = statusTip();
-  const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; box.appendChild(s); };
+  const line = els.statusLine, box = els.statusText; box.textContent = '';
+  line.classList.toggle('show', statusNote !== null);
+  line.classList.toggle('mark', statusNote !== null && statusNoteMark);
+  line.classList.toggle('bad', statusNote !== null && !statusNoteMark);
+  if (statusNote === null) { line.removeAttribute('title'); return; }
   for (const p of parts) {
     if (typeof p === 'string') box.appendChild(document.createTextNode(p));
-    else if (p.ic) box.insertAdjacentHTML('beforeend', iconSvg(p.ic, p.ic === 'play' ? 'fill' : ''));
-    else if (p.pos !== undefined) span('num pos', p.pos);
-    else if (p.dim !== undefined) span('dim', p.dim);
-    else if (p.name !== undefined) span('name', p.name);
-    else span('num', String(p.n));
+    else { const e = document.createElement('span'); e.className = 'num'; e.textContent = String(p.n); box.appendChild(e); }
   }
+  line.title = box.textContent;
 }
 function setStatus(text, mark) {
   statusNote = text; statusNoteMark = !!mark; statusKey = '';
@@ -846,6 +828,8 @@ function applyPadsOpen() {
   els.padToggle.title = open ? '收合打擊墊' : '展開打擊墊';
   els.padToggle.setAttribute('aria-label', els.padToggle.title);
   els.padToggle.setAttribute('aria-expanded', String(open));
+  $('padToggleText').textContent = els.padToggle.title;
+  els.padToggle.querySelector('svg path').setAttribute('d', open ? 'm6 9 6 6 6-6' : 'm18 15-6-6-6 6');
 }
 
 function applyColors() {
@@ -860,7 +844,7 @@ function buildPads() {
   for (const name of PAD_NAMES) {
     const el = document.createElement('button');
     el.type = 'button'; el.className = 'pad'; el.dataset.pad = name; el.setAttribute('aria-label', `${name} 打擊墊`);
-    el.innerHTML = `<span class="led"></span><span class="name">${name}</span>`;
+    el.innerHTML = `<span class="name">${name}</span>`;
     el.addEventListener('pointerdown', (e) => { if (e.button !== undefined && e.button > 0) return; e.preventDefault(); el.classList.add('pressed'); userTapPad(name); });
     const up = () => el.classList.remove('pressed');
     el.addEventListener('pointerup', up); el.addEventListener('pointerleave', up); el.addEventListener('pointercancel', up);
@@ -915,9 +899,8 @@ function renderTimeline() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'sec' + (sec.name === viewName ? ' view' : '');
     b.style.flex = `${sec.bars} 1 0`;
-    b.innerHTML = '<span class="sec-name"></span><span class="sec-bars"><span class="num"></span></span>';
+    b.innerHTML = '<span class="sec-name"></span>';
     b.firstChild.textContent = sec.name;
-    b.querySelector('.sec-bars .num').textContent = String(sec.bars);
     b.title = `${sec.name}，${sec.bars} 小節`;
     b.addEventListener('click', () => { viewName = sec.name; followPlay = false; renderTimeline(); renderLanes(); });
     els.tlTrack.appendChild(b);
@@ -977,10 +960,12 @@ function renderLanes() {
   if (tr.playing && tr.cur && tr.cur.name === sec.name) rulerBase = barOffset(tr.cur.oi);
   const ruler = document.createElement('div'); ruler.className = 'ruler';
   ruler.innerHTML = '<div class="gap"></div><div class="rcells"></div>';
-  const rc = ruler.lastChild; rc.style.gridTemplateColumns = `repeat(${total}, minmax(0, 1fr))`;
+  // one column per step, with a 4px channel between bars (the same template for the ruler and every lane)
+  const tpl = Array.from({ length: sec.bars }, () => `repeat(${sec.spb}, minmax(0, 1fr))`).join(' 4px ');
+  const rc = ruler.lastChild; rc.style.gridTemplateColumns = tpl;
   for (let b = 0; b < sec.bars; b++) {
-    const r = document.createElement('div'); r.className = 'rb' + (b > 0 ? ' sb' : '');
-    r.style.gridColumn = `${b * sec.spb + 1} / span ${sec.spb}`; r.textContent = String(rulerBase + b + 1);
+    const r = document.createElement('div'); r.className = 'rb';
+    r.style.gridColumn = `${b * (sec.spb + 1) + 1} / span ${sec.spb}`; r.textContent = String(rulerBase + b + 1);
     rc.appendChild(r); rulerEls.push(r);
   }
   els.lanes.appendChild(ruler);
@@ -995,11 +980,12 @@ function renderLanes() {
     lab.innerHTML = '<i></i><span></span>'; lab.lastChild.textContent = pad;
     lab.addEventListener('click', () => { lane.mute = !lane.mute; row.classList.toggle('muted', lane.mute); lab.title = `${pad}：點一下${lane.mute ? '取消靜音' : '靜音'}`; noteEdit(sec, pad, 'mute', lane.mute ? 1 : 0); scheduleState(); });
     const cellsEl = document.createElement('div');
-    cellsEl.className = 'cells'; cellsEl.style.gridTemplateColumns = `repeat(${total}, minmax(0, 1fr))`;
+    cellsEl.className = 'cells'; cellsEl.style.gridTemplateColumns = tpl;
     const cells = [];
     for (let i = 0; i < total; i++) {
       const c = document.createElement('div');
-      c.className = 'cell' + (i % sec.spb === 0 ? ' bar-start' + (i === 0 ? ' first' : '') : '') + (Math.floor(i / beatEvery) % 2 ? ' alt' : '');
+      c.className = 'cell' + (Math.floor(i / beatEvery) % 2 ? ' alt' : '');
+      c.style.gridColumn = String(i + 1 + Math.floor(i / sec.spb));
       paintCell(c, lane.steps[i]);
       c.dataset.i = i;
       cellsEl.appendChild(c); cells.push(c);
@@ -1023,7 +1009,7 @@ function renderLanes() {
   const free = PAD_NAMES.filter((p) => !sec.lanes[p]);
   if (free.length) {
     const wrap = document.createElement('div'); wrap.className = 'add-lane';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.innerHTML = iconSvg('plus') + '<span>音軌</span>';
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ibtn'; btn.innerHTML = iconSvg('plus');
     btn.title = '新增音軌'; btn.setAttribute('aria-label', '新增音軌'); btn.setAttribute('aria-haspopup', 'true');
     btn.addEventListener('click', (e) => { e.stopPropagation(); if (els.laneMenu.classList.contains('open')) closeMenus(); else openLaneMenu(btn, sec, free); });
     wrap.appendChild(btn); els.lanes.appendChild(wrap);
@@ -1235,12 +1221,12 @@ els.more.addEventListener('click', (e) => {
   closeMenus(); readoutSync(); placeMenu(els.menu, els.more, true); els.more.setAttribute('aria-expanded', 'true');
 });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu') && !e.target.closest('#moreBtn') && !e.target.closest('.add-lane')) closeMenus(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenus(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const was = els.menu.classList.contains('open'); closeMenus(); if (was) els.more.focus({ preventScroll: true }); } });
 els.menuSwing.addEventListener('input', () => { els.swing.value = els.menuSwing.value; els.swing.dispatchEvent(new Event('input')); });
 els.menuVol.addEventListener('input', () => { els.vol.value = els.menuVol.value; els.vol.dispatchEvent(new Event('input')); });
 els.menuLoop.addEventListener('click', () => { els.loop.click(); });
 els.clear.addEventListener('click', () => closeMenus());
-els.padToggle.addEventListener('click', () => { padsOverride = !padsOpen(); applyPadsOpen(); });
+els.padToggle.addEventListener('click', () => { padsOverride = !padsOpen(); applyPadsOpen(); closeMenus(); });
 window.addEventListener('resize', () => { closeMenus(); applyPadsOpen(); });
 
 function clearSongNow() {

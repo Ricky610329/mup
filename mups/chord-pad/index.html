@@ -165,54 +165,53 @@
 <body>
   <div class="toolrow" id="toolbar">
     <button class="btn primary" id="playBtn" type="button" title="播放" aria-label="播放"><svg class="ic ic-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg><svg class="ic ic-stop" viewBox="0 0 24 24" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/></svg><span id="playLabel">播放</span></button>
-    <span class="vr" aria-hidden="true"></span>
     <div class="tempo" id="tempoBox" title="速度">
-      <button class="ibtn" id="bpmDown" type="button" aria-label="減慢" title="減慢"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
       <input id="bpmInput" class="bpm-input num" type="number" min="30" max="300" step="1" value="120" aria-label="速度（BPM）">
       <span class="unit num">BPM</span>
-      <button class="ibtn" id="bpmUp" type="button" aria-label="加快" title="加快"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      <span class="steps">
+        <button class="ibtn" id="bpmDown" type="button" aria-label="減慢" title="減慢"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+        <button class="ibtn" id="bpmUp" type="button" aria-label="加快" title="加快"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></button>
+      </span>
     </div>
-    <span class="selwrap" title="樂器"><svg class="ic lead" viewBox="0 0 24 24" aria-hidden="true"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h4"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M2 12h20"/><path d="M6 12v4"/><path d="M10 12v4"/><path d="M14 12v4"/><path d="M18 12v4"/></svg><select class="select" id="voiceSelect" aria-label="樂器" title="樂器">
-      <option value="piano">鋼琴</option>
-      <option value="epiano">電鋼琴</option>
-      <option value="pad">合成墊音</option>
-      <option value="organ">管風琴</option>
-      <option value="strings">弦樂</option>
-    </select><svg class="ic trail" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span>
-    <button class="ibtn tgl" id="loopBtn" type="button" aria-pressed="false" title="循環" aria-label="循環"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg></button>
     <span class="spacer"></span>
-    <label class="slide" id="volBox" title="音量"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg><input id="volSlider" type="range" min="0" max="100" value="100" aria-label="音量"><span class="val num" id="volVal">100%</span></label>
-    <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-    <button class="ibtn" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" title="更多" aria-label="更多"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <span class="note" id="statusLine" role="status" aria-live="polite"><i class="sq"></i><span class="t" id="statusText"></span></span>
+    <span class="hint" id="audioHint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg><span>點擊開聲音</span></span>
+    <button class="ibtn more" id="moreBtn" type="button" aria-haspopup="true" aria-expanded="false" title="更多" aria-label="更多"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <button id="loopBtn" type="button" aria-pressed="false" hidden></button>
+    <input id="volSlider" type="range" min="0" max="100" value="100" hidden>
+    <select id="voiceSelect" aria-label="樂器" hidden><option value="piano">鋼琴</option><option value="epiano">電鋼琴</option><option value="pad">合成墊音</option><option value="organ">管風琴</option><option value="strings">弦樂</option></select>
+    <div class="meter" id="meter" aria-hidden="true" hidden><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <div class="menu" id="menu" role="menu">
-    <div class="mrow m-vol"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>音量</span><input id="menuVol" type="range" min="0" max="100" value="100" aria-label="音量"></div>
-    <button class="item m-loop" id="menuLoop" type="button" role="menuitemcheckbox" aria-checked="false"><span class="nm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>循環</span></span><span class="toggle"></span></button>
+    <div class="mhead">樂器</div>
+    <button class="item vitem" type="button" role="menuitemradio" aria-checked="false" data-voice="piano"><span class="nm"><span>鋼琴</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="item vitem" type="button" role="menuitemradio" aria-checked="false" data-voice="epiano"><span class="nm"><span>電鋼琴</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="item vitem" type="button" role="menuitemradio" aria-checked="false" data-voice="pad"><span class="nm"><span>合成墊音</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="item vitem" type="button" role="menuitemradio" aria-checked="false" data-voice="organ"><span class="nm"><span>管風琴</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="item vitem" type="button" role="menuitemradio" aria-checked="false" data-voice="strings"><span class="nm"><span>弦樂</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <hr>
+    <div class="mrow" id="volBox"><span class="lbl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>音量</span><span class="ctl"><input id="menuVol" type="range" min="0" max="100" value="100" aria-label="音量"><span class="val num" id="volVal">100%</span></span></div>
+    <button class="item" id="menuLoop" type="button" role="menuitemcheckbox" aria-checked="false"><span class="nm"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg><span>循環</span></span><svg class="ic chk" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
   </div>
   <div class="reading" id="stage">
     <div class="chord-name num" id="chordName"></div>
     <div class="chord-notes num" id="chordNotes"></div>
   </div>
   <div class="timeline" id="timeline">
-    <div class="tl-ruler num" id="tlRuler"></div>
+    <div class="tl-ruler num" id="tlRuler" title="點一下，從這一小節開始播放"></div>
     <div class="tl-body" id="tlBody">
       <div class="tl-chords" id="tlChords"></div>
       <div class="tl-roll" id="tlRoll"></div>
       <div class="tl-head" id="tlHead"></div>
     </div>
     <div class="empty-state" id="emptyState">
-      <span class="tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 8c-1.4 0-2.6-.8-3.2-2A6.87 6.87 0 0 0 2 9v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8.5C22 9.6 20.4 8 18.5 8"/><path d="M2 14h20"/><path d="M6 14v4"/><path d="M10 14v4"/><path d="M14 14v4"/><path d="M18 14v4"/></svg></span>
+      <div class="ei"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.5 8c-1.4 0-2.6-.8-3.2-2A6.87 6.87 0 0 0 2 9v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-8.5C22 9.6 20.4 8 18.5 8"/><path d="M2 14h20"/><path d="M6 14v4"/><path d="M10 14v4"/><path d="M14 14v4"/><path d="M18 14v4"/></svg></div>
       <p class="lead">彈琴鍵，或請 AI 寫和弦</p>
       <p class="ex">「用電鋼琴寫一段 lo-fi 和弦進行，然後播放」</p>
       <p class="ex">「把樂器換成弦樂」</p>
     </div>
   </div>
   <div class="keyboard" id="keyboard"></div>
-  <div class="statusline" id="statusLine">
-    <i class="markdot"></i>
-    <span class="msg" id="statusText"></span>
-    <span class="audiohint" id="audioHint"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg><span>點擊開聲音</span></span>
-  </div>
   <script src="./app.js"></script>
 </body>
 </html>
