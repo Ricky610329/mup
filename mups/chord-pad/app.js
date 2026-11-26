@@ -99,7 +99,6 @@ function romanToSymbol(tok, key) {
   else q = (upper ? '' : 'm') + rest;
   return (k.flats ? FLATS : SHARPS)[pc] + q;
 }
-function noteOctaveFor(pc, octave) { return octave != null ? (octave + 1) * 12 + pc : 53 + ((pc - 5 + 12) % 12); }
 const NOTE_LIKE = /^[A-Ga-g][#b♯♭]?-?[0-4]$/;
 // A chord spec (string symbol, list of notes, roman numeral) -> {name, midis, rest?}
 function parseChord(spec, ctxo) {
@@ -120,9 +119,12 @@ function parseChord(spec, ctxo) {
   if (NOTE_LIKE.test(sym) && !/^[A-Ga-g][#b]?[5]$/.test(sym)) bad(`${JSON.stringify(spec)} looks like a single note, not a chord name. Use a chord name (C, Am7) or, for a chord made of notes, a list such as ["C4","E4","G4"].`);
   const m = /^([A-Ga-g])([#b♯♭]?)([^/]*)(?:\/([A-Ga-g])([#b♯♭]?))?$/.exec(sym);
   if (!m) bad(`could not read the chord ${JSON.stringify(spec)}. Chord names look like C, Am, F#m7, Bb, Cmaj7, G7, Dsus4, Bdim, E7#9, G/B (supported types: ${QUALITY_HELP}).`);
-  const pc = (NOTE_BASE[m[1].toLowerCase()] + accOf(m[2]) + 12) % 12;
+  // The chord root sits in octave 4 unless `octave` says otherwise (C4 = MIDI 60), exactly as in the original panel:
+  // the root is not wrapped, so every chord is built upward from its root in that octave.
+  const rootSemi = NOTE_BASE[m[1].toLowerCase()] + accOf(m[2]);
+  const pc = (rootSemi + 12) % 12;
   const iv = qualityIntervals(m[3], warns, spec);
-  const root = noteOctaveFor(pc, o.octave != null ? o.octave : null);
+  const root = ((o.octave != null ? o.octave : 4) + 1) * 12 + rootSemi;
   let midis = iv.map((i) => root + i);
   if (m[4]) {
     const bpc = (NOTE_BASE[m[4].toLowerCase()] + accOf(m[5]) + 12) % 12;
@@ -147,26 +149,35 @@ function detectChord(midis) {
   }
   return null;
 }
-function parseArp(v, where) {
-  if (v === undefined || v === null || v === false) return null;
+// Arpeggiate, as in the original panel: 'down' plays the chord from the top note down; any other true value
+// ('up', true, 'updown', ...) plays it from the bottom note up; false / null / "none" play the notes together.
+function parseArp(v) {
+  if (v === undefined || v === null || v === false || v === 0) return null;
   if (v === true) return 'up';
-  const s = String(v).toLowerCase();
-  if (s === 'up' || s === 'down' || s === 'updown') return s;
-  if (s === 'true') return 'up';
-  if (s === 'false' || s === 'none' || s === '') return null;
-  return bad(`arpeggiate${where ? ' for ' + where : ''} must be true, "up", "down" or "updown" (got ${JSON.stringify(v)}).`);
+  const s = String(v).trim().toLowerCase();
+  if (s === '' || s === 'false' || s === 'none' || s === 'off' || s === 'no') return null;
+  return s === 'down' ? 'down' : 'up';
 }
 
 // ---------------------------------------------------------------- 2. audio engine
-let ctx = null, comp = null, shaper = null, master = null, analyser = null, dry = null, wet = null, inBus = null, liveBus = null, noiseBuf = null;
-let masterVolume = 0.85, reverbAmt = 0.3;
+// Signal path, as in the original panel:
+//   voice -> note level gain -> bus -> inBus --+--> dry (1.0) ----------------------> master (1.0) -> destination
+//                                              +--> wet (reverb, 0.3) -> convolver -> master
+//                                              +--> analyser (side branch for the level meter, output goes nowhere)
+// There is no compressor, no shaper and no limiter. The buses and master are plain gains at 1.0.
+let ctx = null, master = null, analyser = null, dry = null, wet = null, conv = null, inBus = null, liveBus = null;
+let masterVolume = 1.0, reverbAmt = 0.3;
 let clockOffset = null;
 const wall = () => (performance.timeOrigin + performance.now()) / 1000;
-function makeImpulse(c, seconds, decay) {
-  const len = Math.floor(c.sampleRate * seconds), buf = c.createBuffer(2, len, c.sampleRate);
+// Reverb impulse response: 2 seconds of white noise with a decay of power 3 (the original's).
+function createImpulseResponse(c, duration, decay) {
+  const len = c.sampleRate * duration;
+  const buf = c.createBuffer(2, len, c.sampleRate);
   for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch); let lp = 0;
-    for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * (0.25 + 0.75 * (1 - i / len)); d[i] = lp * Math.pow(1 - i / len, decay) * 1.6; }
+    const data = buf.getChannelData(ch);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
   }
   return buf;
 }
@@ -176,23 +187,17 @@ function ensureAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       ctx = new AC({ latencyHint: 'interactive' });
-      inBus = ctx.createGain(); dry = ctx.createGain(); wet = ctx.createGain(); wet.gain.value = reverbAmt;
-      const conv = ctx.createConvolver(); conv.buffer = makeImpulse(ctx, 2.2, 3);
-      comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -16; comp.knee.value = 10; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
-      shaper = ctx.createWaveShaper();
-      const curve = new Float32Array(2048);
-      for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = Math.tanh(x * 1.1) / Math.tanh(1.1); }
-      shaper.curve = curve;
-      master = ctx.createGain(); master.gain.value = masterVolume;
-      analyser = ctx.createAnalyser(); analyser.fftSize = 1024;
-      liveBus = ctx.createGain();
-      liveBus.connect(inBus);
-      inBus.connect(dry); inBus.connect(wet); wet.connect(conv); conv.connect(comp); dry.connect(comp);
-      comp.connect(shaper); shaper.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
-      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      conv = ctx.createConvolver();
+      conv.buffer = createImpulseResponse(ctx, 2, 3);
+      dry = ctx.createGain(); wet = ctx.createGain();
+      dry.gain.value = 1; wet.gain.value = reverbAmt;
+      master = ctx.createGain(); master.gain.value = masterVolume; master.connect(ctx.destination);
+      dry.connect(master);
+      wet.connect(conv).connect(master);
+      inBus = ctx.createGain(); inBus.gain.value = 1;
+      inBus.connect(dry); inBus.connect(wet);
+      analyser = ctx.createAnalyser(); analyser.fftSize = 1024; inBus.connect(analyser);
+      liveBus = ctx.createGain(); liveBus.gain.value = 1; liveBus.connect(inBus);
       ctx.onstatechange = refreshAudioState;
     }
     if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
@@ -214,6 +219,16 @@ function updateClockOffset() {
   else clockOffset += Math.max(-0.001, Math.min(0.001, (o - clockOffset) * 0.05));
 }
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (ctx || tr.playing) ensureAudio(); }, { capture: true, passive: true }));
+// The original stopAll() silenced everything that was sounding, notes from playChord and key taps included, and ran at
+// the start of playProgression / playMelody. Notes that did not come from the song go through liveBus, so a stop swaps
+// it for a fresh one and fades the old one out (about 15 ms, like the song bus).
+function silenceLive() {
+  if (!ctx || !liveBus) return;
+  const old = liveBus, t = ctx.currentTime;
+  try { old.gain.cancelScheduledValues(t); old.gain.setTargetAtTime(0, t, 0.015); } catch (e) { /* ignore */ }
+  liveBus = ctx.createGain(); liveBus.gain.value = 1; liveBus.connect(inBus);
+  setTimeout(() => { try { old.disconnect(); } catch (e) { /* ignore */ } }, 600);
+}
 function makeBus() { if (!ensureAudio() || !ctx) return null; const g = ctx.createGain(); g.connect(inBus); return g; }
 function fadeBus(bus) {
   if (!bus || !ctx) return;
@@ -225,7 +240,14 @@ function fadeBus(bus) {
 // ---------------------------------------------------------------- 3. voices
 const VOICE_NAMES = ['piano', 'epiano', 'pad', 'organ', 'strings'];
 const VOICE_LABEL = { piano: 'Piano', epiano: 'E.Piano', pad: 'Pad', organ: 'Organ', strings: 'Strings' };
-const VOICE_DEFAULTS = { piano: { attack: 0.006, release: 0.35 }, epiano: { attack: 0.008, release: 0.4 }, pad: { attack: 0.3, release: 1.0 }, organ: { attack: 0.012, release: 0.06 }, strings: { attack: 0.15, release: 0.6 } };
+// Attack / release each voice gets when it is picked from the instrument menu (the original's table).
+const VOICE_DEFAULTS = {
+  piano:   { attack: 0.01, release: 0.3 },
+  epiano:  { attack: 0.01, release: 0.3 },
+  pad:     { attack: 0.3,  release: 1.0 },
+  organ:   { attack: 0.01, release: 0.02 },
+  strings: { attack: 0.15, release: 0.6 }
+};
 const VOICE_ALIASES = { 'e.piano': 'epiano', 'e-piano': 'epiano', 'e piano': 'epiano', 'electric piano': 'epiano', 'electricpiano': 'epiano', 'rhodes': 'epiano', 'wurlitzer': 'epiano', 'keys': 'epiano', 'grand piano': 'piano', 'grandpiano': 'piano', 'acoustic piano': 'piano', 'synth pad': 'pad', 'synthpad': 'pad', 'warm pad': 'pad', 'synth': 'pad', 'string': 'strings', 'string ensemble': 'strings', 'violin': 'strings', 'violins': 'strings', 'orchestra': 'strings', 'hammond': 'organ', 'church organ': 'organ' };
 function resolveVoice(v) {
   if (typeof v !== 'string') return null;
@@ -234,121 +256,199 @@ function resolveVoice(v) {
   return VOICE_ALIASES[k] || null;
 }
 let voice = 'piano', melodyVoice = null;          // melodyVoice null = same as voice
-let userAttack = null, userRelease = null;         // null = per-voice default
-function voiceParams(name) { const d = VOICE_DEFAULTS[name]; return { atk: userAttack !== null ? userAttack : d.attack, rel: userRelease !== null ? userRelease : d.release }; }
-const LEVEL = { piano: 0.26, epiano: 0.24, pad: 0.1, organ: 0.07, strings: 0.11 };
-// level shape over time while held (1 = peak)
-const SHAPE = {
-  piano: (x) => 0.3 * Math.exp(-x / 0.3) + 0.7 * Math.exp(-x / 3.2),
-  epiano: (x) => 0.4 * Math.exp(-x / 0.45) + 0.6 * Math.exp(-x / 4),
-  pad: () => 1, organ: () => 1, strings: (x) => 0.88 + 0.12 * Math.exp(-x / 0.8)
-};
-function envNode(c, t, peak, hold, atk, rel, shape, live) {
-  const g = c.createGain();
-  const total = live ? 3 : hold + rel * 1.6;
-  const n = Math.max(32, Math.min(900, Math.ceil(total * 140)));
-  const curve = new Float32Array(n);
-  const lvHold = shape(hold);
-  for (let i = 0; i < n; i++) {
-    const x = (i / (n - 1)) * total;
-    let v;
-    if (live || x < hold) { const a = atk > 0 ? Math.min(1, x / atk) : 1; v = shape(x) * (a * a * (3 - 2 * a)); }
-    else { const r = (x - hold) / (rel * 1.6); v = lvHold * Math.exp(-6 * r) * (1 - r * r * 0.0); }
-    curve[i] = v * peak;
-  }
-  curve[n - 1] = 0;
-  g.gain.setValueAtTime(0, t);
-  g.gain.setValueCurveAtTime(curve, t, total);
-  return { g, total };
-}
-// Build one note. Returns {release(when)} for live (user-held) notes.
-function playNote(t, midi, durSec, vel, bus, which, live) {
-  if (!audioRunning()) return null;
-  const c = ctx, name = which === 'melody' && melodyVoice ? melodyVoice : voice;
-  const { atk, rel } = voiceParams(name);
-  const f = midiFreq(midi);
-  const hold = live ? 3 : Math.max(0.05, durSec);
-  t = Math.max(t, c.currentTime + 0.002);
-  const peak = LEVEL[name] * Math.max(0.05, Math.min(1.2, vel));
-  const { g, total } = envNode(c, t, peak, hold, name === 'organ' ? Math.max(atk, 0.01) : atk, rel, SHAPE[name], live);
-  const rg = c.createGain(); g.connect(rg); rg.connect(bus);
-  const oscs = [];
-  const osc = (type, freq, det, dest) => { const o = c.createOscillator(); o.type = type; o.frequency.value = freq; if (det) o.detune.value = det; o.connect(dest || g); o.start(t); oscs.push(o); return o; };
-  const mix = (dest, amt) => { const m = c.createGain(); m.gain.value = amt; m.connect(dest); return m; };
-  switch (name) {
+// Envelope settings, shared by all voices. They start at 0.01 / 0.3 and stay as set: the instrument menu resets
+// them to the table above, setVoice only changes them when given attack / release (as in the original).
+let voiceAttack = 0.01, voiceRelease = 0.3;
+
+// The five voices are the original panel's playNoteWithVoice, ported node for node. They add the voice name as an
+// argument (the original read one global), and the caller passes the AudioContext time `when` it wants.
+function playNoteWithVoice(freq, when, duration, velocity, output, currentVoice) {
+  const c = ctx;
+  const atk = voiceAttack;
+  const rel = voiceRelease;
+  const endTime = when + duration;
+  const releaseEnd = endTime + rel;
+  const nodes = [];
+
+  switch (currentVoice) {
     case 'piano': {
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.4;
-      const cut = Math.min(12000, f * (3 + vel * 9));
-      lp.frequency.setValueAtTime(cut, t); lp.frequency.exponentialRampToValueAtTime(Math.max(600, f * 1.6), t + 1.4);
-      lp.connect(g);
-      osc('sine', f, -2, mix(lp, 0.55)); osc('sine', f, 2, mix(lp, 0.45));
-      osc('triangle', f * 2.002, 0, mix(lp, 0.28)); osc('sine', f * 3.005, 0, mix(lp, 0.14)); osc('sine', f * 4.01, 0, mix(lp, 0.06));
-      const n = c.createBufferSource(); n.buffer = noiseBuf; const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = Math.min(4000, f * 3); nf.Q.value = 0.8;
-      const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.linearRampToValueAtTime(0.18 * vel, t + 0.002); ng.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
-      n.connect(nf).connect(ng).connect(g); n.start(t, Math.random() * 0.3, 0.05);
+      // 2 detuned sine oscillators, percussive envelope
+      for (const detune of [-3, 3]) {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        osc.detune.value = detune;
+        g.gain.setValueAtTime(0, when);
+        g.gain.linearRampToValueAtTime(velocity * 0.5, when + Math.min(atk, 0.005));
+        g.gain.exponentialRampToValueAtTime(velocity * 0.2, when + 0.08);
+        g.gain.setValueAtTime(velocity * 0.2, endTime);
+        g.gain.exponentialRampToValueAtTime(0.001, releaseEnd);
+        osc.connect(g).connect(output);
+        osc.start(when);
+        osc.stop(releaseEnd + 0.01);
+        nodes.push(osc);
+      }
       break;
     }
     case 'epiano': {
-      const modG = c.createGain();
-      modG.gain.setValueAtTime(f * 1.9, t); modG.gain.exponentialRampToValueAtTime(Math.max(1, f * 0.25), t + 0.7);
-      const mod = c.createOscillator(); mod.type = 'sine'; mod.frequency.value = f; mod.connect(modG); mod.start(t); oscs.push(mod);
-      const car = c.createOscillator(); car.type = 'sine'; car.frequency.value = f; modG.connect(car.frequency); car.connect(mix(g, 0.75)); car.start(t); oscs.push(car);
-      osc('sine', f * 2, 3, mix(g, 0.12)); osc('triangle', f, -3, mix(g, 0.22));
+      // sine + triangle with slight FM, warm tone
+      const mod = c.createOscillator();
+      const modGain = c.createGain();
+      mod.type = 'sine';
+      mod.frequency.value = freq * 2;
+      modGain.gain.value = freq * 0.5;
+      mod.connect(modGain);
+
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      modGain.connect(osc.frequency);
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(velocity * 0.45, when + atk);
+      g.gain.setValueAtTime(velocity * 0.35, endTime);
+      g.gain.exponentialRampToValueAtTime(0.001, releaseEnd);
+      osc.connect(g).connect(output);
+      osc.start(when); osc.stop(releaseEnd + 0.01);
+      mod.start(when); mod.stop(releaseEnd + 0.01);
+      nodes.push(osc, mod);
+
+      const osc2 = c.createOscillator();
+      const g2 = c.createGain();
+      osc2.type = 'triangle';
+      osc2.frequency.value = freq;
+      g2.gain.setValueAtTime(0, when);
+      g2.gain.linearRampToValueAtTime(velocity * 0.2, when + atk);
+      g2.gain.setValueAtTime(velocity * 0.15, endTime);
+      g2.gain.exponentialRampToValueAtTime(0.001, releaseEnd);
+      osc2.connect(g2).connect(output);
+      osc2.start(when); osc2.stop(releaseEnd + 0.01);
+      nodes.push(osc2);
       break;
     }
     case 'pad': {
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.8;
-      lp.frequency.setValueAtTime(380, t); lp.frequency.linearRampToValueAtTime(Math.min(3200, f * 5 + 700), t + Math.max(0.5, atk + 0.4));
-      lp.connect(g);
-      [-9, 0, 9].forEach((d) => osc('sawtooth', f, d, mix(lp, 0.36)));
-      osc('sine', f / 2, 0, mix(lp, 0.3));
+      // 3 detuned sawtooth through lowpass, slow attack, long release
+      const padRel = Math.max(rel, 1.0);
+      const padAtk = Math.max(atk, 0.3);
+      const padEnd = endTime + padRel;
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 1200;
+      filter.Q.value = 1;
+      filter.connect(output);
+      for (const detune of [-7, 0, 7]) {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        osc.detune.value = detune;
+        g.gain.setValueAtTime(0, when);
+        g.gain.linearRampToValueAtTime(velocity * 0.25, when + padAtk);
+        g.gain.setValueAtTime(velocity * 0.25, endTime);
+        g.gain.exponentialRampToValueAtTime(0.001, padEnd);
+        osc.connect(g).connect(filter);
+        osc.start(when); osc.stop(padEnd + 0.01);
+        nodes.push(osc);
+      }
       break;
     }
     case 'organ': {
-      [[1, 0.5], [2, 0.42], [3, 0.3], [4, 0.16], [6, 0.1], [8, 0.06]].forEach(([h, a]) => { if (f * h < 9000) osc('sine', f * h, 0, mix(g, a)); });
-      osc('sine', f / 2, 0, mix(g, 0.28));
+      // multiple harmonics (1x, 2x, 3x) with equal gain, no decay
+      for (const harmonic of [1, 2, 3]) {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq * harmonic;
+        const vol = velocity * 0.3 / harmonic;
+        g.gain.setValueAtTime(0, when);
+        g.gain.linearRampToValueAtTime(vol, when + atk);
+        g.gain.setValueAtTime(vol, endTime);
+        g.gain.linearRampToValueAtTime(0, endTime + 0.02);
+        osc.connect(g).connect(output);
+        osc.start(when); osc.stop(endTime + 0.05);
+        nodes.push(osc);
+      }
       break;
     }
     case 'strings': {
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.min(3600, f * 4 + 900); lp.Q.value = 0.5; lp.connect(g);
-      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 5.2 + (midi % 7) * 0.1; lg.gain.value = 7; lfo.connect(lg); lfo.start(t); oscs.push(lfo);
-      [-6, 6].forEach((d) => { const o = osc('sawtooth', f, d, mix(lp, 0.4)); lg.connect(o.detune); });
-      osc('triangle', f, 0, mix(lp, 0.4));
+      // 2 detuned sawtooth through lowpass, slow attack, slow release
+      const strAtk = Math.max(atk, 0.15);
+      const strRel = Math.max(rel, 0.6);
+      const strEnd = endTime + strRel;
+      const filter = c.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 2000;
+      filter.Q.value = 0.5;
+      filter.connect(output);
+      for (const detune of [-5, 5]) {
+        const osc = c.createOscillator();
+        const g = c.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.value = freq;
+        osc.detune.value = detune;
+        g.gain.setValueAtTime(0, when);
+        g.gain.linearRampToValueAtTime(velocity * 0.35, when + strAtk);
+        g.gain.setValueAtTime(velocity * 0.3, endTime);
+        g.gain.exponentialRampToValueAtTime(0.001, strEnd);
+        osc.connect(g).connect(filter);
+        osc.start(when); osc.stop(strEnd + 0.01);
+        nodes.push(osc);
+      }
       break;
     }
   }
-  const stopAt = t + (live ? 90 : total + 0.06);
-  oscs.forEach((o) => { try { o.stop(stopAt); } catch (e) { /* ignore */ } });
-  return {
-    release(when) {
-      const w = Math.max(when || c.currentTime, c.currentTime);
-      try { rg.gain.cancelScheduledValues(w); rg.gain.setValueAtTime(1, w); rg.gain.setTargetAtTime(0, w, Math.max(0.03, rel / 4)); } catch (e) { /* ignore */ }
-      oscs.forEach((o) => { try { o.stop(w + rel * 1.5 + 0.2); } catch (e) { /* ignore */ } });
-    }
-  };
+  return nodes;
+}
+// Start time for a note. A note that is meant to sound right now starts at ctx.currentTime exactly, as every note of
+// the original panel did. A later one is placed on a render-quantum boundary (128 frames, 2.7 ms): the original's notes
+// all began on one, because they were timed from ctx.currentTime, and the electric piano voice (FM) changes level by up
+// to half a dB with where in the quantum it starts, so keeping that alignment keeps its level.
+function startAt(t) {
+  const now = ctx.currentTime;
+  if (!(t > now)) return now;
+  return Math.ceil(t * ctx.sampleRate / 128 - 1e-6) * 128 / ctx.sampleRate;
+}
+// One note through the voice. `vel` is applied the way the original did it, by call type:
+//  - chords and melody notes (as scheduled by the original scheduleChord / playMelody): the voice runs at velocity 1
+//    behind a gain node holding `vel`;
+//  - key taps (the original playKeyTap): the voice itself gets velocity `vel` and nothing sits in between.
+function playNote(t, midi, durSec, vel, bus, which, voiceVel) {
+  if (!audioRunning()) return null;
+  const name = which === 'melody' && melodyVoice ? melodyVoice : voice;
+  const when = startAt(t);
+  let out = bus;
+  if (!voiceVel) { out = ctx.createGain(); out.gain.value = vel; out.connect(bus); }
+  return playNoteWithVoice(midiFreq(midi), when, durSec, voiceVel ? vel : 1, out, name);
 }
 
 // ---------------------------------------------------------------- 4. song model
+// swing is stored and reported, but, as in the original panel, it does not change the timing of the notes.
 let bpm = 120, swing = 0;
-// song: lanes in beats. chords [{name, midis, beat, dur, arp, rest}], melody [{midi, beat, dur, vel}]
-let song = { bars: 0, beatsPerBar: 4, chords: [], melody: [], bass: false, loop: false };
+// song: lanes in beats. chords [{name, midis, beat, dur, arp, rest}], melody [{midi, beat, dur, vel}].
+// len = length in beats (what plays before the end or the loop; playProgression / playMelody play exactly what they
+// were given, so len need not be a whole number of bars). tempo = a one-off tempo from playProgression / playMelody
+// (null = use the panel tempo).
+let song = { bars: 0, beatsPerBar: 4, len: 0, tempo: null, chords: [], melody: [], bass: false, loop: false };
 const hasSong = () => song.bars > 0 && (song.chords.length > 0 || song.melody.length > 0);
-const totalBeats = () => song.bars * song.beatsPerBar;
-const beatSec = () => 60 / bpm;
+const totalBeats = () => song.len > 0 ? song.len : song.bars * song.beatsPerBar;
+const effBpm = () => song.tempo || bpm;
+const beatSec = () => 60 / effBpm();
+// Levels, as in the original panel: chords and melody notes sound at 0.7 (a key tap at 0.7 inside the voice).
+const NOTE_VEL = 0.7;
 function parseBpm(v) {
   let n = v;
   if (typeof v === 'string') n = parseFloat(v.replace(/bpm/i, '').replace(',', '.').trim());
-  if (typeof n !== 'number' || !isFinite(n)) bad(`bpm must be a number between 30 and 300, e.g. 90 or "90bpm" (got ${JSON.stringify(v)}).`);
-  if (n < 30 || n > 300) bad(`bpm ${n} is out of range; use 30-300.`);
+  if (typeof n !== 'number' || !isFinite(n) || n <= 0) bad(`bpm must be a positive number, e.g. 90 or "90bpm" (got ${JSON.stringify(v)}).`);
+  if (n > 1000) bad(`bpm ${n} is out of range (the tempo box accepts 30-300).`);
   return Math.round(n * 10) / 10;
 }
+// As in the original panel: a number is clamped to 0..1; a string such as "40%" is also accepted.
 function parseSwing(v) {
   let n = v;
   if (typeof v === 'string') { const pct = v.includes('%'); n = parseFloat(v.replace('%', '')); if (pct && isFinite(n)) n /= 100; }
   if (typeof n !== 'number' || !isFinite(n)) bad(`swing must be a number from 0 (straight) to 1 (got ${JSON.stringify(v)}).`);
-  if (n > 1 && n <= 100) n /= 100;
-  if (n < 0 || n > 1) bad(`swing ${v} is out of range; use 0 (straight) to 1.`);
-  return Math.round(n * 100) / 100;
+  return Math.round(Math.max(0, Math.min(1, n)) * 100) / 100;
 }
 function parseBeats(v, what) {
   const n = toNum(v);
@@ -360,12 +460,10 @@ function parseOctave(v, what) {
   if (!isFinite(n) || Math.round(n) !== n || n < 0 || n > 7) bad(`${what || 'octave'} must be a whole number from 0 to 7 (got ${JSON.stringify(v)}).`);
   return n;
 }
+// A velocity is used as given (0.7 is the normal level), as in the original panel.
 function parseVel(v) {
-  let n = toNum(v);
-  if (!isFinite(n)) bad(`velocity must be a number from 0 to 1 (got ${JSON.stringify(v)}).`);
-  if (n > 1 && n <= 10) n /= 10;
-  else if (n > 10 && n <= 127) n /= 127;
-  if (n < 0 || n > 1) bad(`velocity ${v} is out of range; use 0 to 1 (0.7 is a normal level).`);
+  const n = toNum(v);
+  if (!isFinite(n) || n < 0 || n > 4) bad(`velocity must be a number from 0 to 1 (got ${JSON.stringify(v)}); 0.7 is a normal level.`);
   return n;
 }
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -430,7 +528,7 @@ function parseProgression(v, o) {
 function parseMelody(v, defOct, warns) {
   const notes = [];
   let cursor = 0, end = 0;
-  const add = (midi, start, dur, vel) => { notes.push({ midi, beat: start, dur, vel: vel == null ? 0.8 : vel }); };
+  const add = (midi, start, dur, vel) => { notes.push({ midi, beat: start, dur, vel: vel == null ? NOTE_VEL : vel }); };
   const tokenToNote = (tok, idx) => {
     const m = /^(.*?)(?::|\*)(\d+(?:\.\d+)?)$/.exec(tok);
     const name = m ? m[1] : tok, beats = m ? parseFloat(m[2]) : 1;
@@ -529,6 +627,17 @@ function songLine() {
   return parts.join('; ');
 }
 
+// Notes of one chord as [start offset s, midi, length s]: the original scheduleChord. All notes together for the whole
+// chord, or (arpeggiate) one after another from the bottom ('up') or the top ('down'), min(0.08 s, length / notes / 2)
+// apart, each held until the end of the chord.
+function chordNotePlan(midis, durSec, arp) {
+  const seq = arp === 'down' ? midis.slice().reverse() : midis.slice();
+  if (!arp) return seq.map((m) => [0, m, durSec]);
+  const delay = Math.min(0.08, durSec / seq.length / 2), out = [];
+  seq.forEach((m, i) => { const d = durSec - i * delay; if (d > 0) out.push([i * delay, m, d]); });
+  return out;
+}
+
 // ---------------------------------------------------------------- 5. transport
 const LOOKAHEAD = 0.25, TICK_MS = 25;
 let tr = { playing: false, finishing: false, bus: null, timer: null, plan: [], ptr: 0, pass: 0, t0: 0, fromBeat: 0, cues: [], cur: null, loops: 0, startEmitted: false, silentStart: false };
@@ -539,30 +648,20 @@ function buildPlan() {
   song.chords.forEach((c, i) => {
     plan.push({ beat: c.beat, ord: 1, kind: 'chord', idx: i, chord: c });
     if (c.rest || !c.midis.length) return;
-    if (song.bass) plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: Math.max(24, c.midis[0] - 24 - (c.midis[0] - 24 > 52 ? 12 : 0)), dur: c.dur, vel: 0.9, which: 'chord', ci: i, bass: true });
-    if (!c.arp) {
-      c.midis.forEach((m) => plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: m, dur: c.dur, vel: 0.8, which: 'chord', ci: i }));
-    } else {
-      const n = c.midis.length;
-      const step = c.dur >= 2 ? 0.5 : Math.max(0.125, c.dur / n);
-      let seq = c.midis.slice();
-      if (c.arp === 'down') seq.reverse();
-      else if (c.arp === 'updown' && n > 2) seq = seq.concat(c.midis.slice(1, -1).reverse());
-      for (let k = 0, b = 0; b < c.dur - 1e-6 && k < 256; k++, b += step) {
-        plan.push({ beat: c.beat + b, ord: 2, kind: 'note', midi: seq[k % seq.length], dur: Math.min(step * 1.7, c.dur - b), vel: 0.78, which: 'chord', ci: i });
-      }
-    }
+    if (song.bass) plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: Math.max(24, c.midis[0] - 24 - (c.midis[0] - 24 > 52 ? 12 : 0)), dur: c.dur, vel: NOTE_VEL, which: 'chord', ci: i, bass: true });
+    // As in the original scheduleChord: a chord sounds all its notes together for the whole chord length; an
+    // arpeggiated chord strums them one after another (up, or from the top for "down"), each held to the chord end.
+    const seq = c.arp === 'down' ? c.midis.slice().reverse() : c.midis.slice();
+    seq.forEach((m, k) => plan.push({ beat: c.beat, ord: 2, kind: 'note', midi: m, dur: c.dur, vel: NOTE_VEL, which: 'chord', ci: i, arp: c.arp ? { k, n: seq.length } : null }));
   });
-  song.melody.forEach((n) => plan.push({ beat: n.beat, ord: 3, kind: 'note', midi: n.midi, dur: Math.max(0.1, n.dur * 0.94), vel: n.vel, which: 'melody' }));
+  // Melody notes are gated to 90% of their length, as in the original playMelody.
+  song.melody.forEach((n) => plan.push({ beat: n.beat, ord: 3, kind: 'note', midi: n.midi, dur: n.dur * 0.9, vel: n.vel, which: 'melody' }));
   plan.sort((a, b) => a.beat - b.beat || a.ord - b.ord);
   plan.push({ beat: total, ord: 9, kind: 'end' });
   return plan;
 }
-function swungBeat(beat) {
-  if (swing <= 0) return beat;
-  const fr = beat - Math.floor(beat);
-  return Math.abs(fr - 0.5) < 0.02 ? beat + swing * 0.165 : beat;
-}
+// Swing is stored but, as in the original panel, never applied to the timing.
+function swungBeat(beat) { return beat; }
 function timeOf(pass, beat) {
   const total = totalBeats(), bs = beatSec();
   if (pass === 0) return tr.t0 + (swungBeat(beat) - tr.fromBeat) * bs;
@@ -662,11 +761,17 @@ function scheduleEv(ev, t) {
     tr.cues.push({ t, kind: 'chord', idx: ev.idx, beat: ev.beat, events: [['chord-start', { chord: c.rest ? null : c.name, index: ev.idx, bar: barOf(ev.beat), beat: Math.round(((ev.beat % song.beatsPerBar) + 1) * 100) / 100, notes: c.midis.map((m) => midiName(m)) }]] });
     return;
   }
-  const dur = ev.dur * beatSec();
+  let dur = ev.dur * beatSec(), off = 0;
+  if (ev.arp) {
+    // original arpeggio timing: notes start min(0.08 s, chord length / notes / 2) apart and all end with the chord
+    const step = Math.min(0.08, dur / ev.arp.n / 2);
+    off = ev.arp.k * step; dur -= off;
+    if (dur <= 0) return;
+  }
   const bus = tr.bus;
-  if (audioRunning() && clockOffset !== null && bus) { try { playNote(t + clockOffset, ev.midi, dur, ev.vel, bus, ev.which, false); } catch (e) { /* never stall the sequencer */ } }
-  tr.cues.push({ t, kind: 'on', midi: ev.midi, which: ev.which, ci: ev.ci, bass: ev.bass });
-  tr.cues.push({ t: t + Math.min(dur, 8), kind: 'off', midi: ev.midi, which: ev.which, bass: ev.bass });
+  if (audioRunning() && clockOffset !== null && bus) { try { playNote(t + off + clockOffset, ev.midi, dur, ev.vel, bus, ev.which, false); } catch (e) { /* never stall the sequencer */ } }
+  tr.cues.push({ t: t + off, kind: 'on', midi: ev.midi, which: ev.which, ci: ev.ci, bass: ev.bass });
+  tr.cues.push({ t: t + off + Math.min(dur, 8), kind: 'off', midi: ev.midi, which: ev.which, bass: ev.bass });
   tr.cues.sort((a, b) => a.t - b.t);
 }
 function popCue(c) {
@@ -790,10 +895,10 @@ function renderTimeline() {
   const every = bars > 32 ? 4 : bars > 16 ? 2 : 1;
   for (let b = 0; b < bars; b++) {
     const t = document.createElement('b');
-    t.style.left = (b / bars * 100) + '%'; t.style.width = (100 / bars) + '%'; t.textContent = b % every === 0 ? String(b + 1) : '';
+    t.style.left = (b * bpb / total * 100) + '%'; t.style.width = (Math.min(bpb, total - b * bpb) / total * 100) + '%'; t.textContent = b % every === 0 ? String(b + 1) : '';
     t.dataset.bar = b + 1;
     els.ruler.appendChild(t);
-    if (b > 0) { const l = document.createElement('div'); l.className = 'tl-bar-line'; l.style.left = (b / bars * 100) + '%'; els.roll.appendChild(l); }
+    if (b > 0) { const l = document.createElement('div'); l.className = 'tl-bar-line'; l.style.left = (b * bpb / total * 100) + '%'; els.roll.appendChild(l); }
   }
   song.chords.forEach((c, i) => {
     const d = document.createElement('div');
@@ -840,19 +945,16 @@ function showToast(text) {
   clearTimeout(toastTimer); toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2600);
 }
 
-// ---- live user keys (hold = sustain)
-const liveNotes = new Map();   // pointerId -> {midi, h}
+// ---- live user keys. As in the original panel a key press plays a fixed 0.3 s note at 0.7 (there is no sustain pedal
+// effect: holding the key does not lengthen the note); the key stays lit while the pointer is down.
+const liveNotes = new Map();   // pointerId -> {midi}
 function userNoteOn(midi, pid) {
   ensureAudio();
   userNoteOff(pid);
-  const entry = { midi, h: null, released: false };
-  const start = () => {
-    entry.h = playNote(ctx.currentTime + 0.002, midi, 30, 0.8, liveBus, 'chord', true);
-    if (entry.released && entry.h) entry.h.release(ctx.currentTime);
-  };
+  const start = () => { try { playNote(ctx.currentTime, midi, 0.3, 0.7, liveBus, 'chord', true); } catch (e) { /* ignore */ } };
   if (audioRunning()) start();
   else if (ctx) { try { ctx.resume().then(() => { if (audioRunning()) start(); }).catch(() => {}); } catch (e) { /* ignore */ } }
-  liveNotes.set(pid, entry);
+  liveNotes.set(pid, { midi });
   keyOn(midi, pcColor(midi));
   const names = [...liveNotes.values()].map((x) => x.midi);
   const all = names.concat(Object.keys(held).filter((m) => held[m] > 0 && !names.includes(+m)).map(Number));
@@ -864,8 +966,6 @@ function userNoteOn(midi, pid) {
 function userNoteOff(pid) {
   const n = liveNotes.get(pid); if (!n) return;
   liveNotes.delete(pid);
-  n.released = true;
-  if (n.h && ctx) n.h.release(ctx.currentTime);
   keyOff(n.midi);
   if (!liveNotes.size && !tr.playing) setTimeout(() => { if (!liveNotes.size && !tr.playing) clearStage(); }, 700);
 }
@@ -886,7 +986,7 @@ function userAuditionChord(c) {
   if (c.rest || !c.midis.length) return;
   ensureAudio();
   const dur = Math.min(2.5, c.dur * beatSec());
-  if (audioRunning()) c.midis.forEach((m) => playNote(ctx.currentTime + 0.003, m, dur, 0.8, liveBus, 'chord', false));
+  if (audioRunning()) c.midis.forEach((m) => playNote(ctx.currentTime, m, dur, NOTE_VEL, liveBus, 'chord', false));
   showChordNow(c); flashKeys(c.midis, pcColor(c.midis[0]), dur * 1000);
   batchKey(null, c.name);
 }
@@ -943,11 +1043,11 @@ let voiceNotifyTimer = null;
 function stateSummary() {
   const v = melodyVoice && melodyVoice !== voice ? `${voice} (melody: ${melodyVoice})` : voice;
   const pl = tr.playing ? ` Playing${tr.cur && tr.cur.bar ? ` bar ${tr.cur.bar}/${song.bars}` : ''}${song.loop ? ', looping' : ''}.` : ' Stopped.';
-  return `Chord Pad: ${v}, ${bpm} BPM, swing ${swing}. Song: ${songLine()}.${pl}`;
+  return `Chord Pad: ${v}, ${effBpm()} BPM, swing ${swing}. Song: ${songLine()}.${pl}`;
 }
 function serialise() {
   return {
-    voice, melodyVoice, bpm, swing, reverb: reverbAmt, attack: userAttack, release: userRelease, bars: song.bars, beatsPerBar: song.beatsPerBar, loop: song.loop, bass: song.bass,
+    voice, melodyVoice, bpm, swing, reverb: reverbAmt, attack: voiceAttack, release: voiceRelease, bars: song.bars, beatsPerBar: song.beatsPerBar, len: song.len, tempo: song.tempo, loop: song.loop, bass: song.bass,
     chords: song.chords.map((c) => ({ n: c.name, m: c.midis, b: c.beat, d: c.dur, a: c.arp || null, r: c.rest ? 1 : 0 })),
     melody: song.melody.map((n) => [n.midi, n.beat, n.dur, n.vel]), playing: tr.playing
   };
@@ -959,9 +1059,10 @@ function restore(d) {
   if (typeof d.bpm === 'number') bpm = d.bpm;
   if (typeof d.swing === 'number') swing = d.swing;
   if (typeof d.reverb === 'number') reverbAmt = d.reverb;
-  userAttack = typeof d.attack === 'number' ? d.attack : null; userRelease = typeof d.release === 'number' ? d.release : null;
+  if (typeof d.attack === 'number') voiceAttack = d.attack;
+  if (typeof d.release === 'number') voiceRelease = d.release;
   if (Array.isArray(d.chords) && Array.isArray(d.melody) && d.bars > 0) {
-    song = { bars: d.bars, beatsPerBar: d.beatsPerBar || 4, loop: !!d.loop, bass: !!d.bass,
+    song = { bars: d.bars, beatsPerBar: d.beatsPerBar || 4, len: d.len || 0, tempo: d.tempo || null, loop: !!d.loop, bass: !!d.bass,
       chords: d.chords.map((c) => ({ name: c.n, midis: c.m, beat: c.b, dur: c.d, arp: c.a || null, rest: !!c.r })),
       melody: d.melody.map((n) => ({ midi: n[0], beat: n[1], dur: n[2], vel: n[3] })) };
   }
@@ -979,23 +1080,24 @@ function applyVoiceUI() { els.voice.value = voice; }
 function userStart() {
   if (!hasSong()) { showToast('No song yet. Play the keys, or ask the AI to write one.'); return; }
   startTransport({ sync: 'now' });
-  notify('play', `User started playback (${song.bars} bars at ${bpm} BPM, ${VOICE_LABEL[voice]}${song.loop ? ', looping' : ''})`, { bpm, bars: song.bars, voice });
+  notify('play', `User started playback (${song.bars} bars at ${effBpm()} BPM, ${VOICE_LABEL[voice]}${song.loop ? ', looping' : ''})`, { bpm, bars: song.bars, voice });
   scheduleState(true);
 }
 function userStop() {
+  silenceLive();
   const bar = currentBar();
   if (stopTransport('user')) notify('stop', `User stopped playback at bar ${bar}/${song.bars}`, { bar });
 }
 els.play.addEventListener('click', () => { ensureAudio(); if (tr.playing) userStop(); else userStart(); });
 els.voice.addEventListener('change', () => {
   const v = resolveVoice(els.voice.value); if (!v) return;
-  voice = v; userAttack = null; userRelease = null;
+  voice = v; voiceAttack = VOICE_DEFAULTS[v].attack; voiceRelease = VOICE_DEFAULTS[v].release;
   clearTimeout(voiceNotifyTimer);
   voiceNotifyTimer = setTimeout(() => { notify('voice-change', `User changed the instrument to ${VOICE_LABEL[voice]}`, { voice }); scheduleState(); }, 300);
   scheduleState();
 });
 let tempoTimer = null;
-function commitTempoNotify() { clearTimeout(tempoTimer); tempoTimer = setTimeout(() => { notify('tempo', `User set tempo to ${bpm} BPM`, { bpm }); scheduleState(); }, 700); }
+function commitTempoNotify() { clearTimeout(tempoTimer); tempoTimer = setTimeout(() => { notify('tempo', `User set tempo to ${effBpm()} BPM`, { bpm }); scheduleState(); }, 700); }
 function changeTempo(fn) {
   const b = tr.playing && !tr.finishing ? songBeatNow() : null;
   fn();
@@ -1004,7 +1106,7 @@ function changeTempo(fn) {
 function setBpmUI(v) {
   const n = Math.max(30, Math.min(300, Math.round(toNum(v))));
   if (!isFinite(n)) { els.bpmInput.value = String(bpm); return; }
-  changeTempo(() => { bpm = n; els.bpmInput.value = String(bpm); }); commitTempoNotify();
+  changeTempo(() => { bpm = n; song.tempo = null; els.bpmInput.value = String(bpm); }); commitTempoNotify();
 }
 els.bpmInput.addEventListener('change', () => setBpmUI(els.bpmInput.value));
 els.bpmInput.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') els.bpmInput.blur(); });
@@ -1043,49 +1145,54 @@ const barMs = () => Math.round(beatSec() * song.beatsPerBar * 1000);
 function tempoArgs(a) {
   const nb = a.bpm !== undefined && a.bpm !== null ? parseBpm(a.bpm) : null;
   const ns = a.swing !== undefined && a.swing !== null ? parseSwing(a.swing) : null;
-  return () => { if (nb !== null) bpm = nb; if (ns !== null) swing = ns; els.bpmInput.value = String(bpm); };
+  return () => { if (nb !== null) { bpm = nb; song.tempo = null; } if (ns !== null) swing = ns; els.bpmInput.value = String(bpm); };
 }
-function voiceArgs(a) {
+// resetEnv: picking an instrument the way the menu does also loads that instrument's attack / release (setSong);
+// setVoice leaves attack / release alone unless it is given them, as in the original.
+function voiceArgs(a, resetEnv) {
   let v = null, mv;
   if (a.voice !== undefined && a.voice !== null) { v = resolveVoice(a.voice); if (!v) bad(`unknown voice ${JSON.stringify(a.voice)}. Use one of: ${VOICE_NAMES.join(', ')} (aliases like rhodes, grand piano, synth pad, string also work).`); }
   if (a.melodyVoice !== undefined && a.melodyVoice !== null) {
     if (/^(same|none|default)$/i.test(String(a.melodyVoice))) mv = null;
     else { mv = resolveVoice(a.melodyVoice); if (!mv) bad(`unknown melodyVoice ${JSON.stringify(a.melodyVoice)}. Use one of: ${VOICE_NAMES.join(', ')}, or "same".`); }
   }
-  return () => { if (v) { voice = v; userAttack = null; userRelease = null; } if (mv !== undefined) melodyVoice = mv; applyVoiceUI(); };
+  return () => { if (v) { voice = v; if (resetEnv) { voiceAttack = VOICE_DEFAULTS[v].attack; voiceRelease = VOICE_DEFAULTS[v].release; } } if (mv !== undefined) melodyVoice = mv; applyVoiceUI(); };
 }
 const EX_SONG = '{"bpm":84,"voice":"epiano","bars":8,"chords":"Am7 | Dm7 | G7 | Cmaj7","melody":"E5:2 D5 C5 | B4:3 - | C5 E5 G5:2 | E5:4","play":true}';
 
 reg('setVoice', '{"voice":"epiano","reverb":0.35}', (a, ai) => {
-  const apply = voiceArgs(a);
-  if (a.voice === undefined || a.voice === null) bad('setVoice needs "voice": ' + VOICE_NAMES.join(', ') + '.');
+  const apply = voiceArgs(a, false);
+  const has = (k) => a[k] !== undefined && a[k] !== null;
+  if (!has('voice') && !has('melodyVoice') && !has('reverb') && !has('attack') && !has('release')) bad('setVoice needs "voice": ' + VOICE_NAMES.join(', ') + ' (and/or reverb, attack, release).');
   let rv = null, at = null, rl = null;
-  if (a.reverb !== undefined && a.reverb !== null) { rv = toNum(a.reverb); if (!isFinite(rv) || rv < 0 || rv > 1) bad(`reverb must be a number from 0 to 1 (got ${JSON.stringify(a.reverb)}).`); }
-  if (a.attack !== undefined && a.attack !== null) { at = toNum(a.attack); if (!isFinite(at) || at < 0 || at > 2) bad(`attack must be seconds from 0 to 2 (got ${JSON.stringify(a.attack)}).`); }
-  if (a.release !== undefined && a.release !== null) { rl = toNum(a.release); if (!isFinite(rl) || rl < 0.01 || rl > 5) bad(`release must be seconds from 0.01 to 5 (got ${JSON.stringify(a.release)}).`); }
+  if (has('reverb')) { rv = toNum(a.reverb); if (!isFinite(rv)) bad(`reverb must be a number from 0 to 1 (got ${JSON.stringify(a.reverb)}).`); rv = Math.max(0, Math.min(1, rv)); }
+  if (has('attack')) { at = toNum(a.attack); if (!isFinite(at)) bad(`attack must be a number of seconds (got ${JSON.stringify(a.attack)}).`); at = Math.max(0, at); }
+  if (has('release')) { rl = toNum(a.release); if (!isFinite(rl)) bad(`release must be a number of seconds (got ${JSON.stringify(a.release)}).`); rl = Math.max(0, rl); }
   ensureAudio();
   apply();
   if (rv !== null) { reverbAmt = rv; if (wet) wet.gain.value = rv; }
-  if (at !== null) userAttack = at;
-  if (rl !== null) userRelease = rl;
+  if (at !== null) voiceAttack = at;
+  if (rl !== null) voiceRelease = rl;
   scheduleState(true);
-  const p = voiceParams(voice);
-  return ok(`Instrument: ${voice}${melodyVoice ? ' (melody: ' + melodyVoice + ')' : ''}, reverb ${reverbAmt}, attack ${p.atk}s, release ${p.rel}s.${tr.playing ? ' Applies to notes that start from now on.' : ''}`, { voice, melodyVoice, reverb: reverbAmt, attack: p.atk, release: p.rel });
+  return ok(`Instrument: ${voice}${melodyVoice ? ' (melody: ' + melodyVoice + ')' : ''}, reverb ${reverbAmt}, attack ${voiceAttack}s, release ${voiceRelease}s.${tr.playing ? ' Applies to notes that start from now on.' : ''}`, { voice, melodyVoice, reverb: reverbAmt, attack: voiceAttack, release: voiceRelease });
 });
 
 reg('setBPM', '{"bpm":90,"swing":0}', (a, ai) => {
   const apply = tempoArgs(a);
   changeTempo(apply); scheduleState();
-  return ok(`Tempo set: ${bpm} BPM, swing ${swing}, one bar (${song.beatsPerBar} beats) = ${barMs()} ms.${tr.playing ? ' Playing; the new tempo is applied from now.' : ''} Use the same bpm in Sound Pad to play in time.`, { bpm, swing, barMs: barMs() });
+  return ok(`Tempo set: ${effBpm()} BPM, swing ${swing}, one bar (${song.beatsPerBar} beats) = ${barMs()} ms.${tr.playing ? ' Playing; the new tempo is applied from now.' : ''} Use the same bpm in Sound Pad to play in time.`, { bpm, swing, barMs: barMs() });
 });
 
 function playResult(r, sync, verb) {
   const inMs = Math.round((r.t0 - wall()) * 1000);
   return `${verb} Sound starts in ${inMs} ms${sync === 'bar' ? ' on the next bar line of the shared clock' : ''}; downbeat at wall-clock ${Math.round(r.t0 * 1000)} ms, bar = ${barMs()} ms, song length ${Math.round(song.bars * barMs())} ms${song.loop ? ' (looping)' : ''}.${audioNote()}`;
 }
-function writeSong(a, ai, defBeats, replaceOnly) {
+// legacy = playProgression / playMelody: they play exactly what they are given (no repeating to fill bars), at a
+// one-off tempo that does not change the panel tempo, as in the original panel.
+function writeSong(a, ai, defBeats, legacy) {
   const warns = [];
-  const doTempo = tempoArgs(a), doVoice = voiceArgs(a);
+  const doTempo = tempoArgs(legacy ? { ...a, bpm: undefined } : a), doVoice = voiceArgs(a, true);
+  const oneOff = legacy && a.bpm !== undefined && a.bpm !== null ? parseBpm(a.bpm) : null;
   if (a.chords === undefined && a.melody === undefined) bad('give `chords` and/or `melody`.');
   const bpb = a.beatsPerBar !== undefined && a.beatsPerBar !== null ? parseBeatsPerBar(a.beatsPerBar) : 4;
   const octave = a.octave !== undefined && a.octave !== null ? parseOctave(a.octave) : null;
@@ -1096,13 +1203,18 @@ function writeSong(a, ai, defBeats, replaceOnly) {
   let chords = [], chordBeats = 0, mel = { notes: [], beats: 0 };
   if (a.chords !== undefined && a.chords !== null) { chords = parseProgression(a.chords, { warns, octave, key, beatsPerBar: bpb, defBeats: bpc, arp }); chordBeats = chords.reduce((n, c) => n + c.dur, 0); }
   if (a.melody !== undefined && a.melody !== null) mel = parseMelody(a.melody, mOct, warns);
-  let bars;
+  let bars, len;
   const explicit = a.bars !== undefined && a.bars !== null;
-  if (explicit) { const n = toNum(a.bars); if (!isFinite(n) || n < 1 || n > 64 || Math.round(n) !== n) bad(`bars must be a whole number from 1 to 64 (got ${JSON.stringify(a.bars)}).`); bars = n; }
-  else bars = Math.max(1, Math.ceil(Math.max(chordBeats, mel.beats) / bpb - 1e-6));
+  if (explicit) { const n = toNum(a.bars); if (!isFinite(n) || n < 1 || n > 64 || Math.round(n) !== n) bad(`bars must be a whole number from 1 to 64 (got ${JSON.stringify(a.bars)}).`); bars = n; len = bars * bpb; }
+  else { len = Math.max(chordBeats, mel.beats); bars = Math.max(1, Math.ceil(len / bpb - 1e-6)); if (!legacy) len = bars * bpb; }
   const total = bars * bpb;
   let chordLane, melLane;
-  if (explicit) {
+  if (legacy) {
+    // play the list as given, one chord after the other, and the melody as written
+    let beat = 0;
+    chordLane = chords.map((c) => { const o = { ...c, beat }; beat += c.dur; return o; });
+    melLane = mel.notes.slice();
+  } else if (explicit) {
     chordLane = tileChords(chords, bpb, bars, warns);
     melLane = tileMelody(mel.notes, Math.ceil(mel.beats / bpb - 1e-6) * bpb, total, warns, bpb);
   } else {
@@ -1115,9 +1227,10 @@ function writeSong(a, ai, defBeats, replaceOnly) {
   const bass = a.bass === true;
   // commit
   const wasPlaying = tr.playing;
+  silenceLive();
   if (wasPlaying) killTransport(true);
   doTempo(); doVoice();
-  song = { bars, beatsPerBar: bpb, chords: chordLane, melody: melLane, bass, loop: a.loop !== undefined && a.loop !== null ? !!a.loop : false };
+  song = { bars, beatsPerBar: bpb, len, tempo: oneOff, chords: chordLane, melody: melLane, bass, loop: a.loop !== undefined && a.loop !== null ? !!a.loop : false };
   renderAll();
   if (ai) highlightAi(`AI wrote ${bars} bars · ${chordLane.filter((c) => !c.rest).length} chords · ${melLane.length} notes`);
   scheduleState(true);
@@ -1125,9 +1238,9 @@ function writeSong(a, ai, defBeats, replaceOnly) {
 }
 
 reg('setSong', EX_SONG, (a, ai) => {
-  const { warns, wasPlaying } = writeSong(a, ai, null, true);
+  const { warns, wasPlaying } = writeSong(a, ai, null, false);
   const sync = a.sync === 'bar' ? 'bar' : 'now';
-  let text = `Song written: ${plural(song.bars, 'bar')} of ${song.beatsPerBar} beats at ${bpm} BPM, ${voice}${melodyVoice ? ' + melody ' + melodyVoice : ''}. Chords: ${song.chords.length ? chordLine() : 'none'}. Melody: ${song.melody.length ? plural(song.melody.length, 'note') + ' (' + melodyText() + ')' : 'none'}.${warnTail(warns)}`;
+  let text = `Song written: ${plural(song.bars, 'bar')} of ${song.beatsPerBar} beats at ${effBpm()} BPM, ${voice}${melodyVoice ? ' + melody ' + melodyVoice : ''}. Chords: ${song.chords.length ? chordLine() : 'none'}. Melody: ${song.melody.length ? plural(song.melody.length, 'note') + ' (' + melodyText() + ')' : 'none'}.${warnTail(warns)}`;
   if (a.play === true || (a.play === undefined && wasPlaying)) {
     const r = startTransport({ sync });
     text += ' Playing: ' + playResult(r, sync, '').trim();
@@ -1142,7 +1255,7 @@ reg('playProgression', '{"chords":[{"chord":"Am7","duration":4},{"chord":"Dm7","
   if (a.chords === undefined || a.chords === null) bad('playProgression needs `chords`: a bar chart string like "Am | F | C | G" or a list of chord names / {chord, duration}.');
   const { warns } = writeSong({ chords: a.chords, bpm: a.bpm, loop: a.loop === true, beatsPerChord: a.beatsPerChord, key: a.key, melody: undefined }, ai, 2, true);
   const r = startTransport({ sync: 'now' });
-  return ok(`Playing ${plural(song.chords.filter((c) => !c.rest).length, 'chord')} (${plural(song.bars, 'bar')}) at ${bpm} BPM${song.loop ? ' (looping)' : ''}: ${chordLine()}. ` + playResult(r, 'now', '').trim() + warnTail(warns), { bars: song.bars, bpm, loop: song.loop, durationMs: Math.round(totalBeats() * beatSec() * 1000) });
+  return ok(`Playing ${plural(song.chords.filter((c) => !c.rest).length, 'chord')} (${Math.round(totalBeats() * 100) / 100} beats) at ${effBpm()} BPM${song.loop ? ' (looping)' : ''}: ${chordLine()}. ` + playResult(r, 'now', '').trim() + warnTail(warns), { bars: song.bars, bpm: effBpm(), loop: song.loop, durationMs: Math.round(totalBeats() * beatSec() * 1000) });
 });
 
 reg('playMelody', '{"notes":"E4 G4 B4:2 - | A4 G4 E4:4","bpm":100}', (a, ai) => {
@@ -1150,9 +1263,11 @@ reg('playMelody', '{"notes":"E4 G4 B4:2 - | A4 G4 E4:4","bpm":100}', (a, ai) => 
   if (a.octave !== undefined && a.octave !== null) parseOctave(a.octave, 'octave');
   const { warns } = writeSong({ melody: a.notes, bpm: a.bpm, melodyOctave: a.octave, chords: undefined }, ai, null, true);
   const r = startTransport({ sync: 'now' });
-  return ok(`Playing a melody of ${plural(song.melody.length, 'note')} (${plural(song.bars, 'bar')}) at ${bpm} BPM: ${melodyText()}. ` + playResult(r, 'now', '').trim() + warnTail(warns), { bars: song.bars, bpm, notes: song.melody.length, durationMs: Math.round(totalBeats() * beatSec() * 1000) });
+  return ok(`Playing a melody of ${plural(song.melody.length, 'note')} (${Math.round(totalBeats() * 100) / 100} beats) at ${effBpm()} BPM: ${melodyText()}. ` + playResult(r, 'now', '').trim() + warnTail(warns), { bars: song.bars, bpm: effBpm(), notes: song.melody.length, durationMs: Math.round(totalBeats() * beatSec() * 1000) });
 });
 
+// playChord keeps the original panel's timing: the duration is in beats at a fixed 120 BPM (so 2 beats = 1 second),
+// whatever the panel tempo is. The chord is played once, right now, on top of anything already playing.
 reg('playChord', '{"chord":"Am7","duration":4,"arpeggiate":"up"}', (a, ai) => {
   if (a.chord === undefined || a.chord === null) bad('playChord needs `chord`, a name such as "Am7" or a list of notes such as ["C4","E4","G4"].');
   const warns = [];
@@ -1163,17 +1278,18 @@ reg('playChord', '{"chord":"Am7","duration":4,"arpeggiate":"up"}', (a, ai) => {
   const c = parseChord(a.chord, { warns, octave, key: a.key });
   if (c.rest) bad('a rest cannot be played; give a chord name.');
   ensureAudio();
-  const sec = dur * beatSec(), t = (ctx ? ctx.currentTime : 0) + 0.01;
-  const plan = [];
-  if (!arp) c.midis.forEach((m) => plan.push([0, m, sec]));
-  else { const n = c.midis.length, step = dur >= 2 ? 0.5 * beatSec() : Math.max(0.05, sec / n); let seq = c.midis.slice(); if (arp === 'down') seq.reverse(); else if (arp === 'updown' && n > 2) seq = seq.concat(c.midis.slice(1, -1).reverse()); for (let k = 0, b = 0; b < sec - 1e-6 && k < 128; k++, b += step) plan.push([b, seq[k % seq.length], Math.min(step * 1.7, sec - b)]); }
-  const lv = vel;
-  if (audioRunning()) plan.forEach(([dt, m, d]) => { try { playNote(t + dt, m, d, lv, liveBus, 'chord', false); } catch (e) { /* ignore */ } });
+  const sec = dur * 60 / 120;
+  const plan = chordNotePlan(c.midis, sec, arp);
+  if (audioRunning()) {
+    const t = ctx.currentTime;
+    const out = ctx.createGain(); out.gain.value = vel; out.connect(liveBus);
+    plan.forEach(([dt, m, d]) => { try { playNote(t + dt, m, d, 1, out, 'chord', true); } catch (e) { /* ignore */ } });
+  }
   showChordNow(c);
   plan.forEach(([dt, m, d]) => { setTimeout(() => keyOn(m, pcColor(c.midis[0])), dt * 1000); setTimeout(() => keyOff(m), (dt + d) * 1000); });
-  setTimeout(() => { if (!tr.playing && !liveNotes.size) clearStage(); }, sec * 1000 + 600);
+  setTimeout(() => { if (!tr.playing && !liveNotes.size) clearStage(); }, sec * 1000 + voiceRelease * 1000 + 100);
   emit('chord-start', { chord: c.name, notes: c.midis.map((m) => midiName(m)), source: 'playChord' });
-  return ok(`Played ${c.name} (${c.midis.map((m) => midiName(m)).join(' ')}) for ${dur} beats = ${Math.round(sec * 1000)} ms at velocity ${Math.round(vel * 100) / 100}${arp ? ', arpeggiated ' + arp : ''} on ${voice}.${warnTail(warns)}${audioNote()}`, { chord: c.name, notes: c.midis.map((m) => midiName(m)), durationMs: Math.round(sec * 1000) });
+  return ok(`Played ${c.name} (${c.midis.map((m) => midiName(m)).join(' ')}) for ${dur} beats = ${Math.round(sec * 1000)} ms (playChord always counts beats at 120 BPM) at velocity ${Math.round(vel * 100) / 100}${arp ? ', arpeggiated ' + arp : ''} on ${voice}.${warnTail(warns)}${audioNote()}`, { chord: c.name, notes: c.midis.map((m) => midiName(m)), durationMs: Math.round(sec * 1000) });
 });
 
 reg('startPlayback', '{"sync":"bar"}', (a) => {
@@ -1182,10 +1298,11 @@ reg('startPlayback', '{"sync":"bar"}', (a) => {
   let fromBar = 1;
   if (a.fromBar !== undefined && a.fromBar !== null) { const n = toNum(a.fromBar); if (!isFinite(n) || Math.round(n) !== n || n < 1) bad(`fromBar must be a whole number from 1 to ${song.bars} (got ${JSON.stringify(a.fromBar)}).`); fromBar = n; }
   const r = startTransport({ fromBar, sync, loop: a.loop });
-  return ok(`Playing ${plural(song.bars, 'bar')} at ${bpm} BPM (${voice}). ` + playResult(r, sync, '').trim(), { playing: true, bars: song.bars, bpm, downbeatEpochMs: Math.round(r.t0 * 1000), startsInMs: Math.round((r.t0 - wall()) * 1000), barMs: barMs(), loop: song.loop, audioReady: audioRunning() });
+  return ok(`Playing ${plural(song.bars, 'bar')} at ${effBpm()} BPM (${voice}). ` + playResult(r, sync, '').trim(), { playing: true, bars: song.bars, bpm, downbeatEpochMs: Math.round(r.t0 * 1000), startsInMs: Math.round((r.t0 - wall()) * 1000), barMs: barMs(), loop: song.loop, audioReady: audioRunning() });
 });
 
 reg('stop', '{}', () => {
+  silenceLive();
   const was = stopTransport('stopped');
   clearLive(); clearStage();
   return ok(was ? `Stopped and rewound. The song (${songLine()}) is still loaded; startPlayback plays it again.` : `Nothing was playing. ${hasSong() ? 'The song (' + songLine() + ') is loaded.' : 'No song is loaded.'}`, { playing: false });
@@ -1194,14 +1311,14 @@ reg('stop', '{}', () => {
 reg('getState', '{}', () => {
   const bar = tr.playing && tr.cur && tr.cur.bar ? tr.cur.bar : null;
   const chords = song.chords.map((c) => ({ chord: c.rest ? null : c.name, bar: barOf(c.beat), beat: Math.round(((c.beat % song.beatsPerBar) + 1) * 100) / 100, beats: Math.round(c.dur * 100) / 100, ...(c.arp ? { arpeggiate: c.arp } : {}) }));
-  const text = `Chord Pad: instrument ${voice}${melodyVoice ? ', melody ' + melodyVoice : ''}, ${bpm} BPM, swing ${swing}, reverb ${reverbAmt}, ${song.beatsPerBar} beats per bar, one bar = ${barMs()} ms. ${hasSong() ? `Song ${plural(song.bars, 'bar')}${song.loop ? ' (loops)' : ''}.` : 'The song is empty.'} ${tr.playing ? `PLAYING${bar ? ` at bar ${bar}/${song.bars}` : ''}.` : 'Stopped.'} Audio ${audioRunning() ? 'enabled' : 'not unlocked yet (needs a user click)'}.${song.chords.length ? `\nChords (bar chart, | = bar line, name:beats when not sharing the bar evenly): ${chordLine()}` : ''}${song.melody.length ? `\nMelody (${plural(song.melody.length, 'note')}; | = bar line, - = rest, :n = beats): ${melodyText()}` : ''}`;
+  const text = `Chord Pad: instrument ${voice}${melodyVoice ? ', melody ' + melodyVoice : ''}, ${effBpm()} BPM, swing ${swing}, reverb ${reverbAmt}, ${song.beatsPerBar} beats per bar, one bar = ${barMs()} ms. ${hasSong() ? `Song ${plural(song.bars, 'bar')}${song.loop ? ' (loops)' : ''}.` : 'The song is empty.'} ${tr.playing ? `PLAYING${bar ? ` at bar ${bar}/${song.bars}` : ''}.` : 'Stopped.'} Audio ${audioRunning() ? 'enabled' : 'not unlocked yet (needs a user click)'}.${song.chords.length ? `\nChords (bar chart, | = bar line, name:beats when not sharing the bar evenly): ${chordLine()}` : ''}${song.melody.length ? `\nMelody (${plural(song.melody.length, 'note')}; | = bar line, - = rest, :n = beats): ${melodyText()}` : ''}`;
   return ok(text, { voice, melodyVoice, bpm, swing, reverb: reverbAmt, loop: song.loop, playing: tr.playing, bar, bars: song.bars, beatsPerBar: song.beatsPerBar, audioReady: audioRunning(), chords, melody: melodyText() });
 });
 
 reg('clearSong', '{}', () => {
   const had = hasSong();
   if (tr.playing) stopTransport('cleared');
-  song = { bars: 0, beatsPerBar: 4, chords: [], melody: [], bass: false, loop: false };
+  song = { bars: 0, beatsPerBar: 4, len: 0, tempo: null, chords: [], melody: [], bass: false, loop: false };
   renderAll(); scheduleState(true);
   return ok(had ? 'Song erased. Instrument and tempo are kept. Write a new one with setSong.' : 'The song was already empty.');
 });

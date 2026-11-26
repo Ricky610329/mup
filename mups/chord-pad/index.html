@@ -20,23 +20,23 @@
             "voice": { "type": "string", "enum": ["piano", "epiano", "pad", "organ", "strings"], "description": "Instrument for chords (and for the melody unless melodyVoice is set)." },
             "melodyVoice": { "type": "string", "description": "Optional separate instrument for the melody lane (same names as voice), or \"same\" to follow voice." },
             "reverb": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Reverb amount 0-1 (default 0.3)." },
-            "attack": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Attack time in seconds, 0-2 (default depends on the voice: piano 0.01, pad 0.3)." },
-            "release": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Release time in seconds, 0-5 (default depends on the voice: piano 0.3, pad 1.0)." }
+            "attack": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Attack time in seconds (default 0.01; picking an instrument in the panel menu loads that instrument's own value, pad 0.3, strings 0.15). setVoice leaves attack as it is unless you pass it." },
+            "release": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Release time in seconds (default 0.3; the menu loads each instrument's own value, pad 1.0, strings 0.6, organ 0.02). setVoice leaves release as it is unless you pass it." }
           },
           "required": ["voice"]
         }
       },
       {
         "name": "playChord",
-        "description": "Play a single chord once, right now (does not change the stored song). The chord is a name (Cmaj7, Am, F#dim, Bb7, G/B) or a list of notes. Duration is in beats at the current tempo. Example: {\"chord\": \"Am7\", \"duration\": 4, \"arpeggiate\": \"up\"}. Returns the notes that were played.",
+        "description": "Play a single chord once, right now (does not change the stored song). The chord is a name (Cmaj7, Am, F#dim, Bb7, G/B) or a list of notes. Duration is in beats, counted at a fixed 120 BPM (so 2 beats = 1 second) whatever the panel tempo is, as in the original Chord Pad. Example: {\"chord\": \"Am7\", \"duration\": 4, \"arpeggiate\": \"up\"}. Returns the notes that were played.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "chord": { "description": "Chord name such as 'Cmaj7', 'Am', 'F#dim', 'Bb7', 'Dm7', 'G/B', or a list of notes [\"C4\",\"E4\",\"G4\"] (note names or MIDI numbers)." },
             "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in beats (default 2)." },
             "velocity": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Volume 0-1 (default 0.7)." },
-            "arpeggiate": { "description": "Play the notes one after another instead of together: true or 'up', 'down', 'updown' (default false)." },
-            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of the chord root, 1-6. Default: automatic, so that chords sit in the middle of the keyboard (roots between F3 and E4)." }
+            "arpeggiate": { "description": "Play the notes one after another instead of together: true or 'up' (a strum from the lowest note up) or 'down' (from the highest note down) (default false)." },
+            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of the chord root, 0-7. Default 4 (the root of C is middle C, C4)." }
           },
           "required": ["chord"]
         }
@@ -49,12 +49,12 @@
           "properties": {
             "chords": {
               "anyOf": [
-                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in beats." }, "beats": { "type": "number", "description": "Same as duration." }, "arpeggiate": { "description": "true, 'up', 'down' or 'updown'." } } }] } },
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in beats." }, "beats": { "type": "number", "description": "Same as duration." }, "arpeggiate": { "description": "true or 'up' (strum upward), 'down' (strum downward)." } } }] } },
                 { "type": "string" }
               ],
               "description": "Chord progression: a bar chart string like \"Am | F | C | G\", or a list of chord names or {chord, duration (beats), arpeggiate}."
             },
-            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300 (number or \"90bpm\"). Default: the current tempo." },
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo for this progression only, 30-300 (number or \"90bpm\"); the panel tempo is not changed. Default: the current tempo." },
             "loop": { "type": "boolean", "description": "Repeat the progression until stop (default false)." },
             "beatsPerChord": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Default length in beats for chords without their own duration (default 2)." },
             "key": { "type": "string", "description": "Key such as \"C\" or \"Am\"; needed only when chords are roman numerals (I vi IV V)." }
@@ -75,7 +75,7 @@
               ],
               "description": "Space-separated notes, e.g. 'C4 D4 E4:2 G4 | A4 G4 E4 C4', or a list of note strings / {note, beats, start}."
             },
-            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300 (default: the current tempo)." },
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo for this melody only (the panel tempo is not changed). Default: the current tempo." },
             "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave used for notes written without one, e.g. 'C' (default 4)." }
           },
           "required": ["notes"]
@@ -88,7 +88,7 @@
           "type": "object",
           "properties": {
             "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per minute, 30-300 (default 120). A number or a string like \"90\" or \"90bpm\"." },
-            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing 0-1 (also 0-100 or \"40%\"): 0 = straight (default), about 0.5 = shuffle. It delays notes that fall on the off-beat eighths." }
+            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing 0-1 (also \"40%\"), default 0. Chord Pad stores and reports it but, as in the original panel, does not use it to shift notes; the drum shuffle is Sound Pad's swing." }
           }
         }
       },
@@ -105,7 +105,7 @@
           "properties": {
             "chords": {
               "anyOf": [
-                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "beats": { "type": "number", "description": "Length in beats." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Same as beats." }, "arpeggiate": { "description": "true, 'up', 'down' or 'updown'." } } }] } },
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "beats": { "type": "number", "description": "Length in beats." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Same as beats." }, "arpeggiate": { "description": "true or 'up' (strum upward), 'down' (strum downward)." } } }] } },
                 { "type": "string" }
               ],
               "description": "Chord lane: bar chart string \"Am7 | Dm7 | G7 | Cmaj7\" (one bar per segment) or a list of names / {chord, beats, arpeggiate}. Plain lists give each chord beatsPerChord beats (default one bar)."
@@ -125,9 +125,9 @@
             "beatsPerBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per bar, 1-12 (default 4; 3 for a waltz). Keep 4 to play with Sound Pad." },
             "beatsPerChord": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per chord when chords are a plain list without durations (default: one bar)." },
             "key": { "type": "string", "description": "Key such as \"C\" or \"Am\"; only needed when chords are roman numerals." },
-            "arpeggiate": { "description": "Arpeggiate every chord: true or 'up', 'down', 'updown' (default false). A chord object's own arpeggiate wins." },
+            "arpeggiate": { "description": "Arpeggiate every chord: true or 'up' (strum upward) or 'down' (strum downward) (default false). A chord object's own arpeggiate wins." },
             "bass": { "type": "boolean", "description": "Also play the root of each chord two octaves down as a bass note (default false)." },
-            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of chord roots (default automatic, middle of the keyboard)." },
+            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of chord roots (default 4: the root of C is middle C)." },
             "melodyOctave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave for melody notes written without one (default 4)." },
             "loop": { "type": "boolean", "description": "Repeat the song until stop (default false)." },
             "play": { "type": "boolean", "description": "Start playing right after writing (default false)." },
@@ -182,7 +182,7 @@
     <button class="btn" id="loopBtn" type="button" aria-pressed="false" aria-label="Loop"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="btn-label">Loop</span></button>
     <span class="toolbar-spacer"></span>
     <span class="toolbar-info" id="posInfo"></span>
-    <label class="slider-box" id="volBox" title="Master volume"><span class="slider-label">Vol</span><input id="volSlider" class="slider" type="range" min="0" max="100" value="85" aria-label="Master volume"></label>
+    <label class="slider-box" id="volBox" title="Master volume"><span class="slider-label">Vol</span><input id="volSlider" class="slider" type="range" min="0" max="100" value="100" aria-label="Master volume"></label>
     <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
   <div class="stage" id="stage">

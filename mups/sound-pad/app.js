@@ -83,15 +83,15 @@ function parsePitch(v, pad) {
   if (!out || !out.length || out.some((m) => !(m >= 12 && m <= 120))) return null;
   return out;
 }
-const DEFAULT_NOTES = {
-  bass: [33, 40, 36, 43, 38, 45, 40, 47], bass2: [50, 52, 55, 57], sub: [29], pluck: [72, 74, 76, 79, 81], synth: [72, 74, 76, 79],
-  brass: [[57, 60, 64, 67], [62, 65, 69, 72], [55, 59, 62, 65], [60, 64, 67, 71]], stab: [[64, 68, 71]]
-};
-
 // ---------------------------------------------------------------- 2. audio engine
-let ctx = null, comp = null, shaper = null, master = null, analyser = null, liveBus = null, noiseBuf = null;
-let masterVolume = 0.8;
-let clockOffset = null; // audioTime - wallTime (seconds)
+// Signal path, as in the original panel: voice -> its own level gain -> (bus) -> master -> destination.
+// Nothing else sits in the path: no compressor, no shaper, no reverb, no limiter. `master` and the buses are
+// plain gains at 1.0, so they do not change the sound; the analyser for the level meter hangs off `master` on a
+// side branch and its output goes nowhere.
+let ctx = null, master = null, analyser = null, liveBus = null;
+let masterVolume = 1;
+let clockOffset = null; // audioTime - wallTime for a note that is heard at that wall time (output latency removed)
+let nowOffset = null;   // ctx.currentTime - wallTime: the clock frame in which a voice that starts "now" is placed
 const wall = () => (performance.timeOrigin + performance.now()) / 1000;
 function ensureAudio() {
   try {
@@ -99,19 +99,9 @@ function ensureAudio() {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
       ctx = new AC({ latencyHint: 'interactive' });
-      comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = 0.002; comp.release.value = 0.12;
-      shaper = ctx.createWaveShaper();
-      const curve = new Float32Array(2048);
-      for (let i = 0; i < curve.length; i++) { const x = (i / (curve.length - 1)) * 2 - 1; curve[i] = Math.tanh(x * 1.15) / Math.tanh(1.15); }
-      shaper.curve = curve;
-      master = ctx.createGain(); master.gain.value = masterVolume;
-      analyser = ctx.createAnalyser(); analyser.fftSize = 512;
-      liveBus = ctx.createGain(); liveBus.gain.value = 1;
-      liveBus.connect(comp); comp.connect(shaper); shaper.connect(master); master.connect(analyser); analyser.connect(ctx.destination);
-      noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 2.5), ctx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      master = ctx.createGain(); master.gain.value = masterVolume; master.connect(ctx.destination);
+      analyser = ctx.createAnalyser(); analyser.fftSize = 512; master.connect(analyser);
+      liveBus = ctx.createGain(); liveBus.gain.value = 1; liveBus.connect(master);
       ctx.onstatechange = refreshAudioState;
     }
     if (ctx.state === 'suspended') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); }
@@ -124,12 +114,13 @@ function refreshAudioState() {
   document.body.classList.toggle('need-gesture', !!ctx && ctx.state !== 'running' && !!tr && tr.playing);
 }
 function updateClockOffset() {
-  if (!audioRunning() || ctx.currentTime < 0.2) { clockOffset = null; return; } // not running, or the clock has only just started
+  if (!audioRunning() || ctx.currentTime < 0.2) { clockOffset = null; nowOffset = null; return; } // not running, or the clock has only just started
   // Map wall-clock time to AudioContext time: read both clocks together and subtract the output latency
   // so that a note scheduled for wall time T is heard at T.
   const w1 = wall(), c = ctx.currentTime, w2 = wall();
   const lat = typeof ctx.outputLatency === 'number' && ctx.outputLatency < 0.5 ? ctx.outputLatency : (ctx.baseLatency || 0);
   const o = (c - lat) - (w1 + w2) / 2;
+  nowOffset = c - (w1 + w2) / 2;
   // Slew slowly: currentTime advances in blocks, so only a large jump re-anchors; otherwise move at most 1 ms per tick.
   if (clockOffset === null || Math.abs(o - clockOffset) > 0.25) clockOffset = o;
   else clockOffset += Math.max(-0.001, Math.min(0.001, (o - clockOffset) * 0.05));
@@ -137,178 +128,235 @@ function updateClockOffset() {
 // First user gesture anywhere in the panel unlocks audio (browsers block it until then).
 ['pointerdown', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (ctx || tr.playing) ensureAudio(); }, { capture: true, passive: true }));
 
-function makeBus() { if (!ensureAudio() || !ctx) return null; const g = ctx.createGain(); g.connect(comp); return g; }
+function makeBus() { if (!ensureAudio() || !ctx) return null; const g = ctx.createGain(); g.connect(master); return g; }
+// Stopping the sequencer does not cut hits that have already started: as in the original panel they ring out
+// (the longest voice is the 0.8 s crash). The bus is only disconnected once nothing can still be sounding.
 function fadeBus(bus) {
   if (!bus || !ctx) return;
-  const t = ctx.currentTime;
-  try { bus.gain.cancelScheduledValues(t); bus.gain.setTargetAtTime(0, t, 0.012); } catch (e) { /* ignore */ }
-  setTimeout(() => { try { bus.disconnect(); } catch (e) { /* ignore */ } }, 400);
+  setTimeout(() => { try { bus.disconnect(); } catch (e) { /* ignore */ } }, 3000);
 }
 
 // ---------------------------------------------------------------- 3. voices
-function noiseSrc(c, t, dur) {
-  const s = c.createBufferSource(); s.buffer = noiseBuf;
-  s.start(t, Math.random() * 1.2, dur + 0.02);
-  return s;
+// The sixteen voices below are the original panel's synth functions, ported node for node. The only changes:
+//  - they take the start time `t` (the originals always used ctx.currentTime), so the sequencer can place them;
+//  - they write to `o.bus` (a plain unity gain used to fade a stopped song) instead of straight to the destination;
+//  - pitched voices accept `o.midi` (the "notes" feature of setSong/setTrack/play); without it they use the
+//    original's own note tables and counters.
+// Per-hit level is `vol` times the original per-voice factor, exactly as before.
+
+// ---- Master gain (one per hit, as in the original) ----
+function masterGain(vol, bus) {
+  const g = ctx.createGain();
+  g.gain.value = vol;
+  g.connect(bus || liveBus);
+  return g;
 }
-function biq(c, type, f, q) { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q !== undefined) b.Q.value = q; return b; }
-// attack-hold-release gate that never clicks: starts and ends at (near) zero
-function gate(g, t, peak, dur, atk, rel, sus) {
-  const a = Math.min(atk, Math.max(0.001, dur * 0.5));
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(peak, t + a);
-  g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * (sus === undefined ? 0.7 : sus)), t + Math.max(a + 0.001, dur));
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel);
+
+// ---- Noise buffer helper (a fresh random buffer per hit, as in the original) ----
+function noiseBuf(duration) {
+  const c = ctx;
+  const buf = c.createBuffer(1, c.sampleRate * duration, c.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
 }
-function decayEnv(g, t, peak, dec, atk) {
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.linearRampToValueAtTime(peak, t + (atk || 0.002));
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dec);
+
+function sKick(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(150, t);
+  osc.frequency.exponentialRampToValueAtTime(30, t + 0.15);
+  g.gain.setValueAtTime(1, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  osc.connect(g).connect(out);
+  osc.start(t); osc.stop(t + 0.3);
 }
-let lastOpen = null;
-const VOICES = {
-  kick(c, t, v, d) {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(170, t);
-    o.frequency.exponentialRampToValueAtTime(52, t + 0.06); o.frequency.exponentialRampToValueAtTime(36, t + 0.32);
-    decayEnv(g, t, v * 1.0, 0.4);
-    o.connect(g).connect(d); o.start(t); o.stop(t + 0.42);
-    const n = noiseSrc(c, t, 0.015), ng = c.createGain();
-    decayEnv(ng, t, v * 0.22, 0.014, 0.001);
-    n.connect(biq(c, 'lowpass', 3500)).connect(ng).connect(d);
-  },
-  snare(c, t, v, d) {
-    const n = noiseSrc(c, t, 0.2), ng = c.createGain();
-    decayEnv(ng, t, v * 0.7, 0.19);
-    n.connect(biq(c, 'highpass', 1500)).connect(biq(c, 'peaking', 3200, 1)).connect(ng).connect(d);
-    const o = c.createOscillator(), og = c.createGain();
-    o.type = 'triangle'; o.frequency.setValueAtTime(210, t); o.frequency.exponentialRampToValueAtTime(130, t + 0.09);
-    decayEnv(og, t, v * 0.55, 0.11);
-    o.connect(og).connect(d); o.start(t); o.stop(t + 0.13);
-  },
-  clap(c, t, v, d) {
-    for (let i = 0; i < 4; i++) {
-      const off = i * 0.011, last = i === 3, n = noiseSrc(c, t + off, 0.2), g = c.createGain();
-      decayEnv(g, t + off, v * (last ? 0.6 : 0.4), last ? 0.17 : 0.02, 0.001);
-      n.connect(biq(c, 'bandpass', 1500, 1.4)).connect(g).connect(d);
-    }
-  },
-  rim(c, t, v, d) {
-    const o = c.createOscillator(), g = c.createGain(), o2 = c.createOscillator(), g2 = c.createGain();
-    o.type = 'triangle'; o.frequency.value = 1750; o2.type = 'sine'; o2.frequency.value = 480;
-    decayEnv(g, t, v * 0.45, 0.03, 0.001); decayEnv(g2, t, v * 0.5, 0.05, 0.001);
-    o.connect(g).connect(d); o2.connect(g2).connect(d);
-    o.start(t); o.stop(t + 0.04); o2.start(t); o2.stop(t + 0.06);
-  },
-  hihat(c, t, v, d) {
-    if (lastOpen) { try { lastOpen.gain.cancelScheduledValues(t); lastOpen.gain.setTargetAtTime(0, t, 0.004); } catch (e) { /* ignore */ } lastOpen = null; }
-    const n = noiseSrc(c, t, 0.06), g = c.createGain();
-    decayEnv(g, t, v * 0.42, 0.055, 0.001);
-    n.connect(biq(c, 'highpass', 7500)).connect(g).connect(d);
-  },
-  openhat(c, t, v, d) {
-    const n = noiseSrc(c, t, 0.3), g = c.createGain();
-    decayEnv(g, t, v * 0.4, 0.28, 0.001);
-    n.connect(biq(c, 'highpass', 6500)).connect(biq(c, 'peaking', 10000, 1.2)).connect(g).connect(d);
-    lastOpen = g;
-  },
-  ride(c, t, v, d) {
-    const n = noiseSrc(c, t, 0.6), g = c.createGain();
-    decayEnv(g, t, v * 0.3, 0.55, 0.001);
-    n.connect(biq(c, 'bandpass', 8500, 1.6)).connect(g).connect(d);
-    [5200, 7300].forEach((f) => {
-      const o = c.createOscillator(), og = c.createGain(); o.type = 'sine'; o.frequency.value = f;
-      decayEnv(og, t, v * 0.07, 0.35, 0.001); o.connect(og).connect(d); o.start(t); o.stop(t + 0.4);
-    });
-  },
-  crash(c, t, v, d) {
-    const n = noiseSrc(c, t, 1.5), g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v * 0.5, t + 0.004); g.gain.exponentialRampToValueAtTime(v * 0.18, t + 0.25); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.5);
-    n.connect(biq(c, 'highpass', 3500)).connect(biq(c, 'peaking', 8000, 0.8)).connect(g).connect(d);
-  },
-  bass(c, t, v, d, o) {
-    const m = o.midi[0], f = midiFreq(m), dur = Math.max(0.12, Math.min(o.dur || 0.25, 1.6));
-    const osc = c.createOscillator(), sub = c.createOscillator(), g = c.createGain(), lp = biq(c, 'lowpass', 900, 3);
-    osc.type = 'sawtooth'; osc.frequency.value = f; sub.type = 'sine'; sub.frequency.value = f;
-    lp.frequency.setValueAtTime(1100, t); lp.frequency.exponentialRampToValueAtTime(260, t + Math.min(0.3, dur));
-    gate(g, t, v * 0.55, dur, 0.004, 0.05, 0.55);
-    osc.connect(lp); sub.connect(lp); lp.connect(g).connect(d);
-    osc.start(t); sub.start(t); osc.stop(t + dur + 0.1); sub.stop(t + dur + 0.1);
-  },
-  bass2(c, t, v, d, o) {
-    const f = midiFreq(o.midi[0]), dur = Math.max(0.1, Math.min(o.dur || 0.2, 1.2));
-    const osc = c.createOscillator(), g = c.createGain(), lp = biq(c, 'lowpass', 700, 1);
-    osc.type = 'square'; osc.frequency.value = f;
-    gate(g, t, v * 0.32, dur, 0.004, 0.04, 0.5);
-    osc.connect(lp).connect(g).connect(d); osc.start(t); osc.stop(t + dur + 0.08);
-  },
-  sub(c, t, v, d, o) {
-    const f = o.fixed ? 45 : midiFreq(o.midi[0]), dur = Math.max(0.15, Math.min(o.dur || 0.35, 2));
-    const osc = c.createOscillator(), g = c.createGain();
-    osc.type = 'sine'; osc.frequency.value = f;
-    gate(g, t, v * 0.8, dur, 0.006, 0.08, 0.7);
-    osc.connect(g).connect(d); osc.start(t); osc.stop(t + dur + 0.12);
-  },
-  pluck(c, t, v, d, o) {
-    const osc = c.createOscillator(), g = c.createGain(), lp = biq(c, 'lowpass', 4000, 1);
-    osc.type = 'sawtooth'; osc.frequency.value = midiFreq(o.midi[0]);
-    lp.frequency.setValueAtTime(4200, t); lp.frequency.exponentialRampToValueAtTime(500, t + 0.12);
-    decayEnv(g, t, v * 0.4, 0.2, 0.002);
-    osc.connect(lp).connect(g).connect(d); osc.start(t); osc.stop(t + 0.24);
-  },
-  brass(c, t, v, d, o) {
-    const dur = Math.max(0.2, Math.min(o.dur || 0.3, 2)), g = c.createGain(), lp = biq(c, 'lowpass', 2200, 0.8);
-    lp.frequency.setValueAtTime(700, t); lp.frequency.linearRampToValueAtTime(2400, t + 0.06); lp.frequency.exponentialRampToValueAtTime(700, t + dur + 0.1);
-    gate(g, t, v * 0.17, dur, 0.02, 0.1, 0.8);
-    o.midi.forEach((m) => {
-      [-6, 6].forEach((det) => {
-        const osc = c.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = midiFreq(m); osc.detune.value = det;
-        osc.connect(lp); osc.start(t); osc.stop(t + dur + 0.2);
-      });
-    });
-    lp.connect(g).connect(d);
-  },
-  synth(c, t, v, d, o) {
-    const dur = Math.max(0.1, Math.min(o.dur || 0.2, 1.4)), g = c.createGain(), lp = biq(c, 'lowpass', 3000, 2);
-    lp.frequency.setValueAtTime(3200, t); lp.frequency.exponentialRampToValueAtTime(700, t + Math.min(0.25, dur));
-    gate(g, t, v * 0.3, dur, 0.004, 0.06, 0.4);
-    [-5, 5].forEach((det) => {
-      const osc = c.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = midiFreq(o.midi[0]); osc.detune.value = det;
-      osc.connect(lp); osc.start(t); osc.stop(t + dur + 0.12);
-    });
-    lp.connect(g).connect(d);
-  },
-  stab(c, t, v, d, o) {
-    const g = c.createGain(), lp = biq(c, 'lowpass', 2600, 0.7);
-    decayEnv(g, t, v * 0.2, 0.14, 0.002);
-    o.midi.forEach((m) => { const osc = c.createOscillator(); osc.type = 'square'; osc.frequency.value = midiFreq(m); osc.connect(lp); osc.start(t); osc.stop(t + 0.17); });
-    lp.connect(g).connect(d);
-  },
-  perc(c, t, v, d) {
-    const o = c.createOscillator(), g = c.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(1200, t); o.frequency.exponentialRampToValueAtTime(300, t + 0.06);
-    decayEnv(g, t, v * 0.5, 0.1, 0.001);
-    o.connect(g).connect(d); o.start(t); o.stop(t + 0.12);
+
+function sSnare(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const src = c.createBufferSource(); src.buffer = noiseBuf(0.12);
+  const ng = c.createGain(); ng.gain.setValueAtTime(0.7, t); ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 1200;
+  src.connect(hp).connect(ng).connect(out); src.start(t);
+  const osc = c.createOscillator(), og = c.createGain();
+  osc.type = 'triangle'; osc.frequency.value = 180;
+  og.gain.setValueAtTime(0.5, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+  osc.connect(og).connect(out); osc.start(t); osc.stop(t + 0.08);
+}
+
+function sClap(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  for (let i = 0; i < 3; i++) {
+    const src = c.createBufferSource(); src.buffer = noiseBuf(0.02);
+    const g = c.createGain(), off = i * 0.008;
+    g.gain.setValueAtTime(0.5, t + off); g.gain.exponentialRampToValueAtTime(0.001, t + off + 0.06);
+    const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2500; bp.Q.value = 3;
+    src.connect(bp).connect(g).connect(out); src.start(t + off);
   }
+}
+
+function sRim(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = 'triangle'; osc.frequency.value = 800;
+  g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+  osc.connect(g).connect(out); osc.start(t); osc.stop(t + 0.04);
+}
+
+function sHihat(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.5, o.bus);
+  const src = c.createBufferSource(); src.buffer = noiseBuf(0.04);
+  const g = c.createGain(); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04);
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 7000;
+  src.connect(hp).connect(g).connect(out); src.start(t);
+}
+
+function sOpenhat(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.5, o.bus);
+  const src = c.createBufferSource(); src.buffer = noiseBuf(0.18);
+  const g = c.createGain(); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6000;
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 10000; bp.Q.value = 1;
+  src.connect(hp).connect(bp).connect(g).connect(out); src.start(t);
+}
+
+function sRide(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.4, o.bus);
+  const src = c.createBufferSource(); src.buffer = noiseBuf(0.3);
+  const g = c.createGain(); g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 8000; bp.Q.value = 2;
+  src.connect(bp).connect(g).connect(out); src.start(t);
+  const osc = c.createOscillator(), og = c.createGain();
+  osc.type = 'sine'; osc.frequency.value = 5500;
+  og.gain.setValueAtTime(0.1, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  osc.connect(og).connect(out); osc.start(t); osc.stop(t + 0.2);
+}
+
+function sCrash(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.5, o.bus);
+  const src = c.createBufferSource(); src.buffer = noiseBuf(0.8);
+  const g = c.createGain(); g.gain.setValueAtTime(1, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
+  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 4000;
+  src.connect(hp).connect(g).connect(out); src.start(t);
+}
+
+let bassStep = 0;
+function sBass(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const walk = [55, 82.4, 65.4, 98, 73.4, 110, 82.4, 123.5];
+  let freq;
+  if (o.midi) freq = midiFreq(o.midi[0]); else { freq = walk[bassStep % walk.length]; bassStep++; }
+  const osc = c.createOscillator(), g = c.createGain();
+  const f = c.createBiquadFilter(); f.type = 'lowpass';
+  osc.type = 'sawtooth'; osc.frequency.value = freq;
+  f.frequency.setValueAtTime(800, t); f.frequency.exponentialRampToValueAtTime(200, t + 0.2);
+  g.gain.setValueAtTime(0.8, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+  osc.connect(f).connect(g).connect(out); osc.start(t); osc.stop(t + 0.3);
+}
+
+let bassStep2 = 0;
+function sBass2(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const notes = [73.4, 82.4, 98, 110];
+  let freq;
+  if (o.midi) freq = midiFreq(o.midi[0]); else { freq = notes[bassStep2 % notes.length]; bassStep2++; }
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = 'square'; osc.frequency.value = freq;
+  const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 600;
+  g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  osc.connect(f).connect(g).connect(out); osc.start(t); osc.stop(t + 0.2);
+}
+
+function sSub(vol, t, o) {
+  const c = ctx, out = masterGain(vol, o.bus);
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = 'sine'; osc.frequency.value = o.midi ? midiFreq(o.midi[0]) : 45;
+  g.gain.setValueAtTime(0.9, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+  osc.connect(g).connect(out); osc.start(t); osc.stop(t + 0.4);
+}
+
+function sPluck(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.6, o.bus);
+  const notes = [523.3, 587.3, 659.3, 784, 880];
+  const freq = o.midi ? midiFreq(o.midi[0]) : notes[Math.floor(Math.random() * notes.length)];
+  const osc = c.createOscillator(), g = c.createGain();
+  const f = c.createBiquadFilter(); f.type = 'lowpass';
+  osc.type = 'sawtooth'; osc.frequency.value = freq;
+  f.frequency.setValueAtTime(4000, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.1);
+  g.gain.setValueAtTime(0.7, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+  osc.connect(f).connect(g).connect(out); osc.start(t); osc.stop(t + 0.15);
+}
+
+let brassStep = 0;
+function sBrass(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.35, o.bus);
+  const chords = [[220, 261.6, 329.6, 392], [293.7, 349.2, 440, 523.3], [196, 246.9, 293.7, 349.2], [261.6, 329.6, 392, 493.9]];
+  let chord;
+  if (o.midi) chord = o.midi.map(midiFreq); else { chord = chords[brassStep % chords.length]; brassStep++; }
+  chord.forEach(freq => {
+    const osc = c.createOscillator(), g = c.createGain();
+    const f = c.createBiquadFilter(); f.type = 'lowpass';
+    osc.type = 'square'; osc.frequency.value = freq;
+    f.frequency.setValueAtTime(2000, t); f.frequency.exponentialRampToValueAtTime(400, t + 0.25);
+    g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    osc.connect(f).connect(g).connect(out); osc.start(t); osc.stop(t + 0.35);
+  });
+}
+
+function sSynth(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.5, o.bus);
+  const notes = [523.3, 587.3, 659.3, 784];
+  const freq = o.midi ? midiFreq(o.midi[0]) : notes[Math.floor(Math.random() * notes.length)];
+  const osc = c.createOscillator(), g = c.createGain();
+  const f = c.createBiquadFilter(); f.type = 'lowpass';
+  osc.type = 'sawtooth'; osc.frequency.value = freq;
+  f.frequency.setValueAtTime(3000, t); f.frequency.exponentialRampToValueAtTime(600, t + 0.15);
+  g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+  osc.connect(f).connect(g).connect(out); osc.start(t); osc.stop(t + 0.2);
+}
+
+function sStab(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.4, o.bus);
+  const chord = o.midi ? o.midi.map(midiFreq) : [330, 415, 494]; // E4 Ab4 B4
+  chord.forEach(freq => {
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = 'square'; osc.frequency.value = freq;
+    g.gain.setValueAtTime(0.4, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    osc.connect(g).connect(out); osc.start(t); osc.stop(t + 0.1);
+  });
+}
+
+function sPerc(vol, t, o) {
+  const c = ctx, out = masterGain(vol * 0.5, o.bus);
+  const osc = c.createOscillator(), g = c.createGain();
+  osc.type = 'sine'; osc.frequency.setValueAtTime(1200, t);
+  osc.frequency.exponentialRampToValueAtTime(300, t + 0.06);
+  g.gain.setValueAtTime(0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+  osc.connect(g).connect(out); osc.start(t); osc.stop(t + 0.1);
+}
+
+const VOICES = {
+  kick: sKick, snare: sSnare, clap: sClap, rim: sRim,
+  hihat: sHihat, openhat: sOpenhat, ride: sRide, crash: sCrash,
+  bass: sBass, bass2: sBass2, sub: sSub, pluck: sPluck,
+  brass: sBrass, synth: sSynth, stab: sStab, perc: sPerc
 };
-// Fire one pad sound at audio time `at` (seconds on the AudioContext clock).
-function fire(pad, at, vel, opts) {
+// Fire one pad sound at audio time `at` (seconds on the AudioContext clock). A hit that is due now starts at
+// ctx.currentTime exactly, as every voice of the original panel did; a later one is placed on a render-quantum
+// boundary (128 frames, 2.7 ms), which is where the original's voices always started.
+function fire(pad, at, vol, opts) {
   const f = VOICES[pad];
   if (!f || !audioRunning()) return;
   const o = opts || {};
-  try { f(ctx, Math.max(at, ctx.currentTime + 0.002), Math.max(0.02, Math.min(1.6, vel)), o.bus || liveBus, o); } catch (e) { /* never break the sequencer */ }
+  let t = ctx.currentTime;
+  if (at > t) t = Math.ceil(at * ctx.sampleRate / 128 - 1e-6) * 128 / ctx.sampleRate; // on a render-quantum boundary, like ctx.currentTime
+  try { f(vol, t, o); } catch (e) { /* never break the sequencer */ }
 }
-const tapCounters = {};
-function defaultMidi(pad, n) { const l = DEFAULT_NOTES[pad]; if (!l) return null; const v = l[n % l.length]; return Array.isArray(v) ? v : [v]; }
 function auditionPad(pad, vol, midi) {
   if (!ensureAudio() || !ctx) return false;
-  const o = {};
-  if (PITCHED.includes(pad)) {
-    if (midi) o.midi = midi; else { tapCounters[pad] = (tapCounters[pad] || 0) + 1; o.midi = defaultMidi(pad, tapCounters[pad] - 1); }
-    if (pad === 'sub' && !midi) o.fixed = true;
-    o.dur = pad === 'sub' ? 0.45 : 0.3;
-  }
-  const go = () => fire(pad, ctx.currentTime + 0.003, vol, o);
+  const o = { midi: midi && PITCHED.includes(pad) ? midi : null };
+  const go = () => fire(pad, 0, vol, o);
   if (audioRunning()) { go(); return true; }
   // Browser still holds the context suspended: this is inside a user gesture, so resume and play as soon as it runs.
   try { ctx.resume().then(() => { if (audioRunning()) go(); }).catch(() => {}); } catch (e) { /* ignore */ }
@@ -318,7 +366,8 @@ function auditionPad(pad, vol, midi) {
 // ---------------------------------------------------------------- 4. song model + parsing
 class UserError extends Error {}
 const bad = (msg) => { throw new UserError(msg); };
-let bpm = 120, swing = 0, volume = 0.7;
+// Defaults are the original panel's: 120 BPM, swing 0.6 (a shuffle feel), pattern volume 0.7.
+let bpm = 120, swing = 0.6, volume = 0.7;
 // song: sections hold the patterns; order = list of section names (may repeat); loop = repeat at the end.
 let song = { sections: [], order: [], loop: false };
 let viewName = null;         // section shown in the step grid
@@ -329,24 +378,21 @@ const toNum = (v) => (typeof v === 'number' ? v : typeof v === 'string' && v.tri
 function parseBpm(v) {
   let n = v;
   if (typeof v === 'string') n = parseFloat(v.replace(/bpm/i, '').replace(',', '.').trim());
-  if (typeof n !== 'number' || !isFinite(n)) bad(`bpm must be a number between 30 and 300, e.g. 120 or "120bpm" (got ${JSON.stringify(v)}).`);
-  if (n < 30 || n > 300) bad(`bpm ${n} is out of range; use 30-300 (drum and bass is about 170, hip hop 85-95, house 124).`);
+  if (typeof n !== 'number' || !isFinite(n) || n <= 0) bad(`bpm must be a positive number, e.g. 120 or "120bpm" (got ${JSON.stringify(v)}).`);
+  if (n > 1000) bad(`bpm ${n} is out of range (the panel's tempo box accepts 30-300; drum and bass is about 170, hip hop 85-95, house 124).`);
   return Math.round(n * 10) / 10;
 }
+// As in the original panel: a number is clamped to 0..1. A string with a percent sign ("55%") is also accepted.
 function parseSwing(v) {
   let n = v;
   if (typeof v === 'string') { const pct = v.includes('%'); n = parseFloat(v.replace('%', '')); if (pct && isFinite(n)) n /= 100; }
-  if (typeof n !== 'number' || !isFinite(n)) bad(`swing must be a number from 0 (straight) to 1, e.g. 0 or 0.55 (got ${JSON.stringify(v)}).`);
-  if (n > 1 && n <= 100) n /= 100;
-  if (n < 0 || n > 1) bad(`swing ${v} is out of range; use 0 (straight) to 1.`);
-  return Math.round(n * 100) / 100;
+  if (typeof n !== 'number' || !isFinite(n)) bad(`swing must be a number from 0 (straight) to 1, e.g. 0 or 0.6 (got ${JSON.stringify(v)}).`);
+  return Math.round(Math.max(0, Math.min(1, n)) * 100) / 100;
 }
+// Volumes are used as given, as in the original (0.7 is the normal level); nothing is rescaled.
 function parseVol(v, what) {
-  let n = toNum(v);
-  if (!isFinite(n)) bad(`${what || 'volume'} must be a number from 0 to 1 (got ${JSON.stringify(v)}).`);
-  if (n > 1 && n <= 10) n /= 10;         // 0-10 scale
-  else if (n > 10 && n <= 100) n /= 100; // percent
-  if (n < 0 || n > 1) bad(`${what || 'volume'} ${v} is out of range; use 0 to 1 (0.7 is a normal level).`);
+  const n = toNum(v);
+  if (!isFinite(n) || n < 0 || n > 10) bad(`${what || 'volume'} must be a number from 0 to 1 (got ${JSON.stringify(v)}); 0.7 is a normal level.`);
   return n;
 }
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -357,13 +403,26 @@ function parseSpb(v) {
 }
 function parseBars(v, what) {
   const n = toNum(v);
-  if (!isFinite(n) || n < 1 || n > 64 || Math.round(n) !== n) bad(`${what || 'bars'} must be a whole number from 1 to 64 (got ${JSON.stringify(v)}).`);
+  if (!isFinite(n) || n < 1 || n > 256 || Math.round(n) !== n) bad(`${what || 'bars'} must be a whole number from 1 to 256 (got ${JSON.stringify(v)}).`);
   return n;
 }
+// Pattern notation. playBars (the original interface) keeps the original panel's notation exactly ("literal"): every
+// character is one step, 'x' or 'X' is a hit (both at the same level, no accents or ghost notes) and every other
+// character, spaces and '|' included, is a rest that still takes up a step. setSong / setTrack (new in the upgrade)
+// keep their more forgiving notation: x hit, X accent, o ghost, . rest, spaces and bar lines ignored.
 const CHAR_VEL = { x: 1, X: 1.35, o: 0.55, O: 0.55, 1: 1 };
 const REST_CHARS = '._-0~ \t\n\r|:,';
-function charsToSteps(str, pad) {
+function charsToSteps(str, pad, warns, literal) {
   const out = [];
+  if (literal) {
+    const odd = new Set();
+    for (const ch of str) {
+      if (ch === 'x' || ch === 'X') out.push(1);
+      else { out.push(0); if (!'.-_ '.includes(ch)) odd.add(ch); }
+    }
+    if (odd.size && warns) warns.push(`${pad}: ${[...odd].map((c) => JSON.stringify(c)).join(' ')} count as rests (playBars: only x or X make a hit; every character, spaces included, is one step)`);
+    return out;
+  }
   for (const ch of str) {
     if (ch === '|' || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === ',') continue;
     if (CHAR_VEL[ch] !== undefined) out.push(CHAR_VEL[ch]);
@@ -373,7 +432,7 @@ function charsToSteps(str, pad) {
   return out;
 }
 // Normalise any accepted lane value into {kind:'chars'|'hits', ...}. Throws UserError.
-function readLane(pad, val) {
+function readLane(pad, val, warns, literal) {
   const lane = { vol: null, notes: null, mute: null, kind: null, chars: null, hits: null, beats: null };
   let pat = val;
   if (val && typeof val === 'object' && !Array.isArray(val)) {
@@ -386,9 +445,9 @@ function readLane(pad, val) {
     if (lane.kind === 'hits') return lane;
     if (pat === undefined) return lane; // only volume / notes / mute
   }
-  if (typeof pat === 'string') { lane.kind = 'chars'; lane.chars = charsToSteps(pat.trim().toLowerCase() === 'clear' ? '' : pat, pad); return lane; }
+  if (typeof pat === 'string') { lane.kind = 'chars'; lane.chars = charsToSteps(pat.trim().toLowerCase() === 'clear' ? '' : pat, pad, warns, literal); return lane; }
   if (Array.isArray(pat)) {
-    if (pat.every((x) => typeof x === 'string')) { lane.kind = 'chars'; lane.chars = charsToSteps(pat.join(''), pad); return lane; }
+    if (pat.every((x) => typeof x === 'string')) { lane.kind = 'chars'; lane.chars = charsToSteps(pat.join(''), pad, warns, literal); return lane; }
     if (pat.every((x) => typeof x === 'number' || typeof x === 'boolean')) {
       const flags = pat.length >= 4 && pat.every((x) => x === 0 || x === 1 || x === true || x === false);
       if (flags) { lane.kind = 'chars'; lane.chars = pat.map((x) => (x ? 1 : 0)); return lane; }
@@ -410,7 +469,7 @@ function readNotes(pad, v) {
   });
 }
 // Fit a raw lane into `bars` x spb steps. Returns {steps, note?}.
-function fitLane(pad, lane, spb, bars, warns) {
+function fitLane(pad, lane, spb, bars, warns, literal) {
   const total = spb * bars;
   if (lane.kind === 'hits') {
     const steps = new Array(total).fill(0);
@@ -421,6 +480,8 @@ function fitLane(pad, lane, spb, bars, warns) {
     if (period < total && total % period !== 0) warns.push(`${pad}: the positions cover ${period} steps and repeat across ${total}; the last repeat is cut short`);
     return steps;
   }
+  // A pattern longer than the section is cut. A shorter one repeats until the section is full: playBars repeats it exactly
+  // as written, as in the original panel; setSong / setTrack first pad it with rests to a whole number of bars.
   let c = lane.chars.slice();
   const L = c.length;
   if (L === 0) return new Array(total).fill(0);
@@ -429,7 +490,7 @@ function fitLane(pad, lane, spb, bars, warns) {
     warns.push(`${pad}: pattern has ${L} steps but the section has ${total} (${bars} bar${bars > 1 ? 's' : ''} x ${spb}); the extra ${L - total} were dropped${dropped ? ` (${dropped} hit${dropped > 1 ? 's' : ''} lost; use more bars)` : ''}`);
     return c.slice(0, total);
   }
-  if (L < total && total % L !== 0) {
+  if (!literal && L < total && total % L !== 0) {
     const L2 = Math.ceil(L / spb) * spb;
     if (L2 !== L) { warns.push(`${pad}: ${L} steps is not a whole number of bars at ${spb} steps per bar; padded with ${L2 - L} rest${L2 - L > 1 ? 's' : ''} to ${L2}`); c = c.concat(new Array(L2 - L).fill(0)); }
   }
@@ -460,13 +521,16 @@ function padOrFail(name) {
   if (!p) bad(`unknown pad ${JSON.stringify(name)}. The pads are: ${PAD_LIST}.`);
   return p;
 }
-function buildSection(spec, spb, defaultBars, idx, warns, usedNames, strict) {
+// literal = playBars: the original notation and the original way of ignoring a track whose pad name is unknown.
+function buildSection(spec, spb, defaultBars, idx, warns, usedNames, strict, literal) {
   if (!spec || typeof spec !== 'object') bad(`sections[${idx}] must be an object like {"name":"groove","bars":4,"tracks":{"kick":"x...x..."}}.`);
   const entries = normaliseTracks(spec.tracks ?? spec.patterns ?? spec.pads ?? {});
   const raw = [];
   for (const [name, val] of entries) {
-    const pad = padOrFail(name);
-    const lane = readLane(pad, val);
+    let pad;
+    if (literal) { pad = resolvePad(name); if (!pad) { warns.push(`unknown pad ${JSON.stringify(name)} ignored (the pads are: ${PAD_LIST})`); continue; } }
+    else pad = padOrFail(name);
+    const lane = readLane(pad, val, warns, literal);
     if (val && typeof val === 'object' && !Array.isArray(val) && val.notes !== undefined && !PITCHED.includes(pad)) warns.push(`${pad}: notes ignored (drum pads are not pitched)`);
     raw.push([pad, lane]);
   }
@@ -478,10 +542,10 @@ function buildSection(spec, spb, defaultBars, idx, warns, usedNames, strict) {
   const name = uniqueName(wantName, usedNames);
   const lanes = {};
   for (const [pad, lane] of raw) {
-    const steps = lane.kind ? fitLane(pad, lane, spb, bars, warns) : new Array(spb * bars).fill(0);
-    lanes[pad] = { steps, notes: lane.notes, volume: lane.vol, mute: lane.mute === true };
+    const steps = lane.kind ? fitLane(pad, lane, spb, bars, warns, literal) : new Array(spb * bars).fill(0);
+    lanes[pad] = { steps, notes: lane.notes, volume: lane.vol, mute: lane.mute === true, literal: !!literal };
   }
-  return { name, bars, spb, lanes };
+  return { name, bars, spb, lanes, vol: null };
 }
 function uniqueName(want, used) {
   let name = want;
@@ -493,12 +557,14 @@ function uniqueName(want, used) {
 const getSection = (name) => (name == null ? null : song.sections.find((s) => s.name.toLowerCase() === String(name).trim().toLowerCase()) || null);
 function totalBars() { return song.order.reduce((n, nm) => n + ((getSection(nm) || { bars: 0 }).bars), 0); }
 function barOffset(oi) { let n = 0; for (let i = 0; i < oi && i < song.order.length; i++) n += (getSection(song.order[i]) || { bars: 0 }).bars; return n; }
-function encode(steps, spb) {
+// Pattern text in the notation that built the section: bars separated by a space and X / o for accents / ghosts for
+// setSong sections; plain x and . with no separators for a playBars section (spaces would be steps there).
+function encode(steps, spb, literal) {
   let s = '';
   for (let i = 0; i < steps.length; i++) {
-    if (i && i % spb === 0) s += ' ';
+    if (!literal && i && i % spb === 0) s += ' ';
     const v = steps[i];
-    s += v > 1.1 ? 'X' : v > 0.8 ? 'x' : v > 0 ? 'o' : '.';
+    s += literal ? (v > 0 ? 'x' : '.') : (v > 1.1 ? 'X' : v > 0.8 ? 'x' : v > 0 ? 'o' : '.');
   }
   return s;
 }
@@ -514,8 +580,14 @@ function songLine() {
 }
 
 // ---------------------------------------------------------------- 5. transport
-const LOOKAHEAD = 0.2, TICK_MS = 25;
-let tr = { playing: false, finishing: false, bus: null, timer: null, cues: [], oi: 0, step: 0, next: 0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: 0 };
+// Timing, as in the original panel: a 25 ms tick looks 100 ms ahead and starts every step it finds inside that window
+// right away (the original voices always started at ctx.currentTime), so a hit sounds up to 100 ms before its
+// nominal grid time, with up to 25 ms of tick jitter. The first step of a start is placed exactly. Set
+// ORIGINAL_STEP_TIMING to false to place every hit exactly on its grid time instead (tighter against Chord Pad,
+// but not the timing the panel was tuned with).
+const ORIGINAL_STEP_TIMING = true;
+const LOOKAHEAD = ORIGINAL_STEP_TIMING ? 0.1 : 0.2, TICK_MS = 25;
+let tr = { playing: false, finishing: false, fired: false, bus: null, timer: null, cues: [], oi: 0, step: 0, next: 0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: 0 };
 const barSec = () => 240 / bpm;
 function swingOn(spb) { return swing > 0 && (spb === 4 || spb === 8 || spb === 16 || spb === 32); }
 function stepDur(spb, step) {
@@ -551,7 +623,7 @@ function startTransport(opts) {
   const cold = !audioRunning() || ctx.currentTime < 0.25;
   let t0 = now + 0.08 + (cold ? 0.4 : 0);
   if (o.sync === 'bar') t0 = Math.ceil((now + (cold ? 0.65 : 0.25)) / bs) * bs;
-  tr = { playing: true, finishing: false, bus: makeBus(), timer: null, cues: [], oi, step, next: t0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: t0 };
+  tr = { playing: true, finishing: false, fired: false, bus: makeBus(), timer: null, cues: [], oi, step, next: t0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: t0 };
   tr.timer = setInterval(tick, TICK_MS);
   followPlay = true;
   setPlayUI(true);
@@ -563,7 +635,7 @@ function killTransport(silent) {
   if (tr.timer) clearInterval(tr.timer);
   const was = tr.playing;
   if (tr.bus) fadeBus(tr.bus);
-  tr = { playing: false, finishing: false, bus: null, timer: null, cues: [], oi: 0, step: 0, next: 0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: 0 };
+  tr = { playing: false, finishing: false, fired: false, bus: null, timer: null, cues: [], oi: 0, step: 0, next: 0, startEmitted: false, loops: 0, pending: [], cur: null, startedAt: 0 };
   clearNow();
   if (!silent) setPlayUI(false);
   refreshAudioState();
@@ -598,8 +670,16 @@ function scheduleStep() {
     return;
   }
   const spb = sec.spb, total = sec.bars * spb;
-  if (tr.step >= total) { tr.oi++; tr.step = 0; return; }
+  if (tr.step >= total) {
+    tr.oi++; tr.step = 0;
+    // As in the original panel, a pattern queued by playBars starts as soon as the sequencer sees the previous one end
+    // (up to 100 ms before its nominal end) and re-anchors the grid there.
+    const nx = ORIGINAL_STEP_TIMING ? getSection(song.order[tr.oi]) : null;
+    if (nx && nx.reanchor) tr.next = Math.min(tr.next, wall());
+    return;
+  }
   const t = tr.next, events = tr.pending; tr.pending = [];
+  const exact = !ORIGINAL_STEP_TIMING || !tr.fired; // the first step is placed exactly; later ones start when the tick sees them
   if (!tr.startEmitted) { tr.startEmitted = true; events.push(['playback-start', { bars: totalBars(), bpm, sections: song.order.length, index: 0, startsAtEpochMs: Math.round(t * 1000), barMs: Math.round(barSec() * 1000) }]); }
   if (tr.step === 0) events.push(['section-start', { section: sec.name, index: tr.oi, bar: barOffset(tr.oi) + 1, bars: sec.bars }]);
   if (tr.step % spb === 0) events.push(['bar-start', { bar: barOffset(tr.oi) + Math.floor(tr.step / spb) + 1, section: sec.name }]);
@@ -612,16 +692,17 @@ function scheduleStep() {
     hits.push(pad);
     if (!audioRunning() || clockOffset === null) continue;
     const o = { bus: tr.bus };
-    if (PITCHED.includes(pad)) {
+    if (lane.notes) {
       let n = 0; for (let i = 0; i < tr.step; i++) if (lane.steps[i] > 0) n++;
-      o.midi = lane.notes ? lane.notes[n % lane.notes.length] : defaultMidi(pad, n);
-      if (pad === 'sub' && !lane.notes) o.fixed = true;
-      let k = 1; while (tr.step + k < total && !(lane.steps[tr.step + k] > 0) && k < spb * 2) k++;
-      o.dur = Math.min(1.6, Math.max(0.08, k * pairSec(spb) * 0.92));
+      o.midi = lane.notes[n % lane.notes.length];
     }
-    fire(pad, t + clockOffset, (lane.volume != null ? lane.volume : volume) * v, o);
+    // The original panel placed every step, the first included, at ctx.currentTime; keeping all of them in that
+    // frame keeps the spacing between steps exactly as it was.
+    fire(pad, exact ? t + (ORIGINAL_STEP_TIMING ? nowOffset : clockOffset) : 0, (lane.volume != null ? lane.volume : (sec.vol != null ? sec.vol : volume)) * v, o);
   }
-  tr.cues.push({ t, oi: tr.oi, step: tr.step, spb, bars: sec.bars, name: sec.name, dur: stepDur(spb, tr.step), hits, events });
+  tr.fired = true;
+  // the cue (flash, playhead, events) is due when the sound starts
+  tr.cues.push({ t: exact ? t : Math.min(t, wall()), oi: tr.oi, step: tr.step, spb, bars: sec.bars, name: sec.name, dur: stepDur(spb, tr.step), hits, events });
   tr.next += stepDur(spb, tr.step);
   tr.step++;
 }
@@ -796,7 +877,7 @@ function setStep(sec, pad, lane, cells, i, on) {
   if (cur === on) return;
   lane.steps[i] = on ? 1 : 0;
   paintCell(cells[i], lane.steps[i]);
-  if (on) { ensureAudio(); const midi = PITCHED.includes(pad) ? (lane.notes ? lane.notes[0] : defaultMidi(pad, 0)) : null; auditionPad(pad, 0.7, midi); flashPad(pad, 90); }
+  if (on) { ensureAudio(); auditionPad(pad, 0.7, lane.notes ? lane.notes[0] : null); flashPad(pad, 90); }
   noteEdit(sec, pad, 'step', on ? 1 : -1);
   scheduleState();
 }
@@ -864,7 +945,7 @@ function notify(action, summary, data) { try { mup.notifyInteraction(action, sum
 const batch = { taps: {}, tapTimer: null, tapFirst: 0, edits: {}, editTimer: null, tempoTimer: null };
 function userTapPad(name) {
   ensureAudio();
-  auditionPad(name, 0.85);
+  auditionPad(name, 0.8);
   flashPad(name, 120);
   batch.taps[name] = (batch.taps[name] || 0) + 1;
   if (!batch.tapFirst) batch.tapFirst = Date.now();
@@ -899,7 +980,7 @@ function flushEdits() {
       if (l.off) bits.push(`-${l.off} step${l.off > 1 ? 's' : ''}`);
       if (l.mute !== null) bits.push(l.mute ? 'muted' : 'unmuted');
       parts.push(`${pad} ${bits.join(' ')}`);
-      if (sec.lanes[pad]) now[pad] = encode(sec.lanes[pad].steps, sec.spb);
+      if (sec.lanes[pad]) now[pad] = encode(sec.lanes[pad].steps, sec.spb, sec.lanes[pad].literal);
     }
     const shown = Object.entries(now).slice(0, 3).map(([p, s]) => `${p}: ${s.length > 70 ? s.slice(0, 70) + '...' : s}`).join(' | ');
     notify('step-edit', `User edited the step grid of section "${sec.name}": ${parts.join('; ')}.${shown ? ' Now ' + shown : ''}`, { section: sec.name, lanes: now });
@@ -913,7 +994,7 @@ function stateSummary() {
 function serialise() {
   return {
     bpm, swing, volume, loop: song.loop, order: song.order.slice(),
-    sections: song.sections.map((s) => ({ name: s.name, bars: s.bars, spb: s.spb, lanes: Object.fromEntries(laneNames(s).map((p) => [p, { p: encode(s.lanes[p].steps, s.spb), n: s.lanes[p].notes, v: s.lanes[p].volume, m: s.lanes[p].mute }])) })),
+    sections: song.sections.map((s) => ({ name: s.name, bars: s.bars, spb: s.spb, sv: s.vol, lanes: Object.fromEntries(laneNames(s).map((p) => [p, { p: encode(s.lanes[p].steps, s.spb, s.lanes[p].literal), n: s.lanes[p].notes, v: s.lanes[p].volume, m: s.lanes[p].mute }])) })),
     playing: tr.playing
   };
 }
@@ -923,7 +1004,9 @@ function restore(d) {
   for (const s of d.sections) {
     const tracks = {};
     for (const [p, l] of Object.entries(s.lanes || {})) tracks[p] = { pattern: l.p, notes: l.n || undefined, volume: l.v == null ? undefined : l.v, mute: !!l.m };
-    secs.push(buildSection({ name: s.name, bars: s.bars, tracks }, s.spb || 16, undefined, secs.length, warns, used));
+    const sec = buildSection({ name: s.name, bars: s.bars, tracks }, s.spb || 16, undefined, secs.length, warns, used);
+    sec.vol = typeof s.sv === 'number' ? s.sv : null;
+    secs.push(sec);
   }
   song = { sections: secs, order: (d.order || secs.map((s) => s.name)).filter((n) => secs.some((s) => s.name === n)), loop: !!d.loop };
   if (typeof d.bpm === 'number') bpm = d.bpm;
@@ -1011,12 +1094,14 @@ function lanesSummary(sec) {
 const warnTail = (w) => (w.length ? ` Adjusted: ${w.join('; ')}.` : '');
 const EX_SONG = '{"bpm":170,"sections":[{"name":"groove","bars":4,"tracks":{"kick":"x.........x.....","snare":"....x.......x...","hihat":"x.x.x.x.x.x.x.x."}}],"play":true}';
 
-reg('setBPM', '{"bpm":120,"swing":0}', (a, ai) => {
-  const apply = applyTempoArgs(a);
+reg('setBPM', '{"bpm":120,"swing":0.6}', (a, ai) => {
+  // As in the original panel, a call without a bpm sets the default tempo of 120.
+  const noBpm = a.bpm === undefined || a.bpm === null || a.bpm === 0 || a.bpm === '';
+  const apply = applyTempoArgs(noBpm ? { ...a, bpm: 120 } : a);
   apply();
   if (!ai) commitTempoNotify();
   scheduleState();
-  return ok(`Tempo set: ${tempoText()}.${tr.playing ? ' Playing; the new tempo applies from the next step.' : ''}`, { bpm, swing, barMs: Math.round(barSec() * 1000) });
+  return ok(`Tempo set: ${tempoText()}.${noBpm ? ' (no bpm was given, so the default 120 is used)' : ''}${tr.playing ? ' Playing; the new tempo applies from the next step.' : ''}`, { bpm, swing, barMs: Math.round(barSec() * 1000) });
 });
 
 function startFromHandler(a, ai, verb) {
@@ -1083,14 +1168,16 @@ reg('playBars', '{"tracks":{"kick":"x...x...","snare":"..x...x."},"bars":4}', (a
   if (a.tracks === undefined || a.tracks === null) bad('playBars needs `tracks`: a map of pad name -> pattern string.');
   const spb = parseSpb(a.stepsPerBar !== undefined && a.stepsPerBar !== null ? a.stepsPerBar : 8);
   const bars = a.bars !== undefined && a.bars !== null ? parseBars(a.bars) : 4;
-  const vol = a.volume !== undefined && a.volume !== null ? parseVol(a.volume) : null;
+  // As in the original panel, every playBars call carries its own level: 0.7 unless it says otherwise.
+  const vol = a.volume !== undefined && a.volume !== null ? parseVol(a.volume) : 0.7;
   const queue = tr.playing && !tr.finishing;
   const used = new Set(song.sections.map((s) => s.name.toLowerCase()));
   if (!queue) used.clear();
-  const sec = buildSection({ name: a.name, bars, tracks: a.tracks }, spb, bars, 0, warns, used);
-  if (vol !== null) volume = vol;
+  const sec = buildSection({ name: a.name, bars, tracks: a.tracks }, spb, bars, 0, warns, used, false, true);
+  sec.vol = vol;
   let text;
   if (queue) {
+    sec.reanchor = true;
     song.sections.push(sec); song.order.push(sec.name);
     renderTimeline(); refreshPadUsed();
     text = `Queued section ${sec.name}: ${plural(sec.bars, 'bar')} (${Math.round(sec.bars * barSec() * 1000)} ms) after the current pattern at ${bpm} BPM. Song is now ${plural(totalBars(), 'bar')}.`;
@@ -1115,7 +1202,7 @@ reg('setTrack', '{"pad":"hihat","pattern":"x.x.x.x.x.x.x.xx","section":"groove"}
   const spec = { pattern: a.pattern, hits: a.hits, beats: a.beats, volume: a.volume, notes: a.notes, mute: a.mute };
   Object.keys(spec).forEach((k) => spec[k] === undefined && delete spec[k]);
   if (!Object.keys(spec).length) bad('setTrack needs at least one of pattern, hits, beats, volume, notes or mute.');
-  const lane = readLane(pad, spec);
+  const lane = readLane(pad, spec, warns);
   if (a.notes !== undefined && !PITCHED.includes(pad)) warns.push(`notes ignored (${pad} is not pitched)`);
   let created = false;
   if (!sec) {
@@ -1125,7 +1212,7 @@ reg('setTrack', '{"pad":"hihat","pattern":"x.x.x.x.x.x.x.xx","section":"groove"}
   }
   const exists = !!sec.lanes[pad];
   const target = sec.lanes[pad] || { steps: new Array(sec.bars * sec.spb).fill(0), notes: null, volume: null, mute: false };
-  if (lane.kind) target.steps = fitLane(pad, lane, sec.spb, sec.bars, warns);
+  if (lane.kind) { target.steps = fitLane(pad, lane, sec.spb, sec.bars, warns); target.literal = false; }
   if (lane.vol !== null) target.volume = lane.vol;
   if (spec.notes !== undefined) target.notes = lane.notes;
   if (lane.mute !== null) target.mute = lane.mute;
@@ -1134,8 +1221,8 @@ reg('setTrack', '{"pad":"hihat","pattern":"x.x.x.x.x.x.x.xx","section":"groove"}
   renderAll();
   if (ai) { highlightAi([sec.name], [pad], `AI updated ${pad} in ${sec.name}`); Object.keys(laneEls).forEach((p) => { if (p !== pad && laneEls[p]) laneEls[p].row.classList.remove('ai-new'); }); }
   scheduleState(true);
-  return ok(`${created ? 'Created section A and ' : ''}${exists ? 'Updated' : 'Added'} ${pad} in section ${sec.name} (${plural(sec.bars, 'bar')} x ${sec.spb} steps): ${encode(target.steps, sec.spb)} (${hitCount(target.steps)} hits${target.volume != null ? ', volume ' + target.volume : ''}${target.notes ? ', notes ' + target.notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${target.mute ? ', muted' : ''}).${warnTail(warns)}${tr.playing ? ' Playing; the change is audible from the next steps.' : ''}`,
-    { section: sec.name, pad, pattern: encode(target.steps, sec.spb) });
+  return ok(`${created ? 'Created section A and ' : ''}${exists ? 'Updated' : 'Added'} ${pad} in section ${sec.name} (${plural(sec.bars, 'bar')} x ${sec.spb} steps): ${encode(target.steps, sec.spb, target.literal)} (${hitCount(target.steps)} hits${target.volume != null ? ', volume ' + target.volume : ''}${target.notes ? ', notes ' + target.notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${target.mute ? ', muted' : ''}).${warnTail(warns)}${tr.playing ? ' Playing; the change is audible from the next steps.' : ''}`,
+    { section: sec.name, pad, pattern: encode(target.steps, sec.spb, target.literal) });
 });
 
 reg('startPlayback', '{"sync":"bar"}', (a, ai) => {
@@ -1165,8 +1252,8 @@ reg('stop', '{}', (a, ai) => {
 
 reg('getState', '{}', () => {
   const bar = tr.playing && tr.cur ? currentBar() : null;
-  const sections = song.sections.map((s) => ({ name: s.name, bars: s.bars, stepsPerBar: s.spb, tracks: Object.fromEntries(laneNames(s).map((p) => [p, { pattern: encode(s.lanes[p].steps, s.spb), ...(s.lanes[p].volume != null ? { volume: s.lanes[p].volume } : {}), ...(s.lanes[p].notes ? { notes: s.lanes[p].notes.map((m) => m.map(midiName).join('+')) } : {}), ...(s.lanes[p].mute ? { muted: true } : {}) }])) }));
-  const lines = song.sections.map((s) => `[${s.name}] ${plural(s.bars, 'bar')} x ${s.spb} steps\n` + laneNames(s).map((p) => `  ${p.padEnd(8)} ${encode(s.lanes[p].steps, s.spb)}${s.lanes[p].notes ? '  notes ' + s.lanes[p].notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${s.lanes[p].volume != null ? '  vol ' + s.lanes[p].volume : ''}${s.lanes[p].mute ? '  MUTED' : ''}`).join('\n'));
+  const sections = song.sections.map((s) => ({ name: s.name, bars: s.bars, stepsPerBar: s.spb, tracks: Object.fromEntries(laneNames(s).map((p) => [p, { pattern: encode(s.lanes[p].steps, s.spb, s.lanes[p].literal), ...(s.lanes[p].volume != null ? { volume: s.lanes[p].volume } : {}), ...(s.lanes[p].notes ? { notes: s.lanes[p].notes.map((m) => m.map(midiName).join('+')) } : {}), ...(s.lanes[p].mute ? { muted: true } : {}) }])) }));
+  const lines = song.sections.map((s) => `[${s.name}] ${plural(s.bars, 'bar')} x ${s.spb} steps\n` + laneNames(s).map((p) => `  ${p.padEnd(8)} ${encode(s.lanes[p].steps, s.spb, s.lanes[p].literal)}${s.lanes[p].notes ? '  notes ' + s.lanes[p].notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${s.lanes[p].volume != null ? '  vol ' + s.lanes[p].volume : ''}${s.lanes[p].mute ? '  MUTED' : ''}`).join('\n'));
   const text = `Sound Pad: ${tempoText()}. ${song.order.length ? `Song ${totalBars()} bars, order ${song.order.join(' > ')}${song.loop ? ' (loops)' : ''}.` : 'The song is empty.'} ${tr.playing ? `PLAYING${bar ? ` at bar ${bar}/${totalBars()} in section ${tr.cur.name}` : ''}.` : 'Stopped.'} Audio ${audioRunning() ? 'enabled' : 'not unlocked yet (needs a user click)'}.${lines.length ? '\n' + lines.join('\n') : ''}`;
   return ok(text, { bpm, swing, volume, loop: song.loop, playing: tr.playing, bar, totalBars: totalBars(), order: song.order, audioReady: audioRunning(), sections });
 });
