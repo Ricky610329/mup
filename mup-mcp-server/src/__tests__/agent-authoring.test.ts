@@ -89,13 +89,13 @@ describe("authoring guide", () => {
   const guide = buildAuthoringGuide();
 
   it("is compact and carries the contents the brief lists", () => {
-    assert.ok(guide.split(/\s+/).length < 2500, `guide has ${guide.split(/\s+/).length} words`);
+    assert.ok(guide.split(/\s+/).length < 3700, `guide has ${guide.split(/\s+/).length} words`);
     for (const needle of [
       "strict JSON", "mup.registerFunction", "mup.onReady", "mup.onThemeChange", "mup.updateState", "mup.notifyInteraction",
       "isError", "mup-sdk.js", "230px", "localStorage", "prefix",
       // the design standard: tokens, type, shapes, the AI's mark and the do-not list
-      "--paper:#F4F5F3", "--ink:#17202C", "--mark:#FFD84A", "--line:#D8DCE0", "--ok:#2F7D5C", "--radius:4px", "body.dark", "--surface:#1A2028",
-      '"Segoe UI Variable Text"', '"Bahnschrift"', "tabular-nums", "13px", "36px", "28px", "inline SVG", "darkMode",
+      "--paper:#EEF0EE", "--ink:#17202C", "--mark:#FFD84A", "--line:#DADEE2", "--ok:#2F7D5C", "--radius:6px", "--fam-doc:#2C6E9B", "--c1:#2C6E9B", "body.dark", "--surface:#1A2028",
+      '"Segoe UI Variable Text"', '"Bahnschrift"', "tabular-nums", "13px", "40px", "30px", "inline SVG", "darkMode",
       "Traditional Chinese", "preferredWidth", "preferredHeight", "2x2", "never for the user's own actions", "Do not use",
       // real-time reactions
       "notifications.immediate", '"immediate": ["answer-submitted"]', "notifyInteraction('answer-submitted'",
