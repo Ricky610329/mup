@@ -7,7 +7,7 @@
   {
     "name": "Diagram",
     "description": "Auto-laid-out node-and-edge diagram shared by the user and the AI: architectures, flowcharts, mind maps. Build a whole diagram with setDiagram (nodes + edges + optional groups), or grow it with addNode/addEdge; change updateNode/updateEdge/removeNode/removeEdge; re-arrange with setLayout (tree, horizontal, lanes = one swimlane per group in order, force); read it back with getDiagram. Nodes have an id, label, optional type (client, service, database, queue, cache, external, decision, start, end, process: sets shape and colour), shape, colour and group. Groups are visual layers/clusters. The user can drag nodes, draw connections from a node's handle, rename (double-click), add and delete (Delete key); every such action is reported back to you. Pan with drag, zoom with the wheel.",
-    "grid": { "minWidth": 2, "minHeight": 2 },
+    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
     "functions": [
       {

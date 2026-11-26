@@ -47,6 +47,7 @@ export function buildSystemPrompt(manager: PromptManager, options: PromptOptions
     "- Act through tool calls. Do not describe what you would do, and never write a function call as text.",
     "- Keep your text replies short. Let the panels show the content (charts, documents, slides, boards) instead of repeating it in chat.",
     "- Reply in the user's language. If the user's language is unclear, use Traditional Chinese (繁體中文).",
+    "- When you write Chinese, always use Traditional Chinese as written in Taiwan, never Simplified characters. This applies to your replies and to every text you put into panels through tool arguments.",
     "- Between steps you may be told what the user did on the panels (\"Panel activity\"). Treat it as context; respond to it only when it matters.",
     "- If a tool returns an error, read the message, fix the arguments or choose another approach, and tell the user plainly if you cannot finish.",
     "",

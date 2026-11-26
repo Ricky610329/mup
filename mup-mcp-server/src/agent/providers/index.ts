@@ -7,7 +7,10 @@ import { FakeProvider } from "./fake.js";
 export class StartupError extends Error {}
 
 export function resolveProviderName(cli: string | undefined, env: NodeJS.ProcessEnv): ProviderName {
-  const raw = (cli ?? env.MUP_AGENT_PROVIDER ?? "").trim().toLowerCase();
+  let raw = (cli ?? env.MUP_AGENT_PROVIDER ?? "").trim().toLowerCase();
+  // Nothing chosen: use whichever provider has a key, so a .env holding only the keys is enough to start.
+  if (!raw && env.ANTHROPIC_API_KEY?.trim()) raw = "anthropic";
+  else if (!raw && env.OPENAI_API_KEY?.trim() && env.OPENAI_MODEL?.trim()) raw = "openai";
   if (!raw) throw new StartupError(`No provider selected: pass --provider ${PROVIDER_NAMES.join("|")} or set MUP_AGENT_PROVIDER.`);
   if (!(PROVIDER_NAMES as readonly string[]).includes(raw)) {
     throw new StartupError(`Unknown provider "${raw}": use one of ${PROVIDER_NAMES.join(", ")} (--provider or MUP_AGENT_PROVIDER).`);

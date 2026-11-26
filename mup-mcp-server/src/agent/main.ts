@@ -282,7 +282,28 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     onCall: (mupId, fn, args, text) => { ws.addCallHistory(mupId, fn, args, text); ws.markMetadataDirty(); },
     maxResultChars: Number.isFinite(maxResultChars) && maxResultChars > 0 ? maxResultChars : DEFAULT_MAX_RESULT_CHARS,
   });
-  const agent = new Agent({ provider, tools: toolHost, manager, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
+  // Optional JSONL trace of turns and tool calls (MUP_AGENT_TRACE=<file>), used by scripts/agent-tasks.mjs to measure runs.
+  const tracePath = process.env.MUP_AGENT_TRACE?.trim();
+  const trace = (record: Record<string, unknown>) => {
+    if (!tracePath) return;
+    try { fs.appendFileSync(tracePath, JSON.stringify({ t: Date.now(), ...record }) + "\n"); }
+    catch (err) { log(`Trace write failed: ${(err as Error).message}`); }
+  };
+  // With tracing on, failed tool calls are recorded with their arguments and error text so a run can be diagnosed afterwards.
+  type ToolCallArg = Parameters<typeof toolHost.execute>[0];
+  const tools = !tracePath ? toolHost : {
+    buildTools: () => toolHost.buildTools(),
+    describe: (call: ToolCallArg) => toolHost.describe(call),
+    execute: async (call: ToolCallArg) => {
+      const result = await toolHost.execute(call);
+      if (result.isError) {
+        const text = result.content.map((c) => (c.type === "text" ? c.text : "")).join(" ");
+        trace({ type: "tool-error", tool: call.name, args: JSON.stringify(call.args).slice(0, 600), error: text.slice(0, 800) });
+      }
+      return result;
+    },
+  };
+  const agent = new Agent({ provider, tools, manager, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
 
   // While the host speaks, the microphone may hear it: the Voice panel's interactions must not start a new turn.
   // (sendMessage causes no chat interaction, and a user message typed meanwhile must never be dropped.)
@@ -312,7 +333,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     if (failed) log(`Could not speak (is the Voice panel open?): ${failed.content.map((c) => c.text ?? "").join(" ")}`);
   };
   agent.hooks = {
-    onTurnStart: () => { bridge.sendRaw({ type: "thinking", active: true }); },
+    onTurnStart: (input) => { trace({ type: "turn-start", source: input.source }); bridge.sendRaw({ type: "thinking", active: true }); },
     onText: async (text, { input, final }) => {
       // The text may have been streamed into a live bubble: tell the browser that this message replaces it.
       bridge.sendRaw({ type: "chat-commit" });
@@ -320,9 +341,15 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       if (final && input.source === "voice") await speak(text);
       else if (!final) bridge.sendRaw({ type: "thinking", active: true }); // sendMessage renders below the indicator; put it back at the bottom
     },
-    onTurnEnd: () => { if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false }); },
+    onTurnEnd: (_input, outcome) => {
+      trace({ type: "turn-end", iterations: outcome.iterations, hitCap: outcome.hitCap, error: outcome.error ?? null, texts: outcome.texts.length });
+      if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false });
+    },
     // What the AI is doing: tool calls, the long stretch where it writes a new panel, and the reply as it is typed.
-    onToolActivity: (activity) => { bridge.sendRaw({ type: "agent-activity", ...activity }); },
+    onToolActivity: (activity) => {
+      if (activity.phase === "end") trace({ type: "tool", tool: activity.tool, mupId: activity.mupId ?? null, fn: activity.fn ?? null, ok: activity.ok ?? null, ms: activity.ms ?? null });
+      bridge.sendRaw({ type: "agent-activity", ...activity });
+    },
     onToolInput: ({ name, chars }) => { bridge.sendRaw({ type: "agent-compose", tool: name, chars }); },
     onTextDelta: (delta) => { bridge.sendRaw({ type: "chat-delta", text: delta }); },
     onTextDiscard: () => { bridge.sendRaw({ type: "chat-discard" }); },
