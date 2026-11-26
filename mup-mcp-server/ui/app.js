@@ -107,13 +107,16 @@ function showSaveIndicator() {
 }
 
 // ---- GridStack ----
-// Column count and row height follow the canvas size (see layout.js); a panel's size comes from its manifest.grid.
-const GS_MARGIN = 6;
+// The canvas is a grid of units (a quarter of a cell, see layout.js). While the arrangement is automatic ('auto') the
+// open panels tile the visible canvas by arrangePanels(); when the person drags or resizes a panel, or the model sets a
+// layout, the arrangement becomes theirs ('manual') and is only changed by them until they choose 自動排列.
+const GS_MARGIN = LAYOUT_GAP_PX / 2;
 let grid;
-let currentGeo = { cols: 4, rows: 3, cellW: 240, cellH: 240 };
-let currentCols = 4;
+let currentGeo = layoutGeometry(960, 640);
+let layoutMode = 'auto';
+const _panelOrder = []; // panel ids in the order they were opened: the order automatic arrangement keeps
 let _restoring = true; // true from connect until workspace-restored has been applied: no entrance animation for restored panels
-const _savedSlots = new Map(); // mupId -> { x, y, w, h }; consumed once, when the widget exists
+const _savedSlots = new Map(); // mupId -> { x, y, w, h } in units; consumed once, when the widget exists
 
 function canvasSize() {
   const d = document.getElementById('dashboard');
@@ -129,24 +132,42 @@ function measureGeometry() {
   return layoutGeometry(s.w, s.h);
 }
 
+// GridStack ships position rules for up to 12 columns only; the grid has 4 columns per cell, so write them for the current count.
+function ensureColumnCss(n) {
+  let el = document.getElementById('mup-gs-columns');
+  if (!el) { el = document.createElement('style'); el.id = 'mup-gs-columns'; document.head.appendChild(el); }
+  const base = `.grid-stack.gs-${n} > .grid-stack-item`;
+  const pct = (k) => `calc(100% * ${k} / ${n})`;
+  const rules = [`${base} { width: ${pct(1)}; }`];
+  for (let k = 1; k <= n; k++) rules.push(`${base}[gs-w="${k}"] { width: ${pct(k)}; }`);
+  for (let k = 1; k < n; k++) rules.push(`${base}[gs-x="${k}"] { left: ${pct(k)}; }`);
+  el.textContent = rules.join('\n');
+}
+
 function initGrid() {
   currentGeo = measureGeometry();
-  currentCols = currentGeo.cols;
+  ensureColumnCss(currentGeo.ucols);
   grid = GridStack.init({
-    column: currentGeo.cols,
-    cellHeight: currentGeo.cellH,
+    column: currentGeo.ucols,
+    cellHeight: currentGeo.unitH,
     margin: GS_MARGIN,
-    float: false,
+    float: true,
     animate: false,
     sizeToContent: false,
     draggable: { handle: '.mup-card-header' },
     resizable: { handles: 'se' },
     minRow: 1,
   }, '#grid');
-  grid.on('dragstart resizestart', () => document.body.classList.add('grid-stack-dragging'));
+  let before = null;
+  grid.on('dragstart resizestart', (event, el) => {
+    document.body.classList.add('grid-stack-dragging');
+    before = el ? JSON.stringify(gridItemBox(el)) : null;
+  });
   grid.on('dragstop resizestop', (event, el) => {
     document.body.classList.remove('grid-stack-dragging');
     if (event.type === 'resizestop' && el) clearFit(el.getAttribute('gs-id'));
+    // Only a panel that really moved or changed size becomes the person's arrangement (a click on the name bar does not).
+    if (el && before !== null && JSON.stringify(gridItemBox(el)) !== before) setLayoutMode(layoutModeAfter(layoutMode, event.type === 'dragstop' ? 'user-moved' : 'user-resized'));
     debouncedSaveGrid();
   });
   const dashboard = document.getElementById('dashboard');
@@ -156,16 +177,111 @@ function initGrid() {
   } else {
     window.addEventListener('resize', relayoutGrid);
   }
+  const autoBtn = document.getElementById('autoLayoutBtn');
+  if (autoBtn) autoBtn.addEventListener('click', () => setLayoutMode(layoutModeAfter(layoutMode, 'choose-auto')));
+  syncLayoutButton();
 }
 
+// The canvas or the chat dock changed size: the units follow, and an automatic arrangement is worked out again.
 function relayoutGrid() {
   if (!grid) return;
   const geo = measureGeometry();
-  const colsChanged = geo.cols !== currentGeo.cols;
+  const prev = currentGeo;
+  const colsChanged = geo.ucols !== prev.ucols;
+  const boxes = colsChanged && layoutMode === 'manual' ? currentLayoutUnits() : null;
   currentGeo = geo;
-  currentCols = geo.cols;
-  if (colsChanged) grid.column(geo.cols, 'compact');
-  grid.cellHeight(geo.cellH);
+  if (colsChanged) { ensureColumnCss(geo.ucols); grid.column(geo.ucols, 'none'); }
+  grid.cellHeight(geo.unitH);
+  refreshMinSizes();
+  if (layoutMode === 'auto') arrangeAuto(false);
+  else if (boxes) {
+    grid.batchUpdate();
+    for (const b of boxes) {
+      const item = findWidget(b.id);
+      if (item) grid.update(item, layoutRescaleColumns(b, prev.ucols, geo.ucols));
+    }
+    grid.batchUpdate(false);
+  }
+}
+
+function refreshMinSizes() {
+  if (!grid) return;
+  grid.batchUpdate();
+  for (const item of grid.getGridItems()) {
+    const mup = mups.get(item.getAttribute('gs-id'));
+    if (!mup) continue;
+    const size = panelGridSize(mup.manifest.grid, currentGeo);
+    grid.update(item, { minW: size.minW, minH: size.minH });
+  }
+  grid.batchUpdate(false);
+}
+
+// ---- Arrangement ----
+const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
+let _flowTimer = null;
+
+// A short transition for the changes the person can watch (a panel opened or closed, 自動排列). Not for restoring,
+// and not while the window or the chat dock is being resized (that fires every frame).
+function beginFlow(animate) {
+  const el = document.getElementById('grid');
+  if (!el) return;
+  clearTimeout(_flowTimer);
+  if (animate && !_restoring && !REDUCED_MOTION.matches) {
+    el.classList.add('grid-stack-animate');
+    _flowTimer = setTimeout(() => el.classList.remove('grid-stack-animate'), 320);
+  } else {
+    el.classList.remove('grid-stack-animate');
+  }
+}
+
+function autoPanelList(extra) {
+  const list = [];
+  for (const id of _panelOrder) {
+    const mup = extra && extra.id === id ? extra : mups.get(id);
+    if (mup) list.push({ id, grid: mup.manifest.grid, contentH: mup.contentH || 0 });
+  }
+  return list;
+}
+
+// Every box is set inside one batch so that no panel is pushed aside by another one that has not moved yet; a box that
+// GridStack still moved (it keeps each panel's minimum size) is set once more.
+function applyArrangement(items, animate) {
+  if (!grid) return;
+  beginFlow(animate);
+  for (let pass = 0; pass < 2; pass++) {
+    grid.batchUpdate();
+    for (const it of items) {
+      const item = findWidget(it.id);
+      if (!item) continue;
+      const b = gridItemBox(item);
+      if (pass === 0 || b.x !== it.x || b.y !== it.y || b.w !== it.w || b.h !== it.h) grid.update(item, { x: it.x, y: it.y, w: it.w, h: it.h });
+    }
+    grid.batchUpdate(false);
+    if (items.every((it) => { const item = findWidget(it.id); if (!item) return true; const b = gridItemBox(item); return b.x === it.x && b.y === it.y && b.w === it.w && b.h === it.h; })) break;
+  }
+}
+
+function arrangeAuto(animate) {
+  const plan = arrangePanels(autoPanelList(), currentGeo);
+  applyArrangement(plan.items, animate);
+  return plan;
+}
+
+function setLayoutMode(mode, opts) {
+  const was = layoutMode;
+  layoutMode = mode;
+  syncLayoutButton();
+  if (mode === 'auto' && was !== 'auto') arrangeAuto(!(opts && opts.quiet));
+  if (!(opts && opts.nosave)) debouncedSaveGrid();
+}
+
+function syncLayoutButton() {
+  const btn = document.getElementById('autoLayoutBtn');
+  if (!btn) return;
+  const auto = layoutMode === 'auto';
+  btn.classList.toggle('selected', auto);
+  btn.setAttribute('aria-pressed', String(auto));
+  btn.title = auto ? '目前由系統自動排列；拖曳或調整面板後會改為手動' : '恢復自動排列，面板會自動鋪滿畫面';
 }
 
 let _gridSaveTimer = null;
@@ -185,7 +301,8 @@ function gridItemBox(item) {
   return { x: n.x ?? 0, y: n.y ?? 0, w: n.w ?? 1, h: n.h ?? 1 };
 }
 
-function currentLayoutItems() {
+// Boxes in units (what GridStack holds).
+function currentLayoutUnits() {
   const layout = [];
   if (!grid) return layout;
   for (const item of grid.getGridItems()) {
@@ -195,15 +312,22 @@ function currentLayoutItems() {
   return layout;
 }
 
+// Boxes in cells (what is saved and what the model sees), to a quarter cell.
+function currentLayoutItems() {
+  return currentLayoutUnits().map((l) => ({ id: l.id, ...layoutUnitsToCells(l) }));
+}
+
 function findWidget(mupId) {
   if (!grid) return null;
   for (const item of grid.getGridItems()) if (item.getAttribute('gs-id') === mupId) return item;
   return null;
 }
 
+// An automatic arrangement is saved as no layout at all, so that it is worked out again for the next session's canvas;
+// a manual one is marked `manual`: a saved layout without that mark (written before automatic arrangement existed) is not kept.
 function saveGridLayout() {
   if (!grid || !ws || ws.readyState !== WebSocket.OPEN) return;
-  ws.send(JSON.stringify({ type: "save-grid-layout", layout: currentLayoutItems() }));
+  ws.send(JSON.stringify({ type: "save-grid-layout", layout: layoutMode === 'auto' ? [] : currentLayoutItems().map((l) => ({ ...l, manual: true })) }));
 }
 
 // Apply saved slots to the widgets that exist; each slot is used once (a panel that is closed and opened again is placed afresh).
@@ -220,10 +344,14 @@ function applySavedSlots() {
   grid.batchUpdate(false);
 }
 
+// Slots are kept in units; a saved layout is in cells.
+function cellsToSlot(box) { return layoutCellsToUnits(box, currentGeo.ucols); }
+
 function rememberSavedLayout(layout) {
   const { layout: items } = normalizeSavedLayout(layout, currentGeo.cols);
   _savedSlots.clear();
-  for (const l of items) _savedSlots.set(l.id, { x: l.x, y: l.y, w: l.w, h: l.h });
+  for (const l of items) _savedSlots.set(l.id, cellsToSlot(l));
+  return items.length;
 }
 
 window.addEventListener('beforeunload', () => {
@@ -288,6 +416,7 @@ function clearAllMupWidgets() {
   }
   for (const mup of mups.values()) mup.port?.close();
   mups.clear();
+  _panelOrder.length = 0;
   updateEmptyState();
 }
 
@@ -307,8 +436,9 @@ function handleServerMessage(msg) {
     case "auto-saved": showSaveIndicator(); break;
     case "workspace-restored":
       if (msg.customNames) window._pendingCustomNames = msg.customNames;
-      if (msg.gridLayout) {
-        rememberSavedLayout(msg.gridLayout);
+      // A saved manual layout is kept as it is; one from before the automatic arrangement (no `manual` mark) falls back to automatic.
+      if (layoutSavedIsManual(msg.gridLayout) && rememberSavedLayout(msg.gridLayout) > 0) {
+        setLayoutMode(layoutModeAfter(layoutMode, 'restored', 1), { nosave: true });
         applySavedSlots();
       }
       if (msg.name) setWorkspaceName(msg.name);
@@ -323,12 +453,18 @@ function handleServerMessage(msg) {
       break;
     case "set-layout":
       if (grid && msg.layout) {
+        setLayoutMode(layoutModeAfter(layoutMode, 'model-layout'), { nosave: true }); // an explicit arrangement is the model's, and stays until 自動排列
+        beginFlow(true);
+        grid.batchUpdate();
         for (const saved of msg.layout) {
           const item = findWidget(saved.id);
+          const slot = cellsToSlot(saved);
           clearFit(saved.id);
-          if (item) grid.update(item, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
-          else _savedSlots.set(saved.id, { x: saved.x, y: saved.y, w: saved.w, h: saved.h });
+          if (item) grid.update(item, slot);
+          else _savedSlots.set(saved.id, slot);
         }
+        grid.batchUpdate(false);
+        debouncedSaveGrid();
       }
       break;
     case "get-layout":
@@ -336,7 +472,7 @@ function handleServerMessage(msg) {
         ws.send(JSON.stringify({
           type: "grid-layout-info",
           cols: currentGeo.cols,
-          cellSize: currentGeo.cellH,
+          cellSize: Math.round(currentGeo.cellH),
           cellGap: 2 * GS_MARGIN,
           viewportWidth: window.innerWidth,
           layout: currentLayoutItems(),
@@ -499,12 +635,20 @@ function createPanelWidget(mupId, html, manifest) {
   const safePerms = (manifest.permissions || []).filter(p => ALLOWED_PERMS.includes(p));
   const allowAttr = safePerms.length ? ` allow="${safePerms.map(p => p + " 'src'").join('; ')}"` : '';
 
-  // Size and position: a saved slot (used once), else the manifest's hints placed in the first free spot on screen.
+  // Size and position: a saved slot (used once); else, in an automatic arrangement, the tile the new tiling gives it
+  // (the others move to their new tiles at the same time); else, next to the person's arrangement, the first free spot on screen.
   const size = panelGridSize(manifest.grid, currentGeo);
   const saved = _savedSlots.get(mupId);
+  const animate = !_restoring;
+  _panelOrder.push(mupId);
   let box;
+  let moves = null;
   if (saved) { box = saved; _savedSlots.delete(mupId); }
-  else box = placePanel(currentLayoutItems(), size, currentGeo);
+  else {
+    const placed = layoutForOpen(layoutMode, currentLayoutUnits(), autoPanelList({ id: mupId, manifest }), mupId, currentGeo);
+    box = placed.box;
+    moves = placed.others;
+  }
 
   const el = document.createElement('div');
   el.classList.add('grid-stack-item');
@@ -546,8 +690,8 @@ function createPanelWidget(mupId, html, manifest) {
     }, 'mup-name-input');
   });
 
-  const animate = !_restoring;
   const widget = grid.makeWidget(el);
+  if (moves && moves.length) applyArrangement(moves, animate);
   debouncedSaveGrid();
   // A panel the AI opened or built gets the highlighter on its edge; one the person opened from the drawer does not (they saw their own hand).
   if (animate) {
@@ -561,7 +705,7 @@ function createPanelWidget(mupId, html, manifest) {
   const iframe = widget.querySelector('iframe');
   // A panel that was placed by the host (not restored, no preferred height in its manifest) may grow once to fit its content.
   const fit = !saved && !_restoring && !layoutPositiveInt(manifest.grid && manifest.grid.preferredHeight);
-  mups.set(mupId, { iframe, port: null, manifest, customName: null, html, loaded: false, fit });
+  mups.set(mupId, { iframe, port: null, manifest, customName: null, html, loaded: false, fit, contentH: 0 });
 
   // Lazy: use IntersectionObserver to load iframe when visible
   const observer = new IntersectionObserver((entries) => {
@@ -613,7 +757,7 @@ function setupMupIframe(mupId, manifest, iframe, html) {
     const initParams = {
       protocolVersion: "mup/2026-03-17",
       hostInfo: { name: "MUP MCP Panel", version: "0.1.0" },
-      gridAllocation: { width: box.w, height: box.h },
+      gridAllocation: { width: Math.max(1, Math.round(box.w / LAYOUT_SUB)), height: Math.max(1, Math.round(box.h / LAYOUT_SUB)) },
       theme: document.documentElement.getAttribute('data-theme') || 'light',
     };
     port.postMessage({ jsonrpc: "2.0", id: initId, method: "initialize", params: initParams });
@@ -684,8 +828,10 @@ function handleMupMessage(mupId, mupName, data) {
   }
 }
 
-// Grow a host-placed panel (never shrink, never beyond the visible rows) when its page is taller than the space it got,
-// e.g. a generated quiz whose answer buttons would otherwise be cut off. Pages that size themselves to the viewport report no overflow.
+// A host-placed panel whose page is taller than the space it got (e.g. a generated quiz whose answer buttons would
+// otherwise be cut off) asks for more height, once: in an automatic arrangement that raises its minimum height (the
+// tiling is worked out again), next to a hand-made arrangement it grows by whole units, never beyond the visible rows.
+// Pages that size themselves to the viewport report no overflow.
 function fitPanelToContent(mupId) {
   const mup = mups.get(mupId);
   const item = findWidget(mupId);
@@ -696,11 +842,12 @@ function fitPanelToContent(mupId) {
   const view = mup.iframe.clientHeight;
   const needed = Math.max(doc.documentElement.scrollHeight, doc.body ? doc.body.scrollHeight : 0);
   if (!view || needed <= view + 8) return;
-  const extra = needed - view;
+  if (layoutMode === 'auto') {
+    if (needed > (mup.contentH || 0)) { mup.contentH = needed; arrangeAuto(true); }
+    return;
+  }
   const box = gridItemBox(item);
-  const rowPx = currentGeo.cellH + 2 * GS_MARGIN;
-  const maxH = Math.max(box.h, currentGeo.rows);
-  const h = Math.min(maxH, box.h + Math.ceil(extra / rowPx));
+  const h = Math.min(Math.max(box.h, currentGeo.vrows), box.h + Math.ceil((needed - view) / currentGeo.unitH));
   if (h > box.h) { grid.update(item, { h }); debouncedSaveGrid(); }
 }
 
@@ -746,10 +893,15 @@ function removeMup(mupId, widgetEl) {
     const item = findWidget(mupId);
     if (item) grid.removeWidget(item);
   }
-  debouncedSaveGrid();
   mups.get(mupId)?.port?.close();
   mups.delete(mupId);
   _savedSlots.delete(mupId);
+  const at = _panelOrder.indexOf(mupId);
+  if (at >= 0) _panelOrder.splice(at, 1);
+  // The others re-flow into the space. An arrangement belongs to the panels in it: with none left, automatic returns.
+  if (_panelOrder.length === 0) setLayoutMode(layoutModeAfter(layoutMode, 'all-closed'), { quiet: true });
+  else applyArrangement(layoutForClose(layoutMode, autoPanelList(), currentGeo), true);
+  debouncedSaveGrid();
   if (ws && ws.readyState === WebSocket.OPEN) {
     ws.send(JSON.stringify({ type: "deactivate-mup", mupId }));
   }

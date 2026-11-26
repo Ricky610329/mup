@@ -9,7 +9,7 @@
   {
     "name": "語音",
     "description": "Voice channel shared by the user and the AI: the user talks, the AI answers aloud. While listening is on, the panel hears the microphone, detects the end of each utterance, turns it into text and reports it as a 'speech' interaction (User said: \"...\"); the AI decides whether and how to reply. To talk, call speak(); where the host already says it speaks the AI's final text reply when the user talked (the standalone agent does), do not repeat that reply with speak. Speech recognition and speech synthesis use the host's OpenAI voice service when the host offers one (engine 'openai'), otherwise the browser's built-in speech (engine 'browser'); getStatus says which. States: off, listening, hearing (the user is talking), transcribing, thinking (waiting for the AI), speaking. If the user starts talking while the panel speaks, playback stops at once and the interrupted speak call says so. Use setActive to turn listening on/off, speak to talk (one or two short sentences per call), setLanguage / setVoice / setEngine / setMode to configure, stopSpeaking to cut speech off, getStatus to read the state.",
-    "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 2, "preferredHeight": 2 },
+    "grid": { "minWidth": 1, "minHeight": 1, "preferredWidth": 2, "preferredHeight": 2, "maxWidth": 3, "maxHeight": 2 },
     "permissions": ["microphone"],
     "darkMode": true,
     "notifications": { "level": "immediate", "overridable": true },

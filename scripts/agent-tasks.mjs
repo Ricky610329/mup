@@ -21,7 +21,8 @@
 //   --builder          Enable panel generation (the host's --generated-dir), for tasks that ask for a new panel.
 //   --model <id>       Override ANTHROPIC_MODEL for the host (for example a stronger model for --builder runs).
 //   --effort <level>   Override ANTHROPIC_EFFORT for the host.
-//   --viewport <WxH>   Page size in CSS pixels; recordings have exactly this size (default 1600x1000).
+//   --viewport <WxH>   Page size in CSS pixels (default 1600x1000). Recordings and screenshots are this size times --scale.
+//   --scale <n>        Device pixels per CSS pixel (default 1). 1477x831 at 1.3 records 1920x1080 with larger interface text.
 //   --port <n>         First port to use (default 3520; the next one is used for Chrome).
 //
 // The host reads the repo's .env by itself, so real model calls cost money. Requires a built mup-mcp-server.
@@ -41,7 +42,7 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], port: 3520 };
+  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], scale: 1, port: 3520 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--tasks") o.tasks = path.resolve(argv[++i]);
@@ -54,6 +55,7 @@ function parseArgs(argv) {
     else if (a === "--model") o.model = argv[++i];
     else if (a === "--effort") o.effort = argv[++i];
     else if (a === "--viewport") o.viewport = argv[++i].split("x").map(Number);
+    else if (a === "--scale") o.scale = Number(argv[++i]);
     else if (a === "--port") o.port = Number(argv[++i]);
     else throw new Error(`Unknown argument: ${a}`);
   }
@@ -130,7 +132,7 @@ async function runOnce(task, runIndex, opts) {
     // Headless Chrome reports reduced motion, which would turn the panels' highlight animations into static marks.
     await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
     // Exact page size, so recordings and screenshots are exactly the requested resolution.
-    await send("Emulation.setDeviceMetricsOverride", { width: opts.viewport[0], height: opts.viewport[1], deviceScaleFactor: 1, mobile: false });
+    await send("Emulation.setDeviceMetricsOverride", { width: opts.viewport[0], height: opts.viewport[1], deviceScaleFactor: opts.scale, mobile: false });
 
     for (let i = 0; i < 60; i++) { if (await evaluate("typeof chatSendText === 'function' && !!document.querySelector('#chatInput')")) break; await sleep(300); }
     await sleep(600);

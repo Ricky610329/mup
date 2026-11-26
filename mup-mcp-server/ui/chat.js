@@ -490,14 +490,14 @@ function chatActEnd(m) {
 function chatHandleTrigger(m) {
   if (!chatWidget || !m || !m.mupId) return;
   const events = Array.isArray(m.events) ? m.events : [];
-  const last = events[events.length - 1] || {};
   const name = chatPanelName(m.mupId) || m.mupName || m.mupId;
-  const summary = String(last.summary || last.action || '');
-  const what = events.length > 1 ? `你的 <span class="trg-count">${events.length}</span> 項操作` : '你的操作';
+  // The summaries are written in English for the model, and not every report is something the person did (a timer
+  // finishing, for one), so the line only says that the panel reported; the full text stays in the tooltip.
+  const what = events.length > 1 ? `面板回報 <span class="trg-count">${events.length}</span> 項` : '面板回報';
   const el = document.createElement('div');
   el.className = 'chat-trigger';
   el.title = events.map((e) => `${e.action}: ${e.summary}`).join('\n');
-  el.innerHTML = `<i class="person-sq"></i><span class="trg-name">${chatEsc(name)}</span><span class="trg-what">${what}</span><span class="trg-summary">${chatEsc(summary)}</span>`;
+  el.innerHTML = `<i class="person-sq"></i><span class="trg-name">${chatEsc(name)}</span><span class="trg-what">${what}</span>`;
   chatAppend(el);
   chatScroll(false);
 }

@@ -231,18 +231,18 @@ describe('chat dock: what started a turn, and the empty chat', () => {
   beforeEach(() => { t = boot(); });
   afterEach(() => { t.api.setThinkingIndicator(false); t.dom.window.close(); });
 
-  it('a panel-triggered turn shows one compact line with the panel, that it was the user, and the action summary', () => {
+  it('a panel-triggered turn shows one compact line naming the panel that reported', () => {
     t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'user-move', summary: 'User moved e2 to e4' }] });
     const line = t.doc.querySelector('.chat-trigger')!;
     assert.equal(line.querySelector('.trg-name')?.textContent, 'Slides');
-    assert.equal(line.querySelector('.trg-what')?.textContent, '你的操作');
-    assert.equal(line.querySelector('.trg-summary')?.textContent, 'User moved e2 to e4');
+    assert.equal(line.querySelector('.trg-what')?.textContent, '面板回報');
+    assert.match(line.getAttribute('title') ?? '', /User moved e2 to e4/, 'the model-facing summary stays in the tooltip');
     assert.equal(t.state.messages().length, 0, 'it is not chat history');
     // several batched actions say how many, and show the latest
     t.api.chatHandleTrigger({ type: 'agent-trigger', mupId: 'mup-slides', mupName: 'Slides', events: [{ action: 'a', summary: 'first' }, { action: 'a', summary: 'second' }] });
     const second = t.doc.querySelectorAll('.chat-trigger')[1];
     assert.match(second.querySelector('.trg-what')?.textContent ?? '', /2/);
-    assert.equal(second.querySelector('.trg-summary')?.textContent, 'second');
+    assert.match(second.getAttribute('title') ?? '', /second/);
   });
 
   it('the empty chat says what to do in one plain sentence, in Chinese, and hides once something is shown', () => {

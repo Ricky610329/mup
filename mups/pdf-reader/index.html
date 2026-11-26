@@ -8,7 +8,7 @@
   {
     "name": "PDF 閱讀器",
     "description": "Scrolling multi-page PDF viewer for reading papers and reports together with the user. The user scrolls, zooms, drags a region (Select tool) or selects text; you can open a PDF, turn pages, read page text, search, mark a region and look at it as an image. Typical flow: importFolder (list the PDFs) -> loadPDF {\"path\":\"paper.pdf\"} -> getPageText {\"page\":1} -> searchPDF {\"query\":\"attention\"} -> setSelection {\"page\":2,\"x\":60,\"y\":100,\"w\":300,\"h\":120} -> captureSelection -> getContext. PDFs live in the workspace folder .mup/mup-pdf-reader/ inside the host's working directory: pass a bare file name such as \"paper.pdf\" (or a path inside the working directory); the user can also upload with the Upload button. Files over 5 MB cannot be opened. Pages are numbered from 1. Region coordinates are PDF points (1/72 inch) from the page's top-left corner with y growing downwards (an A4 page is about 595 x 842); loadPDF, goToPage and getContext report the page size. The panel tells you when the user turns pages, marks a region or selects text, and keeps a state summary (file, page of total, selection). Long page text is returned in parts: use offset/maxChars on getPageText and follow nextOffset while hasMore is true. Scanned PDFs have no text: use captureSelection {\"page\":N} to see a whole page as an image.",
-    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
+    "grid": { "minWidth": 3, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 4 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true, "immediate": ["region-selected"] },
     "functions": [

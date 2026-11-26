@@ -162,6 +162,8 @@ body.chat-hidden .chat-dock, body.chat-hidden .splitter { display: none; }
   background: var(--paper);
 }
 .grid-stack { margin: 0 auto; }
+/* Panels re-flow with a short, calm slide when one is opened or closed or the arrangement is reset (app.js adds the class only for those). */
+.grid-stack.grid-stack-animate, .grid-stack.grid-stack-animate > .grid-stack-item { transition: left 200ms ease-out, top 200ms ease-out, width 200ms ease-out, height 200ms ease-out; }
 
 /* ---- Panel casing: the dashboard draws the frame and the name bar ---- */
 .grid-stack > .grid-stack-item > .grid-stack-item-content {

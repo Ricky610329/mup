@@ -76,6 +76,12 @@
           "type": "boolean",
           "description": "Whether the LLM can change the notification level at runtime",
           "default": true
+        },
+        "immediate": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true,
+          "description": "Interaction action names that reach the LLM at once, whatever the level is (for example a move the user made on a game board)"
         }
       }
     }
@@ -87,10 +93,15 @@
       "properties": {
         "minWidth": { "type": "integer", "minimum": 0 },
         "minHeight": { "type": "integer", "minimum": 0 },
-        "maxWidth": { "type": "integer", "minimum": 1 },
-        "maxHeight": { "type": "integer", "minimum": 1 },
+        "maxWidth": { "type": "integer", "minimum": 1, "description": "How many columns the MUP is worth growing to; absent means no limit" },
+        "maxHeight": { "type": "integer", "minimum": 1, "description": "How many rows the MUP is worth growing to; absent means no limit" },
         "preferredWidth": { "type": "integer", "minimum": 1 },
         "preferredHeight": { "type": "integer", "minimum": 1 },
+        "aspectRatio": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Width / height of the MUP's working area when it has a natural shape (1 for a chessboard, 1.78 for a 16:9 slide); a host that tiles MUPs tries to give it a tile of about that shape"
+        },
         "resizable": { "type": "boolean" }
       }
     },

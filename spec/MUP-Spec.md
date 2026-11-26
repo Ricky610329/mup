@@ -147,6 +147,7 @@ The `grid` object is an **optional hint** that tells the host how much space you
   "maxHeight": 3,
   "preferredWidth": 2,
   "preferredHeight": 2,
+  "aspectRatio": 1,
   "resizable": true
 }
 ```
@@ -157,13 +158,16 @@ All fields are optional:
 |-------|------|---------|-------------|
 | `minWidth` | integer | 1 | Preferred minimum columns (≥ 0) |
 | `minHeight` | integer | 1 | Preferred minimum rows (≥ 0) |
-| `maxWidth` | integer | minWidth | Preferred maximum columns |
-| `maxHeight` | integer | minHeight | Preferred maximum rows |
+| `maxWidth` | integer | none (no limit) | How many columns the MUP is worth growing to |
+| `maxHeight` | integer | none (no limit) | How many rows the MUP is worth growing to |
 | `preferredWidth` | integer | minWidth | Ideal columns |
 | `preferredHeight` | integer | minHeight | Ideal rows |
+| `aspectRatio` | number | none | Width ÷ height of the MUP's working area (below the host's name bar) when it has a natural shape: 1 for a chessboard, 1.78 for a 16:9 slide. A host that tiles MUPs tries to give it a tile of about that shape instead of leaving the difference empty inside the MUP. |
 | `resizable` | boolean | false | Hint that this MUP benefits from user resizing |
 
 These are **hints, not guarantees**. The host may allocate a different size based on available space, screen size, or its own layout strategy.
+
+A host that arranges MUPs to fill its canvas uses `maxWidth` and `maxHeight` as how far a MUP is worth growing: a timer or a short list stays compact while the others take the remaining space, and a MUP that declares no maximum may be given all the space there is.
 
 **Headless MUP:** Set `minWidth: 0, minHeight: 0` for a MUP with no UI — only functions. The host won't show it visually.
 

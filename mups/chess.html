@@ -8,7 +8,7 @@
   {
     "name": "西洋棋",
     "description": "A complete chess game shared by a human and an AI. The user clicks or drags pieces, you call the functions below, and both act on the same board. Full rules are enforced: legal moves only (a move can never leave your own king in check), check, checkmate, stalemate, castling, en passant, promotion, and draws by insufficient material, threefold repetition and the fifty-move rule. White moves first. Typical flow: reset -> move (SAN like 'e4' or 'Nf3', or from/to squares) -> read the result, which states the move, whose turn it is, check/mate/draw and the legal replies. When unsure what is legal call getLegalMoves; getPosition returns the FEN, an ASCII board and the move list. loadFen / loadPgn set up a position or a game; undo takes moves back. When the user moves a piece you are told the move in SAN and the resulting state. The mascot (a smiling pixel-art square with a speech bubble) is for in-panel commentary.",
-    "grid": { "preferredWidth": 3, "preferredHeight": 3 },
+    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3, "aspectRatio": 1 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true, "immediate": ["move"] },
     "functions": [

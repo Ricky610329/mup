@@ -9,7 +9,7 @@
   {
     "name": "計時器",
     "description": "A big, styleable countdown timer shared by the user and the AI. The AI sets it with setTimer (duration as seconds, minutes, or text such as '25:00' / '1h30m'), then controls it with start, pause, resume, reset and stop; the user can do the same with the on-screen buttons or the quick presets, and every user action is reported back. Status is one of idle (nothing set), ready (set, not started), running, paused, done. When the countdown reaches zero the panel chimes and sends a 'timer-complete' notification to the AI (also emitted as the 'timer-complete' event, so onEvent can chain actions). setStyle changes colours/font to match the mood (focus, cooking, meditation). getStatus reads the current state.",
-    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 2, "preferredHeight": 3 },
+    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 2, "preferredHeight": 3, "maxWidth": 3, "maxHeight": 4, "aspectRatio": 0.8 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true, "immediate": ["timer-complete"] },
     "functions": [

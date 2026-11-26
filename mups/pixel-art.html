@@ -9,7 +9,7 @@
   {
     "name": "像素畫",
     "description": "Pixel art canvas shared by a human and an AI. The user paints with pencil, eraser, fill and eyedropper and a 16-colour palette; you draw with the functions below; both act on the same grid. Canvas is 4-64 pixels per side (default 16x16). Coordinates are 0-based: (0,0) is the top-left pixel, x grows to the right, y grows down. COLOURS are accepted everywhere in any of these forms: hex ('#f00', '#ff0000'), CSS names ('red', 'skyblue', 'darkorange'), rgb()/hsl() strings, or a palette index 0-15 as a number or digit string. Palette: 0 black #000000, 1 dark blue #1d2b53, 2 dark purple #7e2553, 3 dark green #008751, 4 brown #ab5236, 5 dark gray #5f574f, 6 light gray #c2c3c7, 7 white #fff1e8, 8 red #ff004d, 9 orange #ffa300, 10 yellow #ffec27, 11 green #00e436, 12 blue #29adff, 13 lavender #83769c, 14 pink #ff77a8, 15 peach #ffccaa (setPalette changes it). null, '' or 'transparent' means transparent/erase. Fastest way to draw a whole sprite: drawGrid with one string per row (one character per pixel) plus a colorMap. Typical flow: setCanvas -> drawGrid or drawPattern (both return a preview image) -> drawRect / drawLine / drawCircle / fill for details -> preview to check your work -> getCanvas to read the canvas back as text -> edit. Pixels you draw are highlighted in blue for a few seconds; when the user paints you are told what they painted.",
-    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
+    "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3, "aspectRatio": 1 },
     "darkMode": true,
     "notifications": { "level": "notify", "overridable": true },
     "functions": [
