@@ -1,0 +1,50 @@
+[
+  { "fn": "setBPM", "args": { "bpm": 170, "swing": 0 } },
+  {
+    "fn": "setSong",
+    "args": {
+      "stepsPerBar": 16,
+      "sections": [
+        {
+          "name": "groove",
+          "bars": 4,
+          "tracks": {
+            "kick": "x.........x.....",
+            "snare": "....x.......x...",
+            "hihat": "x.x.x.x.x.x.x.xo",
+            "openhat": "..............x.",
+            "bass": { "pattern": "x.....x...x.....", "notes": ["E1", "E1", "G1"] },
+            "pluck": { "pattern": "..x.....x.......", "notes": ["E4", "B3", "G4"], "volume": 0.4 }
+          }
+        },
+        {
+          "name": "variation",
+          "bars": 3,
+          "tracks": {
+            "kick": "x.........x..... x.........x..... x.....x...x.x...",
+            "snare": "....x.......x...",
+            "hihat": "x.x.x.x.x.x.x.xo xoxoxoxoxoxoxoxo x.x.x.x.x.x.x.xx",
+            "ride": { "hits": [2, 6, 10, 14], "volume": 0.3 },
+            "bass": { "pattern": "x.....x...x..... x.....x...x..... x.....x...x...x.", "notes": ["A1", "A1", "G1", "E1"] }
+          }
+        },
+        {
+          "name": "fill",
+          "bars": 1,
+          "tracks": {
+            "kick": "x.........x.....",
+            "snare": "....x...x.x.xxXX",
+            "crash": "x...............",
+            "sub": { "pattern": "x...............", "notes": ["E1"], "volume": 0.6 }
+          }
+        }
+      ],
+      "order": ["groove", "variation", "fill"]
+    }
+  },
+  { "fn": "startPlayback", "args": { "sync": "now" }, "waitMs": 3500 },
+  { "fn": "setTrack", "args": { "pad": "hihat", "section": "groove", "pattern": "x.xxx.x.x.xxx.x." }, "waitMs": 1200 },
+  { "fn": "getState", "args": {} },
+  { "fn": "stop", "args": {} },
+  { "fn": "getState", "args": {} }
+]

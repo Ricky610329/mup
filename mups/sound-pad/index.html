@@ -1,67 +1,141 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sound Pad</title>
   <script type="application/mup-manifest">
   {
     "name": "Sound Pad",
-    "description": "16-pad synthesizer with Web Audio. 4 rows: drums (kick/snare/clap/rim), cymbals (hihat/openhat/ride/crash), bass (bass/bass2/sub/pluck), melodic (brass/synth/stab/perc). Patterns use 8th-note grid: 'x'=hit, '.'=rest. Write 1 bar (8 chars), it auto-repeats. Per-track volume via {pattern, volume}. Emits 'playback-start' and 'playback-end' events for scheduling. Use setBPM first, then playBars to sequence.",
+    "description": "Drum machine and step sequencer shared by a human and an AI: the user taps pads and clicks steps in the grid, you write and play patterns with the functions below, and both act on the same song. 16 pads in 4 rows: drums (kick, snare, clap, rim), cymbals (hihat, openhat, ride, crash), bass (bass, bass2, sub, pluck), melodic (brass, synth, stab, perc). SONG MODEL: a song is an ordered list of named sections (for example groove, variation, fill); every section is some bars long (4 beats per bar) and holds one step pattern per pad. PATTERN NOTATION: one character per step, x = hit, X = accent (louder), o = soft ghost hit, . = rest ('-', '_' and '0' also mean rest; spaces and '|' are ignored, so 'x... x... | x.x. x...' is fine). RESOLUTION is stepsPerBar: 16 = sixteenth notes (default for setSong), 8 = eighth notes (default for the older playBars). A pattern shorter than its section repeats to fill it ('x...' on 16 steps repeats 4 times per bar; a one-bar pattern fills any number of bars); a longer pattern spans several bars (32 characters on 16 steps = 2 bars). Count carefully: a pattern should be a multiple of stepsPerBar long; every result reports what was understood and any padding or trimming that was applied. A pad entry may also be an object {pattern, volume, notes, mute} or a list of step positions, see setSong. Melodic pads (bass, bass2, sub, pluck, brass, synth, stab) take `notes` such as [\"E1\",\"E1\",\"G1\",\"A1\"] (note names like C4, Eb3, F#5, MIDI numbers, or chord names like Am7 for brass/stab) that are used for the pad's hits in order and cycle; without notes they play a fixed default melody. Drum pads ignore notes. TYPICAL FLOW: setBPM, then setSong({sections:[...]}) to write the whole arrangement in one call, then startPlayback, let it run, getState to read it back, stop. To change one lane later use setTrack; to hear a single pad use play. The user's edits in the step grid and the pads they tap arrive as interaction notifications; getState always returns the current truth. Your own changes are highlighted on screen. EVENTS the panel emits when the audio reaches the moment (for hosts that can schedule calls on events): playback-start {bars, bpm}, section-start {section, index, bar, bars}, bar-start {bar, section}, loop {count}, playback-end {bars, reason}. PLAYING IN TIME WITH CHORD PAD: use the same bpm in both panels (setBPM on each), then call startPlayback with sync \"bar\" on both; each panel then starts on the next bar line of a shared wall clock, so they lock together even if the two calls are a few seconds apart (call them back to back, or in parallel, to start on the same bar line). Both panels are 4 beats per bar. EVENT-TRIGGERED CALLS reach the other panel about 0.1-0.2 s after the moment, so use them for changes at section or chord boundaries (when Sound Pad emits section-start {section:\"fill\"}, switch Chord Pad to another instrument), not to line up downbeats; to have another panel join in time on the next bar line, trigger its startPlayback with sync \"bar\".",
     "grid": { "minWidth": 2, "minHeight": 2 },
     "darkMode": true,
     "functions": [
       {
         "name": "setBPM",
-        "description": "Set tempo and swing. Call before playBars.",
+        "description": "Set the tempo (and optionally swing). Takes effect immediately, also while playing. Returns the tempo, swing and the length of one bar in milliseconds. If you change the tempo of one panel while both are playing, they drift apart: set both, then restart both with startPlayback sync \"bar\". Example: {\"bpm\": 170, \"swing\": 0}. If bpm is omitted the tempo is left unchanged.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "bpm": { "type": "number", "description": "Beats per minute (default: 120)" },
-            "swing": { "type": "number", "description": "Swing ratio 0-1. 0=straight, 0.5-0.6=electro swing feel (default: 0.6)" }
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per minute, 30-300 (default 120). A number or a string like \"120\" or \"120bpm\"." },
+            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing amount 0-1 (also accepts 0-100 or \"55%\"): 0 = straight (default), 0.5-0.6 = shuffle / lo-fi swing. It delays every second step of the grid (the off-beat eighths or sixteenths)." }
           }
         }
       },
       {
         "name": "playBars",
-        "description": "Queue a pattern (non-blocking, returns immediately with durationMs). Each track value is a pattern string OR {pattern, volume} for per-track volume. Pattern = 8 chars per bar (8th notes): 'x'=hit, '.'=rest. Auto-repeats: write 1 bar 'x...x...' and it loops to fill all bars. Multiple playBars calls queue seamlessly. Emits 'playback-start' at start and 'playback-end' when all queued patterns finish.",
+        "description": "Start playing a pattern right away (older, simple interface; setSong + startPlayback is the richer one). If nothing is playing, this REPLACES the song with a single section and starts it; if something is playing, the new section is queued after it and plays seamlessly. Each track value is a pattern string OR {pattern, volume, notes}. Default resolution here is 8 steps per bar (eighth notes) unless you pass stepsPerBar: 16. The pattern repeats to fill `bars`. Returns the tempo, section length and durationMs. Example: {\"tracks\": {\"kick\": \"x...x...\", \"hihat\": {\"pattern\": \"x.x.x.x.\", \"volume\": 0.3}}, \"bars\": 4}. Emits playback-start / section-start / playback-end events.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "tracks": {
-              "type": "object",
-              "description": "Map of pad name → pattern string OR {pattern: string, volume: number}. Examples: {\"kick\": \"x...x...\", \"hihat\": {\"pattern\": \"x.x.x.x.\", \"volume\": 0.3}}"
-            },
-            "bars": { "type": "integer", "description": "Number of bars to play (default: 4)" },
-            "volume": { "type": "number", "description": "Master volume 0-1, used when track has no per-track volume (default: 0.7)" }
+            "tracks": { "description": "Map of pad name -> pattern string, or {pattern, volume, notes}. Pad names: kick, snare, clap, rim, hihat, openhat, ride, crash, bass, bass2, sub, pluck, brass, synth, stab, perc. Pattern characters: x hit, X accent, o ghost, . rest. Example: {\"kick\": \"x...x...\", \"hihat\": {\"pattern\": \"x.x.x.x.\", \"volume\": 0.3}}" },
+            "bars": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Number of bars (default 4). Patterns repeat to fill it." },
+            "volume": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Master volume 0-1 for tracks without their own volume (default 0.7)." },
+            "stepsPerBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Steps per bar: 4, 8, 12, 16, 24 or 32 (default 8 for playBars; 16 = sixteenth notes)." },
+            "name": { "type": "string", "description": "Optional section name shown in the timeline (default: A, B, C...)." }
           },
           "required": ["tracks"]
         }
       },
       {
         "name": "play",
-        "description": "Trigger a single pad sound immediately.",
+        "description": "Trigger a single pad sound immediately (audition; not recorded in the song). Example: {\"pad\": \"snare\", \"volume\": 0.8}. For pitched pads pass `note`, e.g. {\"pad\": \"bass\", \"note\": \"E1\"}.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "pad": { "type": "string", "description": "Pad name: kick, snare, clap, rim, hihat, openhat, ride, crash, bass, bass2, sub, pluck, brass, synth, stab, perc" },
-            "volume": { "type": "number", "description": "Volume 0-1 (default: 0.8)" }
+            "pad": { "type": "string", "description": "Pad name: kick, snare, clap, rim, hihat, openhat, ride, crash, bass, bass2, sub, pluck, brass, synth, stab, perc. Common aliases (hi-hat, open hat, bass drum, snare drum) are accepted." },
+            "volume": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Volume 0-1 (default 0.8)." },
+            "note": { "description": "Optional pitch for melodic pads: note name (C2, Eb3, F#4), MIDI number, or a chord name such as Am7 (brass, stab)." }
           },
           "required": ["pad"]
         }
       },
       {
         "name": "stop",
-        "description": "Stop all playback and clear the queue.",
+        "description": "Stop playback and rewind to the start. The song stays loaded and visible (use clearSong to erase it). Returns whether anything was playing.",
         "inputSchema": { "type": "object", "properties": {} }
       },
       {
         "name": "setPadColors",
-        "description": "Set custom colors for pads. Pads get a tinted background and border in the given color, adapting to light/dark theme. Pass null to reset a pad to default.",
+        "description": "Set custom colors for pads (and their step lanes). Pads get a tinted background and border in the given color, adapting to light/dark theme. Pass null to reset a pad to default. Example: {\"colors\": {\"kick\": \"#e53e3e\", \"hihat\": \"#ca8a04\", \"bass\": null}}",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "colors": { "type": "object", "description": "Map of pad name → hex color string or null. Example: {\"kick\": \"#e53e3e\", \"hihat\": \"#ca8a04\", \"bass\": null}" }
+            "colors": { "type": "object", "description": "Map of pad name -> CSS color (hex like #e53e3e, rgb(), or a color name) or null to reset. Example: {\"kick\": \"#e53e3e\", \"hihat\": \"#ca8a04\", \"bass\": null}" }
           },
           "required": ["colors"]
         }
+      },
+      {
+        "name": "setSong",
+        "description": "Write a whole arrangement in ONE call (replaces the current song; nothing plays unless play is true). Give either `sections` (list of {name, bars, tracks}) or, for a single section, `tracks` (+ optional bars). Sections play in order, or in the order given by `order` (names may repeat, e.g. [\"groove\",\"groove\",\"fill\"]). Example, 8-bar drum and bass at 170 BPM: {\"bpm\":170,\"swing\":0,\"stepsPerBar\":16,\"sections\":[{\"name\":\"groove\",\"bars\":7,\"tracks\":{\"kick\":\"x.........x.....\",\"snare\":\"....x.......x...\",\"hihat\":\"x.x.x.x.x.x.x.x.\",\"bass\":{\"pattern\":\"x.....x...x.....\",\"notes\":[\"E1\",\"G1\",\"A1\"]}}},{\"name\":\"fill\",\"bars\":1,\"tracks\":{\"kick\":\"x.........x.....\",\"snare\":\"....x...x.x.xxxx\",\"crash\":\"x...............\"}}],\"play\":true}. A track value is a pattern string ('x...x...'), or an object {pattern, volume (0-1), notes (list), mute}, or instead of pattern: {hits:[0,4,8,12]} (0-based step positions) or {beats:[0,1,2.5]} (0-based beat positions, 0 = first beat, 0.5 = the 'and'); a position list covers whole bars up to its last position and then repeats to fill the section, exactly like a short pattern string. A bare list works too: [0,4,8,12] = step positions, [1,0,0,0,1,0,0,0] (only 0/1, length >= 4) = flags. If `tracks` is a list of {pad, pattern, ...} objects that also works. `bars` per section is optional (default: as long as the longest pattern, at least 1). Returns tempo, bars, order, the lanes written, and warnings about anything adjusted; with play:true it also returns when playback starts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "sections": {
+              "type": "array",
+              "description": "Sections in order of definition. Each: {name?: string, bars?: number, tracks: object}. `tracks` maps pad name -> pattern string or {pattern, volume, notes, mute} (see the function description).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "description": "Section name shown in the timeline, e.g. groove, fill, drop. Default A, B, C..." },
+                  "bars": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in bars (1-64). Patterns repeat to fill it." },
+                  "tracks": { "description": "Map of pad name -> pattern string or {pattern, volume, notes, mute}; or a list of {pad, pattern}." }
+                }
+              }
+            },
+            "tracks": { "description": "Single-section shorthand: same as sections:[{tracks, bars}]." },
+            "bars": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Bars for the single-section shorthand (default: as long as the longest pattern)." },
+            "order": { "type": "array", "items": { "type": "string" }, "description": "Optional play order as section names; names may repeat. Default: sections in the order given." },
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300; a number or \"170bpm\". Default: keep the current tempo." },
+            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing 0-1 (0 = straight). Default: keep the current value." },
+            "stepsPerBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Grid resolution: 16 = sixteenth notes (default), 8 = eighth notes; 4, 12 (triplets), 24 and 32 also work. Applies to every section." },
+            "volume": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Master volume 0-1 for tracks without their own volume (default 0.7)." },
+            "loop": { "type": "boolean", "description": "Repeat the whole song when it ends (default false)." },
+            "play": { "type": "boolean", "description": "Start playing right after writing (default false)." },
+            "sync": { "type": "string", "enum": ["now", "bar"], "description": "Used whenever this call (re)starts playback: with play:true, or when the panel was already playing (a song written while playing restarts from bar 1). \"now\" starts immediately (default); \"bar\" waits for the next bar line of the shared clock so that Chord Pad (same bpm, sync \"bar\") plays in time." }
+          }
+        }
+      },
+      {
+        "name": "setTrack",
+        "description": "Rewrite ONE pad's pattern in an existing section without touching the rest (fast edits: change the hi-hat, add a bass line, mute the snare). Example: {\"pad\": \"hihat\", \"pattern\": \"x.x.x.x.x.x.x.xx\", \"section\": \"groove\"}. Pattern notation is the same as in setSong (a string, a list of step positions, or via hits/beats). Pass pattern \"\" or \"clear\" to empty the lane. Works while playing (takes effect on the next steps). Returns the lane as it now reads.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "pad": { "type": "string", "description": "Pad name: kick, snare, clap, rim, hihat, openhat, ride, crash, bass, bass2, sub, pluck, brass, synth, stab, perc." },
+            "pattern": { "description": "Pattern string (x . X o), or a list of step positions / 0-1 flags. Omit to only change volume, notes or mute." },
+            "hits": { "type": "array", "items": { "type": "number" }, "description": "Alternative to pattern: 0-based step positions within the section, e.g. [0,4,8,12]." },
+            "beats": { "type": "array", "items": { "type": "number" }, "description": "Alternative to pattern: 0-based beat positions, e.g. [0,1,2.5]." },
+            "section": { "type": "string", "description": "Section name (default: the section currently shown, or the first)." },
+            "volume": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Lane volume 0-1." },
+            "notes": { "type": "array", "items": {}, "description": "Pitches for the lane's hits in order (cycling), e.g. [\"E1\",\"G1\"]. Melodic pads only. Pass [] to go back to the default melody." },
+            "mute": { "type": "boolean", "description": "Mute or unmute the lane." }
+          },
+          "required": ["pad"]
+        }
+      },
+      {
+        "name": "startPlayback",
+        "description": "Start playing the current song from the beginning (or from `fromBar`). Use after setSong when it was written without play:true, or to restart. Returns the tempo, total bars, song length in ms, whether sound is enabled in the browser, and the wall-clock time of the first downbeat. Use sync \"bar\" together with Chord Pad's startPlayback sync \"bar\" to play in time.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fromBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "1-based bar to start from (default 1)." },
+            "loop": { "type": "boolean", "description": "Repeat the song when it ends (default: the song's current loop setting)." },
+            "sync": { "type": "string", "enum": ["now", "bar"], "description": "\"now\" (default) starts within ~80 ms; \"bar\" starts on the next bar line of the shared clock (at least 250 ms ahead) so another panel using sync \"bar\" at the same bpm stays in time." }
+          }
+        }
+      },
+      {
+        "name": "getState",
+        "description": "Read back everything: tempo, swing, steps per bar, whether it is playing and the current bar/section, and the full song as compact patterns per section and pad. Call it after writing to check what was understood, or after the user has been editing.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "clearSong",
+        "description": "Erase the whole song (stops playback first). Tempo and swing are kept. Use before writing something unrelated.",
+        "inputSchema": { "type": "object", "properties": {} }
       }
     ]
   }
@@ -69,17 +143,40 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div class="header">
-    <div class="bpm" id="bpmDisplay">120 BPM</div>
-    <div class="step-display" id="stepDisplay"></div>
-    <div class="status" id="status">Ready</div>
+  <div class="toolbar" id="toolbar">
+    <span class="toolbar-title"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="title-text">Sound Pad</span></span>
+    <button class="btn btn-primary" id="playBtn" type="button" aria-label="Play"><svg class="ico ico-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg><svg class="ico ico-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="btn-label" id="playLabel">Play</span></button>
+    <div class="bpm-box" title="Tempo">
+      <button class="icon-btn" id="bpmDown" type="button" aria-label="Slower"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <input id="bpmInput" class="bpm-input" type="number" min="30" max="300" step="1" value="120" aria-label="Tempo in BPM">
+      <span class="bpm-unit">BPM</span>
+      <button class="icon-btn" id="bpmUp" type="button" aria-label="Faster"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+    </div>
+    <label class="slider-box" id="swingBox" title="Swing"><span class="slider-label">Swing</span><input id="swingSlider" class="slider" type="range" min="0" max="100" value="0" aria-label="Swing"></label>
+    <button class="btn" id="loopBtn" type="button" aria-pressed="false" aria-label="Loop"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="btn-label">Loop</span></button>
+    <button class="btn" id="clearBtn" type="button" aria-label="Clear song"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg><span class="btn-label">Clear</span></button>
+    <span class="toolbar-spacer"></span>
+    <span class="toolbar-info" id="posInfo"></span>
+    <label class="slider-box" id="volBox" title="Master volume"><span class="slider-label">Vol</span><input id="volSlider" class="slider" type="range" min="0" max="100" value="80" aria-label="Master volume"></label>
+    <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
-  <div class="controls">
-    <button class="stop-btn" id="stopBtn" title="Stop">&#9632;</button>
-    <input type="range" id="volumeSlider" min="0" max="100" value="100" class="vol-slider" title="Master Volume" />
+  <div class="timeline" id="timeline">
+    <div class="tl-track" id="tlTrack"></div>
+    <div class="tl-head" id="tlHead"></div>
+    <div class="tl-hint" id="tlHint">No pattern yet</div>
+  </div>
+  <div class="seq" id="seq">
+    <div class="lanes" id="lanes"></div>
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h2M9 8h2M14 8h2M19 8h1"/><path d="M4 12h1M8 12h3M13 12h1M17 12h3"/><path d="M4 16h3M10 16h1M14 16h4"/></svg></div>
+      <div class="empty-title">No pattern yet</div>
+      <div class="empty-text">Tap the pads to play, or let the AI program a beat for you.</div>
+      <div class="empty-prompt"><span>Ask the AI</span>&ldquo;Program an 8-bar drum and bass groove at 170 BPM with a fill in the last bar, then play it.&rdquo;</div>
+    </div>
   </div>
   <div class="pad-grid" id="padGrid"></div>
-
+  <div class="audio-hint" id="audioHint">Click anywhere to enable sound</div>
+  <div class="toast" id="toast"><span class="toast-tag"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>AI</span><span class="toast-text" id="toastText"></span></div>
   <script src="./app.js"></script>
 </body>
 </html>

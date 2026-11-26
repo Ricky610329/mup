@@ -1,94 +1,160 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chord Pad</title>
   <script type="application/mup-manifest">
   {
     "name": "Chord Pad",
-    "description": "Music theory keyboard with rich synth voices. Plays chords by name (Cmaj7, Am, F#dim, Bb7, etc.), chord progressions with tempo control, and melodies. 5 voices: piano, epiano, pad, organ, strings. Visual piano keyboard highlights active notes; animated chord display with waveform visualizer. Use setVoice to pick timbre, playChord for single chords, playProgression for sequences, playMelody for note lines, stop to halt.",
+    "description": "Chord and melody instrument shared by a human and an AI: the user plays the piano keyboard and picks the instrument, you write and play music with the functions below, and both act on the same song. SONG MODEL: one song of N bars (4 beats per bar unless beatsPerBar says otherwise) made of a chord lane and a melody lane, drawn on a timeline above a 3-octave keyboard; the chord that is sounding and the held keys light up and a playhead moves. CHORD NAMES: C, Am, F#m7, Bb, Cmaj7 (also CM7), Dm9, G7, E7#9, Bdim, Cdim7, Am7b5, Caug, Dsus4, Dsus2, Cadd9, C6, C5, and slash chords G/B; or a list of notes [\"C4\",\"E4\",\"G4\"]; or roman numerals (I vi IV V, ii7, bVII) when `key` (e.g. \"C\" or \"Am\") is given. A PROGRESSION is a bar chart string such as \"Am | F | C | G\" (each segment between | is one bar; several chords in one bar share it equally, \"Am F | C G\" = two beats each; \"%\" repeats the previous chord, \"-\" is silence) or a list of strings or objects [{chord:\"Am\", beats:2}]. A MELODY is notes separated by spaces: names such as C4, Eb3, F#5 (or MIDI numbers like 60), optionally followed by :beats (C4:2 = two beats, D4:0.5 = half a beat, default 1), - or r for a rest, | as a bar line (ignored); example \"E5:2 D5 C5 | A4:4\". It may also be a list of {note, beats, start} objects. Timing is in beats; a bar has 4 beats. INSTRUMENTS (voice): piano, epiano, pad, organ, strings. Chords and melody can use different voices (melodyVoice). TYPICAL FLOW: setVoice, setBPM, setSong({chords, melody, bars, play:true}) writes and plays everything in ONE call, let it run, getState to read it back, stop. startPlayback plays the stored song again; playChord, playProgression and playMelody are quick one-shot versions (playProgression and playMelody also replace the stored song so the timeline always shows what is playing). The user's key presses, instrument and tempo changes arrive as interaction notifications; getState always returns the current truth. Your own changes are highlighted on screen. EVENTS emitted when the audio reaches the moment (for hosts that can schedule calls on events): playback-start {bars, bpm}, chord-start {chord, index, bar, beat, notes}, bar-start {bar}, loop {count}, playback-end {bars, reason}. PLAYING IN TIME WITH SOUND PAD (drum machine, same 4 beats per bar): use the same bpm in both panels (setBPM on each), then call startPlayback with sync \"bar\" on both; each panel then starts on the next bar line of a shared wall clock, so they lock together even if the two calls are a few seconds apart (call them back to back or in parallel to start on the same bar line). EVENT-TRIGGERED CALLS reach the other panel about 0.1-0.2 s after the moment, so use them for changes at section or chord boundaries (when Chord Pad emits chord-start for a given chord, play a crash on Sound Pad), not to line up downbeats; to have another panel join in time on the next bar line, trigger its startPlayback with sync \"bar\".",
     "grid": { "minWidth": 2, "minHeight": 2 },
     "darkMode": true,
     "functions": [
       {
         "name": "setVoice",
-        "description": "Choose instrument timbre and envelope.",
+        "description": "Choose the instrument (and optionally reverb, attack and release). Applies to notes played from now on, also while playing. Returns what is now selected. Example: {\"voice\": \"epiano\", \"reverb\": 0.35}. Voice names: piano, epiano (electric piano), pad (warm synth pad), organ, strings; common aliases (rhodes, grand piano, synth pad, string) are accepted.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "voice": { "type": "string", "enum": ["piano", "epiano", "pad", "organ", "strings"], "description": "Instrument voice" },
-            "reverb": { "type": "number", "description": "Reverb amount 0-1 (default: 0.3)" },
-            "attack": { "type": "number", "description": "Attack time in seconds (default: 0.01)" },
-            "release": { "type": "number", "description": "Release time in seconds (default: 0.3)" }
+            "voice": { "type": "string", "enum": ["piano", "epiano", "pad", "organ", "strings"], "description": "Instrument for chords (and for the melody unless melodyVoice is set)." },
+            "melodyVoice": { "type": "string", "description": "Optional separate instrument for the melody lane (same names as voice), or \"same\" to follow voice." },
+            "reverb": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Reverb amount 0-1 (default 0.3)." },
+            "attack": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Attack time in seconds, 0-2 (default depends on the voice: piano 0.01, pad 0.3)." },
+            "release": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Release time in seconds, 0-5 (default depends on the voice: piano 0.3, pad 1.0)." }
           },
           "required": ["voice"]
         }
       },
       {
         "name": "playChord",
-        "description": "Play a single chord by name. Supports major, minor (m), 7, maj7, m7, dim, aug, sus2, sus4, 9, add9. Root can include sharp (#) or flat (b).",
+        "description": "Play a single chord once, right now (does not change the stored song). The chord is a name (Cmaj7, Am, F#dim, Bb7, G/B) or a list of notes. Duration is in beats at the current tempo. Example: {\"chord\": \"Am7\", \"duration\": 4, \"arpeggiate\": \"up\"}. Returns the notes that were played.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "chord": { "type": "string", "description": "Chord name, e.g. 'Cmaj7', 'Am', 'F#dim', 'Bb7', 'Dm7'" },
-            "duration": { "type": "number", "description": "Duration in beats (default: 2)" },
-            "velocity": { "type": "number", "description": "Volume 0-1 (default: 0.7)" },
-            "arpeggiate": { "description": "Break into sequential notes: true, 'up', or 'down' (default: false)" },
-            "octave": { "type": "number", "description": "Base octave (default: 4)" }
+            "chord": { "description": "Chord name such as 'Cmaj7', 'Am', 'F#dim', 'Bb7', 'Dm7', 'G/B', or a list of notes [\"C4\",\"E4\",\"G4\"] (note names or MIDI numbers)." },
+            "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in beats (default 2)." },
+            "velocity": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Volume 0-1 (default 0.7)." },
+            "arpeggiate": { "description": "Play the notes one after another instead of together: true or 'up', 'down', 'updown' (default false)." },
+            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of the chord root, 1-6. Default: automatic, so that chords sit in the middle of the keyboard (roots between F3 and E4)." }
           },
           "required": ["chord"]
         }
       },
       {
         "name": "playProgression",
-        "description": "Play a sequence of chords with tempo control. Each chord can have its own duration and arpeggiation.",
+        "description": "Write a chord progression and play it immediately (replaces the stored song, melody included, and starts from the beginning). Each chord has its own length in beats (default 2 beats here; or pass beatsPerChord). Chords may be a bar chart string \"Am | F | C | G\" (one bar per segment, chords sharing a bar split it equally) or a list of strings or objects {chord, duration|beats, arpeggiate}. Example: {\"chords\": [{\"chord\":\"Am7\",\"duration\":4},{\"chord\":\"Dm7\",\"duration\":4}], \"bpm\": 90, \"loop\": true}. Use setSong when you also want a melody, a different instrument for the melody, or sync; this is the quick version.",
         "inputSchema": {
           "type": "object",
           "properties": {
             "chords": {
-              "type": "array",
-              "description": "Array of chord objects: { chord: string, duration?: number, arpeggiate?: boolean }",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "chord": { "type": "string" },
-                  "duration": { "type": "number" },
-                  "arpeggiate": {}
-                },
-                "required": ["chord"]
-              }
+              "anyOf": [
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Length in beats." }, "beats": { "type": "number", "description": "Same as duration." }, "arpeggiate": { "description": "true, 'up', 'down' or 'updown'." } } }] } },
+                { "type": "string" }
+              ],
+              "description": "Chord progression: a bar chart string like \"Am | F | C | G\", or a list of chord names or {chord, duration (beats), arpeggiate}."
             },
-            "bpm": { "type": "number", "description": "Tempo in BPM (default: 120)" },
-            "loop": { "type": "boolean", "description": "Repeat progression (default: false)" }
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300 (number or \"90bpm\"). Default: the current tempo." },
+            "loop": { "type": "boolean", "description": "Repeat the progression until stop (default false)." },
+            "beatsPerChord": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Default length in beats for chords without their own duration (default 2)." },
+            "key": { "type": "string", "description": "Key such as \"C\" or \"Am\"; needed only when chords are roman numerals (I vi IV V)." }
           },
           "required": ["chords"]
         }
       },
       {
         "name": "playMelody",
-        "description": "Play a melody using space-separated note names. Each note: letter + optional #/b + octave. | = bar line (visual), - = rest.",
+        "description": "Write a melody line and play it immediately (replaces the stored song, chords included, and starts from the beginning). Notes are space separated: C4, Eb3, F#5 or MIDI numbers; add :beats for a length (C4:2); - or r is a rest; | is a bar line (ignored). Every note lasts 1 beat unless it has :beats. Example: {\"notes\": \"E4 G4 B4:2 - | A4 G4 E4:4\", \"bpm\": 100}. Use setSong to play a melody over chords.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "notes": { "type": "string", "description": "Space-separated notes, e.g. 'C4 D4 E4 G4 | A4 G4 E4 C4'" },
-            "bpm": { "type": "number", "description": "Tempo in BPM (default: 120)" },
-            "octave": { "type": "number", "description": "Default octave if not specified per note (default: 4)" }
+            "notes": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "object", "properties": { "note": { "description": "Note name or MIDI number; omit or use \"r\" for a rest." }, "beats": { "type": "number" }, "start": { "type": "number", "description": "Optional start position in beats from the beginning." } } }] } }
+              ],
+              "description": "Space-separated notes, e.g. 'C4 D4 E4:2 G4 | A4 G4 E4 C4', or a list of note strings / {note, beats, start}."
+            },
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300 (default: the current tempo)." },
+            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave used for notes written without one, e.g. 'C' (default 4)." }
           },
           "required": ["notes"]
         }
       },
       {
         "name": "setBPM",
-        "description": "Set tempo and optional swing. Call before playProgression/playMelody. Subsequent calls to playProgression/playMelody will use this BPM unless they specify their own.",
+        "description": "Set the tempo (and optionally swing). Takes effect immediately, also while playing (the song carries on from the same musical position). Returns the tempo and the length of one bar in milliseconds (use the same bpm in Sound Pad to play in time; if you change the tempo of one panel while both are playing they drift apart, so set both and restart both with startPlayback sync \"bar\"). Example: {\"bpm\": 90, \"swing\": 0.3}. If bpm is omitted the tempo is unchanged.",
         "inputSchema": {
           "type": "object",
           "properties": {
-            "bpm": { "type": "number", "description": "Beats per minute (default: 120)" },
-            "swing": { "type": "number", "description": "Swing ratio 0-1. 0=straight (default: 0)" }
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per minute, 30-300 (default 120). A number or a string like \"90\" or \"90bpm\"." },
+            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing 0-1 (also 0-100 or \"40%\"): 0 = straight (default), about 0.5 = shuffle. It delays notes that fall on the off-beat eighths." }
           }
         }
       },
       {
         "name": "stop",
-        "description": "Stop all playback immediately.",
+        "description": "Stop all sound and rewind. The stored song stays loaded and visible (clearSong erases it). Returns whether anything was playing.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "setSong",
+        "description": "Write the whole song in ONE call: chords plus melody over a number of bars (replaces the stored song; nothing plays unless play is true). Example, 8 bars of lo-fi with a melody: {\"bpm\":84,\"voice\":\"epiano\",\"bars\":8,\"chords\":\"Am7 | Dm7 | G7 | Cmaj7\",\"melody\":\"E5:2 D5 C5 | B4:3 - | C5 E5 G5:2 | E5:4\",\"play\":true}. Here the 4-chord progression (4 bars) repeats to fill 8 bars, while the melody (4 bars) also repeats because `bars` is given. chords: bar chart string, or list of chord names / {chord, beats, arpeggiate}, or roman numerals with `key`. melody: space-separated notes with optional :beats, or a list of {note, beats, start}. Length rules: if `bars` is omitted the song is as long as the longest lane and the chords repeat to fill it when the melody is longer; if `bars` is given, both lanes repeat to fill it and anything longer is cut (the result says so). Returns the tempo, bars, the chord list with bar numbers, the melody note count and warnings about anything adjusted; with play:true it also tells when the sound starts.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "chords": {
+              "anyOf": [
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "object", "properties": { "chord": { "description": "Chord name or list of notes." }, "beats": { "type": "number", "description": "Length in beats." }, "duration": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Same as beats." }, "arpeggiate": { "description": "true, 'up', 'down' or 'updown'." } } }] } },
+                { "type": "string" }
+              ],
+              "description": "Chord lane: bar chart string \"Am7 | Dm7 | G7 | Cmaj7\" (one bar per segment) or a list of names / {chord, beats, arpeggiate}. Plain lists give each chord beatsPerChord beats (default one bar)."
+            },
+            "melody": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "object", "properties": { "note": { "description": "Note name or MIDI number; omit or \"r\" for a rest." }, "beats": { "type": "number" }, "start": { "type": "number", "description": "Optional start position in beats from the beginning of the song." } } }] } }
+              ],
+              "description": "Melody lane: \"E5:2 D5 C5 | A4:4\" (notes with optional :beats, - or r = rest, | ignored) or a list of note strings / {note, beats, start}."
+            },
+            "bars": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Song length in bars (1-64). Lanes shorter than this repeat to fill it. Default: as long as the longest lane." },
+            "bpm": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Tempo 30-300 (number or \"84bpm\"). Default: keep the current tempo." },
+            "swing": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Swing 0-1. Default: keep the current value." },
+            "voice": { "type": "string", "description": "Instrument for the chords: piano, epiano, pad, organ, strings. Default: keep the current one." },
+            "melodyVoice": { "type": "string", "description": "Instrument for the melody (same names), or \"same\"." },
+            "beatsPerBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per bar, 1-12 (default 4; 3 for a waltz). Keep 4 to play with Sound Pad." },
+            "beatsPerChord": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Beats per chord when chords are a plain list without durations (default: one bar)." },
+            "key": { "type": "string", "description": "Key such as \"C\" or \"Am\"; only needed when chords are roman numerals." },
+            "arpeggiate": { "description": "Arpeggiate every chord: true or 'up', 'down', 'updown' (default false). A chord object's own arpeggiate wins." },
+            "bass": { "type": "boolean", "description": "Also play the root of each chord two octaves down as a bass note (default false)." },
+            "octave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave of chord roots (default automatic, middle of the keyboard)." },
+            "melodyOctave": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "Octave for melody notes written without one (default 4)." },
+            "loop": { "type": "boolean", "description": "Repeat the song until stop (default false)." },
+            "play": { "type": "boolean", "description": "Start playing right after writing (default false)." },
+            "sync": { "type": "string", "enum": ["now", "bar"], "description": "Used whenever this call (re)starts playback: with play:true, or when the panel was already playing (a song written while playing restarts from bar 1). \"now\" starts immediately (default); \"bar\" waits for the next bar line of the shared clock so Sound Pad (same bpm, sync \"bar\") plays in time." }
+          }
+        }
+      },
+      {
+        "name": "startPlayback",
+        "description": "Play the stored song from the beginning (or from `fromBar`), e.g. after setSong without play, or after the user changed the instrument or tempo. Returns tempo, bars, length in ms, whether sound is enabled in the browser and the wall-clock time of the downbeat. Use sync \"bar\" together with Sound Pad's startPlayback sync \"bar\" to play in time.",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "fromBar": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "1-based bar to start from (default 1)." },
+            "loop": { "type": "boolean", "description": "Repeat when the song ends (default: the song's current loop setting)." },
+            "sync": { "type": "string", "enum": ["now", "bar"], "description": "\"now\" (default) starts within ~80 ms; \"bar\" starts on the next bar line of the shared clock (at least 250 ms ahead) so another panel using sync \"bar\" at the same bpm stays in time." }
+          }
+        }
+      },
+      {
+        "name": "getState",
+        "description": "Read everything back: instrument(s), tempo, swing, loop, whether it is playing and the current bar, and the stored song as a chord list (with bar and beat positions) and the melody as note names with beats. Call it to check what was understood, or after the user played or changed something.",
+        "inputSchema": { "type": "object", "properties": {} }
+      },
+      {
+        "name": "clearSong",
+        "description": "Erase the stored song (chords and melody; stops playback first). Instrument and tempo are kept.",
         "inputSchema": { "type": "object", "properties": {} }
       }
     ]
@@ -97,30 +163,52 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div class="header">
-    <div class="bpm" id="bpmDisplay">120 BPM</div>
-    <div class="step-display" id="stepDisplay"></div>
-    <div class="status" id="status">Ready</div>
-  </div>
-  <div class="controls">
-    <div class="voice-name" id="voiceName">Piano</div>
-    <div class="voice-buttons">
-      <button class="voice-btn active" data-voice="piano">Piano</button>
-      <button class="voice-btn" data-voice="epiano">E.Piano</button>
-      <button class="voice-btn" data-voice="pad">Pad</button>
-      <button class="voice-btn" data-voice="organ">Organ</button>
-      <button class="voice-btn" data-voice="strings">Strings</button>
+  <div class="toolbar" id="toolbar">
+    <span class="toolbar-title"><svg class="ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg><span class="title-text">Chord Pad</span></span>
+    <button class="btn btn-primary" id="playBtn" type="button" aria-label="Play"><svg class="ico ico-play" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg><svg class="ico ico-stop" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg><span class="btn-label" id="playLabel">Play</span></button>
+    <div class="bpm-box" title="Tempo">
+      <button class="icon-btn" id="bpmDown" type="button" aria-label="Slower"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+      <input id="bpmInput" class="bpm-input" type="number" min="30" max="300" step="1" value="120" aria-label="Tempo in BPM">
+      <span class="bpm-unit">BPM</span>
+      <button class="icon-btn" id="bpmUp" type="button" aria-label="Faster"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
-    <button class="stop-btn" id="stopBtn" title="Stop">&#9632;</button>
-    <input type="range" id="volumeSlider" min="0" max="100" value="100" class="vol-slider" title="Volume" />
+    <select class="select" id="voiceSelect" aria-label="Instrument">
+      <option value="piano">Piano</option>
+      <option value="epiano">E.Piano</option>
+      <option value="pad">Pad</option>
+      <option value="organ">Organ</option>
+      <option value="strings">Strings</option>
+    </select>
+    <button class="btn" id="loopBtn" type="button" aria-pressed="false" aria-label="Loop"><svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg><span class="btn-label">Loop</span></button>
+    <span class="toolbar-spacer"></span>
+    <span class="toolbar-info" id="posInfo"></span>
+    <label class="slider-box" id="volBox" title="Master volume"><span class="slider-label">Vol</span><input id="volSlider" class="slider" type="range" min="0" max="100" value="85" aria-label="Master volume"></label>
+    <div class="meter" id="meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
   </div>
-  <div class="chord-display" id="chordDisplay">
-    <div class="chord-name" id="chordName"></div>
-    <div class="chord-history" id="chordHistory"></div>
+  <div class="stage" id="stage">
+    <canvas class="wave" id="waveform"></canvas>
+    <div class="now" id="now">
+      <div class="chord-name" id="chordName"></div>
+      <div class="chord-notes" id="chordNotes"></div>
+    </div>
   </div>
-  <canvas class="waveform" id="waveform"></canvas>
+  <div class="timeline" id="timeline">
+    <div class="tl-ruler" id="tlRuler"></div>
+    <div class="tl-body" id="tlBody">
+      <div class="tl-chords" id="tlChords"></div>
+      <div class="tl-roll" id="tlRoll"></div>
+      <div class="tl-head" id="tlHead"></div>
+    </div>
+    <div class="empty-state" id="emptyState">
+      <div class="empty-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div>
+      <div class="empty-title">No song yet</div>
+      <div class="empty-text">Play the keys below, or let the AI write chords and a melody.</div>
+      <div class="empty-prompt"><span>Ask the AI</span>&ldquo;Write a lo-fi progression with a melody over 8 bars on electric piano and play it.&rdquo;</div>
+    </div>
+  </div>
   <div class="keyboard" id="keyboard"></div>
-
+  <div class="audio-hint" id="audioHint">Click anywhere to enable sound</div>
+  <div class="toast" id="toast"><span class="toast-tag"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>AI</span><span class="toast-text" id="toastText"></span></div>
   <script src="./app.js"></script>
 </body>
 </html>

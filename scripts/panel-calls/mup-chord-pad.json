@@ -1,0 +1,18 @@
+[
+  { "fn": "setVoice", "args": { "voice": "epiano", "reverb": 0.3 } },
+  { "fn": "setBPM", "args": { "bpm": 84 } },
+  {
+    "fn": "setSong",
+    "args": {
+      "bars": 8,
+      "chords": "Am7 | Fmaj7 | C | G",
+      "melody": "E5:2 D5 C5 | A4:3 - | C5 D5 E5:2 | D5:4 | E5:2 G5 E5 | D5:3 C5 | B4 D5 G5:2 | E5:4",
+      "play": true
+    }
+  },
+  { "fn": "getState", "args": {}, "waitMs": 4500 },
+  { "fn": "stop", "args": {} },
+  { "fn": "setVoice", "args": { "voice": "strings", "melodyVoice": "piano", "reverb": 0.4 } },
+  { "fn": "setBPM", "args": { "bpm": 72 } },
+  { "fn": "getState", "args": {} }
+]
