@@ -26,10 +26,12 @@ function boot() {
     requestAnimationFrame: undefined,
     panelDisplayName: (id: string) => ({ 'mup-slides': 'Slides', 'gen-quiz': 'Quiz' } as Record<string, string>)[id] ?? id,
   });
+  // icons.js (inline icons and panel identity) is a classic script that the dashboard loads before chat.js
+  const icons = fs.readFileSync(new URL('../../ui/icons.js', import.meta.url), 'utf8');
   const source = fs.readFileSync(new URL('../../ui/chat.js', import.meta.url), 'utf8');
-  vm.runInContext(source + `
+  vm.runInContext(icons + '\n' + source + `
     this.api = { renderChatCard, handleChatFunctionCall, chatHandleDelta, chatHandleCommit, chatHandleDiscard, chatHandleActivity,
-      chatHandleCompose, chatHandleTrigger, setThinkingIndicator, chatSendText, chatClearConversation, chatFixEmphasis };
+      chatHandleCompose, chatHandleTrigger, setThinkingIndicator, chatSendText, chatClearConversation, chatFixEmphasis, panelTile };
     this.state = { messages: () => JSON.stringify(chatMessages) };`, context);
   const api = (context as unknown as { api: Api }).api;
   const rawState = (context as unknown as { state: { messages: () => string } }).state;
@@ -131,33 +133,68 @@ describe('chat dock: tool activity', () => {
   const start = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'start', callId, tool: 'x', ...extra });
   const end = (callId: string, extra: Record<string, unknown>) => t.api.chatHandleActivity({ type: 'agent-activity', phase: 'end', callId, tool: 'x', ok: true, ms: 420, ...extra });
 
-  it('shows a running row per call and, when it ends, the marker goes and the duration stays', () => {
+  it('shows a running row per call: the panel tile, name and a result icon; the marker goes when it ends and the duration stays', () => {
     start('c1', { mupId: 'mup-slides', fn: 'addSlide' });
     const row = t.doc.querySelector('.act-row')!;
     assert.equal(row.classList.contains('running'), true);
     assert.equal(row.querySelector('.mark-sq') !== null, true, 'the running step carries the yellow square');
+    assert.equal(row.querySelector('.act-res svg') !== null, true, 'a result icon (the spinner while it runs)');
+    assert.equal(row.querySelector('.ptile.fam-doc') !== null, true, "the panel's icon tile, in its family");
     assert.match(row.textContent ?? '', /Slides.*addSlide/);
     end('c1', { mupId: 'mup-slides', fn: 'addSlide' });
     assert.equal(row.classList.contains('ok'), true);
     assert.equal(row.classList.contains('running'), false);
     assert.equal(row.querySelector('.mark-sq'), null);
+    assert.equal(row.querySelector('.act-res')?.getAttribute('title'), '完成');
     assert.match(row.querySelector('.act-ms')?.textContent ?? '', /0\.4s/);
-    // columns, not one joined line: the panel's name, the real function name, the duration
+    // columns, not one joined line: the panel's name, the real function name (shown on hover), the duration
     assert.equal(row.querySelector('.act-name')?.textContent, 'Slides');
     assert.equal(row.querySelector('.act-fn')?.textContent, 'addSlide');
-    assert.ok(!(row.textContent ?? '').includes('\u00b7'), 'no middle dot between the parts');
+    assert.ok(!(row.textContent ?? '').includes('·'), 'no middle dot between the parts');
   });
 
-  it('marks failed calls and stacks consecutive calls in one compact group', () => {
-    for (let i = 1; i <= 7; i++) { start(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i }); end(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i, ok: i !== 3 }); }
+  it('a panel that is not in the identity table gets the neutral puzzle tile', () => {
+    start('c1', { mupId: 'gen-quiz', fn: 'ask' });
+    const tile = t.doc.querySelector('.act-row .ptile')!;
+    assert.equal(tile.classList.contains('fam-other'), true);
+    const ref = t.doc.createElement('div');
+    ref.innerHTML = t.api.panelTile('anything-else', 18);
+    assert.equal(tile.innerHTML, ref.firstElementChild!.innerHTML, 'the same puzzle icon for every unknown panel');
+  });
+
+  it('marks failed calls and stacks calls to different panels in one compact group', () => {
+    const panels = ['mup-slides', 'mup-timer', 'mup-notes', 'mup-chess', 'mup-star-map', 'mup-diagram', 'mup-voice'];
+    panels.forEach((p, i) => { start(`c${i}`, { mupId: p, fn: 'f' + i }); end(`c${i}`, { mupId: p, fn: 'f' + i, ok: i !== 2 }); });
     assert.equal(t.doc.querySelectorAll('.chat-activity').length, 1);
     assert.equal(t.doc.querySelectorAll('.act-row').length, 7);
     assert.equal(t.doc.querySelectorAll('.act-row.err').length, 1);
-    assert.match(t.doc.querySelector('.act-row.err .act-ms')?.textContent ?? '', /失敗/);
+    assert.equal(t.doc.querySelector('.act-row.err .act-res')?.getAttribute('title'), '失敗');
     const group = t.doc.querySelector('.chat-activity')!;
     assert.equal(group.classList.contains('has-more'), true);
-    assert.equal(t.doc.querySelectorAll('.act-row.collapsed').length, 3, 'only the newest four rows stay visible');
-    assert.match(group.querySelector('.act-more')?.textContent ?? '', /另有 3 個較早的步驟/);
+    assert.equal(t.doc.querySelectorAll('.act-cluster.collapsed').length, 3, 'only the newest four clusters stay visible');
+    assert.match(group.querySelector('.act-more')?.getAttribute('title') ?? '', /另有 3 個較早的步驟/);
+    assert.equal(group.querySelector('.act-more .count-badge')?.textContent, '3');
+  });
+
+  it('consecutive calls to the same panel collapse into one row with a count, which opens to the calls', () => {
+    for (let i = 1; i <= 3; i++) { start(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i }); end(`c${i}`, { mupId: 'mup-slides', fn: 'f' + i, ok: i !== 2 }); }
+    start('c4', { mupId: 'mup-timer', fn: 'setTimer' });
+    assert.equal(t.doc.querySelectorAll('.act-cluster').length, 2);
+    const cluster = t.doc.querySelector('.act-cluster')!;
+    assert.equal(cluster.classList.contains('multi'), true);
+    const head = cluster.querySelector('.act-head')!;
+    assert.equal(head.querySelector('.count-badge')?.textContent, '3');
+    assert.equal(head.querySelector('.act-name')?.textContent, 'Slides');
+    assert.equal(head.classList.contains('err'), true, 'the head shows the worst state among its calls');
+    assert.equal(head.getAttribute('title'), 'f1、f2、f3', 'the function names are in the tooltip');
+    assert.equal(cluster.classList.contains('open'), false);
+    (head as HTMLElement).click();
+    assert.equal(cluster.classList.contains('open'), true);
+    assert.equal(cluster.querySelectorAll('.act-row').length, 3, 'one row per call stays underneath');
+    // a call to another panel is its own single row, with no head showing
+    const single = t.doc.querySelectorAll('.act-cluster')[1];
+    assert.equal(single.classList.contains('multi'), false);
+    assert.equal(single.querySelectorAll('.act-row').length, 1);
   });
 
   it('a chat message between two calls starts a new group', () => {
@@ -236,6 +273,7 @@ describe('chat dock: what started a turn, and the empty chat', () => {
     const line = t.doc.querySelector('.chat-trigger')!;
     assert.equal(line.querySelector('.trg-name')?.textContent, 'Slides');
     assert.equal(line.querySelector('.trg-what')?.textContent, '面板回報');
+    assert.equal(line.querySelector('.ptile.fam-doc') !== null, true, "the reporting panel's tile");
     assert.match(line.getAttribute('title') ?? '', /User moved e2 to e4/, 'the model-facing summary stays in the tooltip');
     assert.equal(t.state.messages().length, 0, 'it is not chat history');
     // several batched actions say how many, and show the latest
@@ -245,17 +283,22 @@ describe('chat dock: what started a turn, and the empty chat', () => {
     assert.match(second.getAttribute('title') ?? '', /second/);
   });
 
-  it('the empty chat says what to do in one plain sentence, in Chinese, and hides once something is shown', () => {
+  it('the empty chat is an icon and one short line, in Chinese, and hides once something is shown', () => {
     const empty = t.doc.querySelector('#chatEmpty') as HTMLElement;
     assert.match(empty.textContent ?? '', /直接說你想做什麼/);
-    assert.equal(empty.querySelector('svg'), null);
+    assert.equal(empty.querySelectorAll('svg').length, 1, 'one icon on a tile');
+    assert.ok((empty.textContent ?? '').replace(/\s+/g, '').length <= 24, 'two short lines at most');
     send(t.api, 'hello');
     assert.equal(empty.style.display, 'none');
   });
 
-  it('every visible label of the dock is Traditional Chinese', () => {
+  it('the dock controls are icon buttons that carry a Traditional Chinese tooltip and label', () => {
     for (const id of ['chatClearBtn', 'chatHistoryBtn', 'chatCollapseBtn', 'chatSendBtn', 'chatImgBtn', 'chatJump']) {
-      assert.match(t.doc.getElementById(id)?.textContent ?? '', /[\u4e00-\u9fff]/, id);
+      const el = t.doc.getElementById(id)!;
+      assert.equal(el.querySelector('svg') !== null, true, `${id} has an icon`);
+      assert.equal((el.textContent ?? '').trim(), '', `${id} shows no word`);
+      assert.match(el.getAttribute('title') ?? '', /[一-鿿]/, `${id} title`);
+      assert.match(el.getAttribute('aria-label') ?? '', /[一-鿿]/, `${id} aria-label`);
     }
     assert.equal((t.doc.getElementById('chatInput') as HTMLTextAreaElement).placeholder, '輸入訊息');
   });

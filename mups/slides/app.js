@@ -760,9 +760,53 @@ function measureSlide(i) {
 // 5. Editor UI
 // =====================================================================
 const $ = (id) => document.getElementById(id);
-const ICONS = {
-  x: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+/* ICONS:BEGIN (Lucide, from docs/icons/icons.json) */
+const IC = {
+  "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+  "chevron-down": "<path d=\"m6 9 6 6 6-6\"/>",
+  "chevron-left": "<path d=\"m15 18-6-6 6-6\"/>",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>",
+  "chevron-up": "<path d=\"m18 15-6-6-6 6\"/>",
+  "palette": "<path d=\"M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z\"/><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/>",
+  "fullscreen": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><rect width=\"10\" height=\"8\" x=\"7\" y=\"8\" rx=\"1\"/>",
+  "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+  "play": "<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\"/>",
+  "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>",
+  "library": "<path d=\"m16 6 4 14\"/><path d=\"M12 6v14\"/><path d=\"M8 8v12\"/><path d=\"M4 4v16\"/>",
+  "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+  "square-pen": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>",
+  "file-down": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M12 18v-6\"/><path d=\"m9 15 3 3 3-3\"/>",
+  "download": "<path d=\"M12 15V3\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><path d=\"m7 10 5 5 5-5\"/>",
+  "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>",
+  "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+  "copy": "<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\"/><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\"/>",
+  "trash-2": "<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
+  "undo-2": "<path d=\"M9 14 4 9l5-5\"/><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\"/>",
+  "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>",
+  "presentation": "<path d=\"M2 3h20\"/><path d=\"M21 3v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V3\"/><path d=\"m7 21 5-5 5 5\"/>",
+  "layers": "<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>",
+  "clock": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>",
+  "heading": "<path d=\"M6 12h12\"/><path d=\"M6 20V4\"/><path d=\"M18 20V4\"/>",
+  "rows-2": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 12h18\"/>",
+  "list": "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>",
+  "columns-2": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M12 3v18\"/>",
+  "image": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\"/><circle cx=\"9\" cy=\"9\" r=\"2\"/><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\"/>",
+  "panels-top-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M9 21V9\"/>",
+  "shapes": "<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\"/><rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\"/><circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\"/>",
+  "square": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/>",
+  "chart-column": "<path d=\"M3 3v16a2 2 0 0 0 2 2h16\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/>",
+  "table": "<path d=\"M12 3v18\"/><rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M3 9h18\"/><path d=\"M3 15h18\"/>",
+  "check": "<path d=\"M20 6 9 17l-5-5\"/>",
+  "circle-alert": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>",
+  "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>"
 };
+const ic = (n, extra) => '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
+function hydrateIcons(root) { (root || document).querySelectorAll('svg[data-i]').forEach((s) => { const n = s.getAttribute('data-i'); if (IC[n]) { s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('ic'); s.innerHTML = IC[n]; s.removeAttribute('data-i'); } }); }
+/* ICONS:END */
+hydrateIcons();
+const KIND_ICON = { title: 'heading', section: 'rows-2', content: 'list', 'two-column': 'columns-2', image: 'image', 'image-text': 'panels-top-left', embed: 'shapes', blank: 'square' };
+const kindIcon = (s) => (s._chart ? 'chart-column' : s._table ? 'table' : KIND_ICON[s.layout] || 'square');
+let newLayout = 'content';   // layout of the next slide the person adds
 // Starter text for a slide the person adds (shown on the slide, so it is Traditional Chinese).
 const LAYOUT_DEFAULTS = {
   title: { title: '簡報標題', subtitle: '副標題或作者' },
@@ -811,23 +855,44 @@ function startFlash(i) {
 // ---- status line (24px): where the view is, and a note of what the AI just did. No floating toasts. ----
 let statusTimer = null, statusHold = false;
 const numify = (html) => html.replace(/\d+(?:[:.\/]\d+)*/g, '<span class="num">$&</span>');
+const slItem = (icon, html, cls) => '<span class="sl-item' + (cls ? ' ' + cls : '') + '">' + ic(icon) + '<span class="sl-text">' + html + '</span></span>';
 function renderStatus() {
+  syncToolbar();
   if (statusHold) return;
   const el = $('statusLine');
   if (!el) return;
-  if (!slides.length) { el.innerHTML = '<span class="sl-text">尚無投影片</span>'; return; }
+  if (!slides.length) { el.innerHTML = slItem('layers', numify('0 頁')); return; }
   const th = themes[theme] || themes.light;
-  el.innerHTML = numify('<span class="sl-text">第 ' + (currentIndex + 1) + ' 頁，共 ' + slides.length + ' 頁</span>') + '<span class="sl-text num">' + esc(aspectRatio) + '</span><span class="sl-text">' + esc(th.label) + '</span>';
+  el.innerHTML = slItem('layers', numify((currentIndex + 1) + '/' + slides.length + ' 頁')) + slItem('fullscreen', '<span class="num">' + esc(aspectRatio) + '</span>') + slItem('palette', esc(th.label));
 }
 function setStatus(text, opts) {
   opts = opts || {};
   const el = $('statusLine');
   statusHold = true;
-  el.innerHTML = '<span class="sl-note' + (opts.bad ? ' sl-bad' : '') + '">' + (opts.ai ? '<i class="sl-sq"></i>' : '') + '<span class="sl-text">' + numify(esc(text)) + '</span></span>' + (opts.undo ? '<button class="btn btn-bare" id="statusUndo">復原</button>' : '');
+  el.innerHTML = '<span class="sl-note' + (opts.bad ? ' sl-bad' : '') + '">' + (opts.ai ? '<i class="sl-sq"></i>' : '') + (opts.bad ? ic('circle-alert') : '') + '<span class="sl-text">' + numify(esc(text)) + '</span></span>' + (opts.undo ? '<button class="sl-undo" id="statusUndo" title="復原" aria-label="復原">' + ic('undo-2') + '<span>復原</span></button>' : '');
   const u = el.querySelector('#statusUndo');
   if (u) u.addEventListener('click', () => { statusHold = false; clearTimeout(statusTimer); renderStatus(); opts.undo(); });
   clearTimeout(statusTimer);
   statusTimer = setTimeout(() => { statusHold = false; renderStatus(); }, opts.undo ? 6000 : 4000);
+}
+
+// Keep the tool row's readouts in step with the deck (no state of its own).
+function syncToolbar() {
+  const n = slides.length;
+  const ro = $('slideReadout');
+  if (ro) ro.innerHTML = n ? '<span>' + (currentIndex + 1) + '</span><span class="of">/' + n + '</span>' : '<span class="of">0</span>';
+  const pv = $('prevSlideBtn'), nx = $('nextSlideBtn');
+  if (pv) pv.disabled = n === 0 || currentIndex <= 0;
+  if (nx) nx.disabled = n === 0 || currentIndex >= n - 1;
+  const rb = $('ratioBtn');
+  if (rb) { rb.textContent = aspectRatio; rb.title = '畫面比例：' + aspectRatio; }
+  const th = themes[theme] || themes.light;
+  const tb = $('themeBtn');
+  if (tb) tb.title = '主題：' + th.label;
+  const li = $('layoutIcon');
+  if (li) li.innerHTML = ic(KIND_ICON[newLayout] || 'list');
+  const lb = $('layoutBtn');
+  if (lb) lb.title = '新投影片的版面：' + (LAYOUT_ZH[newLayout] || newLayout);
 }
 
 // ---- thumbnails ----
@@ -839,7 +904,7 @@ function scaleThumbs() {
   });
 }
 function thumbHTML(s, i) {
-  return `<span class="slide-thumb-num mark-hl">${i + 1}</span><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div><button class="slide-thumb-delete" title="刪除這一頁" aria-label="刪除第 ${i + 1} 頁">${ICONS.x}</button></div>`;
+  return `<div class="slide-thumb-side"><span class="slide-thumb-num mark-hl">${i + 1}</span>${ic(kindIcon(s), 'slide-thumb-kind')}</div><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div><button class="slide-thumb-delete" title="刪除這一頁" aria-label="刪除第 ${i + 1} 頁">${ic('x')}</button></div>`;
 }
 function renderThumbnails() {
   const listEl = $('slideList');
@@ -917,14 +982,13 @@ function renderCanvas() {
   fitContent(wrap);
 }
 function emptyStateHTML() {
-  return '<p>在這裡和 AI 一起做簡報：可以自己動手編輯，也可以請 AI 排版。</p>' +
+  return '<div class="empty-tile">' + ic('presentation') + '</div>' +
+    '<p class="empty-line">和 AI 一起做簡報</p>' +
     '<p class="ex">「幫我把這篇論文做成八頁簡報」</p>' +
-    '<p class="ex">「做一份產品發表的簡報，用深色主題」</p>';
+    '<p class="ex">「做一份深色主題的產品簡報」</p>';
 }
 function render() {
   applyAspectCss();
-  $('themeSelect').value = theme;
-  $('ratioSelect').value = aspectRatio;
   const empty = slides.length === 0;
   document.body.classList.toggle('is-empty', empty);
   renderThumbnails();
@@ -1022,11 +1086,12 @@ function renderEditPanel() {
   const c = slide.content || {};
   const special = slide._chart || slide._table;
   const opt = (map, cur) => Object.keys(map).map((k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + map[k] + '</option>').join('');
-  let html = '<div class="edit-head"><div class="edit-head-title">第 <span class="num">' + (currentIndex + 1) + '</span> 頁</div><span class="tag">' + esc(kindZh(slide)) + '</span></div><div class="edit-actions">' +
-    '<button class="btn btn-bare" id="editUp" title="往前移一頁"' + (currentIndex === 0 ? ' disabled' : '') + '>上移</button>' +
-    '<button class="btn btn-bare" id="editDown" title="往後移一頁"' + (currentIndex === slides.length - 1 ? ' disabled' : '') + '>下移</button>' +
-    '<button class="btn btn-bare" id="editDup" title="複製這一頁">複製</button>' +
-    '<button class="btn btn-bare danger" id="editDel" title="刪除這一頁">刪除</button></div>';
+  const ib = (id, icon, title, extra, dis) => '<button class="ib' + (extra ? ' ' + extra : '') + '" id="' + id + '" title="' + title + '" aria-label="' + title + '"' + (dis ? ' disabled' : '') + '>' + ic(icon) + '</button>';
+  let html = '<div class="edit-head"><div class="edit-head-title">第 <span class="num">' + (currentIndex + 1) + '</span> 頁</div><span class="tag">' + ic(kindIcon(slide)) + esc(kindZh(slide)) + '</span></div><div class="edit-actions">' +
+    ib('editUp', 'chevron-up', '往前移一頁', '', currentIndex === 0) +
+    ib('editDown', 'chevron-down', '往後移一頁', '', currentIndex === slides.length - 1) +
+    ib('editDup', 'copy', '複製這一頁') +
+    ib('editDel', 'trash-2', '刪除這一頁', 'danger') + '</div>';
   html += field('版面', '<select class="edit-input" id="editLayout"' + (special ? ' disabled' : '') + '>' + (special ? '<option>' + (slide._chart ? '圖表' : '表格') + '</option>' : opt(LAYOUT_ZH, slide.layout)) + '</select>');
   if (slide.layout !== 'blank') html += inputField('標題', 'editTitle', c.title || '', '投影片標題');
   if (slide._chart) {
@@ -1234,54 +1299,94 @@ function newPresentation() {
   render(); saveNow();
   notify('newPresentation', 'User cleared the deck and started a new empty presentation.', {});
 }
-$('newBtn').addEventListener('click', () => {
+function actNew() {
   if (slides.length === 0) return;
   showConfirm('新簡報', '目前的投影片會被捨棄，需要的話請先儲存。', newPresentation);
-});
-$('addSlideBtn').addEventListener('click', () => userAdd($('layoutSelect').value));
-$('themeSelect').addEventListener('change', (e) => {
-  const from = theme; theme = e.target.value;
+}
+$('addSlideBtn').addEventListener('click', () => userAdd(newLayout));
+function chooseTheme(next) {
+  if (next === theme) return;
+  const from = theme; theme = next;
   clearAiPoint();
   render(); scheduleSave();
   notify('setTheme', `User changed the theme from ${from} to ${theme}.`, { from, to: theme });
-});
-$('ratioSelect').addEventListener('change', (e) => {
-  const from = aspectRatio; aspectRatio = e.target.value;
+}
+function chooseRatio(next) {
+  if (next === aspectRatio) return;
+  const from = aspectRatio; aspectRatio = next;
   render(); scheduleSave();
   notify('setAspectRatio', `User changed the aspect ratio from ${from} to ${aspectRatio}.`, { from, to: aspectRatio });
-});
+}
+$('prevSlideBtn').addEventListener('click', () => { if (currentIndex > 0) selectSlide(currentIndex - 1, { user: true }); });
+$('nextSlideBtn').addEventListener('click', () => { if (currentIndex < slides.length - 1) selectSlide(currentIndex + 1, { user: true }); });
 $('editToggleBtn').addEventListener('click', () => {
   const open = document.body.classList.toggle('edit-open');
   $('editToggleBtn').setAttribute('aria-pressed', open ? 'true' : 'false');
 });
 $('readingBtn').addEventListener('click', () => { if (slides.length) userEnterReading(); else setStatus('請先新增一頁投影片', { bad: true }); });
 $('presentBtn').addEventListener('click', startPresentation);
-$('pdfBtn').addEventListener('click', exportPDF);
-$('htmlBtn').addEventListener('click', downloadHTML);
-$('saveBtn').addEventListener('click', () => {
+function actSave() {
   const entry = librarySave();
   if (!entry) { setStatus('目前沒有可儲存的內容', { bad: true }); return; }
   setStatus(`已儲存「${entry.name}」到簡報庫`);
   notify('saveToLibrary', `User saved the deck "${entry.name}" (${entry.slideCount} slides) to the library, id ${entry.id}.`, { id: entry.id });
-});
-$('libraryBtn').addEventListener('click', () => { const p = $('libraryPanel'); p.classList.toggle('open'); if (p.classList.contains('open')) renderLibraryPanel(); });
+}
+$('saveBtn').addEventListener('click', actSave);
+function actLibrary() { const p = $('libraryPanel'); p.classList.toggle('open'); if (p.classList.contains('open')) renderLibraryPanel(); }
+$('libraryBtn').addEventListener('click', actLibrary);
 $('libraryCloseBtn').addEventListener('click', () => $('libraryPanel').classList.remove('open'));
 $('librarySaveBtn').addEventListener('click', () => { const e = librarySave(); if (e) { renderLibraryPanel(); notify('saveToLibrary', `User saved the deck "${e.name}" to the library, id ${e.id}.`, { id: e.id }); } else setStatus('目前沒有可儲存的內容', { bad: true }); });
 document.addEventListener('click', (e) => {
-  if (e.target.closest('#emptyState') && e.target.closest('#emptyAddBtn')) userAdd($('layoutSelect').value);
+  if (e.target.closest('#emptyState') && e.target.closest('#emptyAddBtn')) userAdd(newLayout);
 });
 
-// ---- overflow menu (small panel sizes) ----
-(function wireMore() {
-  const btn = $('moreBtn'), menu = $('moreMenu');
-  const items = [['presentBtn', '播放'], ['saveBtn', '儲存'], ['pdfBtn', '列印'], ['htmlBtn', '匯出'], ['libraryBtn', '簡報庫'], ['newBtn', '新簡報']];
-  menu.innerHTML = items.map(([id, label]) => '<button class="menu-item" role="menuitem" data-target="' + id + '">' + label + '</button>').join('');
-  const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
-  btn.addEventListener('click', (e) => { e.stopPropagation(); const open = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); });
-  menu.addEventListener('click', (e) => { const it = e.target.closest('.menu-item'); if (!it) return; close(); $(it.dataset.target).click(); });
-  document.addEventListener('click', (e) => { if (!e.target.closest('#moreMenu') && !e.target.closest('#moreBtn')) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+// ---- popover menus: layout of the next slide, theme, ratio, and the rarely used actions ----
+const pop = (function wirePop() {
+  const menu = $('popMenu');
+  let anchor = null;
+  const close = () => { menu.classList.remove('open'); if (anchor) { anchor.setAttribute('aria-expanded', 'false'); anchor = null; } };
+  function open(btn, rows) {
+    if (anchor === btn) { close(); return; }
+    close();
+    anchor = btn; btn.setAttribute('aria-expanded', 'true');
+    menu.innerHTML = rows.map((r, i) => r === '-' ? '<div class="pop-sep" role="separator"></div>'
+      : '<button class="pop-row" role="' + (r.checked !== undefined ? 'menuitemradio' : 'menuitem') + '"' + (r.checked !== undefined ? ' aria-checked="' + (r.checked ? 'true' : 'false') + '"' : '') + ' data-i="' + i + '">' + (r.swatch || (r.icon ? ic(r.icon) : '')) + '<span>' + esc(r.label) + '</span>' + (r.checked ? '<span class="val">' + ic('check') + '</span>' : r.value ? '<span class="val num">' + esc(r.value) + '</span>' : '') + '</button>').join('');
+    menu.classList.add('open');
+    const b = btn.getBoundingClientRect(), w = menu.offsetWidth, h = menu.offsetHeight;
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, b.left)) + 'px';
+    menu.style.top = (b.bottom + 4 + h > window.innerHeight - 4 ? Math.max(4, b.top - h - 4) : b.bottom + 4) + 'px';
+    menu.onclick = (e) => { const row = e.target.closest('.pop-row'); if (!row) return; const r = rows[Number(row.dataset.i)]; close(); if (r && r.run) r.run(); };
+    const first = menu.querySelector('[aria-checked="true"]') || menu.querySelector('.pop-row');
+    if (first && navigator.userActivation && navigator.userActivation.isActive) first.focus();
+  }
+  menu.addEventListener('keydown', (e) => {
+    const rowsEl = [...menu.querySelectorAll('.pop-row')], i = rowsEl.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); rowsEl[(i + 1) % rowsEl.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); rowsEl[(i - 1 + rowsEl.length) % rowsEl.length].focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#popMenu') && !e.target.closest('[aria-haspopup="menu"]')) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('open')) { const a = anchor; close(); if (a) a.focus(); } });
+  window.addEventListener('resize', close);
+  return { open, close };
 })();
+$('layoutBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('layoutBtn'), LAYOUTS.map((k) => ({ icon: KIND_ICON[k], label: LAYOUT_ZH[k], checked: k === newLayout, run: () => { newLayout = k; syncToolbar(); } }))); });
+$('themeBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('themeBtn'), THEME_NAMES.map((k) => { const t = themes[k]; return { swatch: '<span class="swatch" style="background:' + t.bg + '"><i style="background:' + t.accent + '"></i></span>', label: t.label, checked: k === theme, run: () => chooseTheme(k) }; })); });
+$('ratioBtn').addEventListener('click', (e) => { e.stopPropagation(); pop.open($('ratioBtn'), RATIO_NAMES.map((k) => ({ icon: 'fullscreen', label: k, checked: k === aspectRatio, run: () => chooseRatio(k) }))); });
+$('moreBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const hidden = (id) => $(id).offsetParent === null;
+  const rows = [];
+  if (hidden('readingBtn')) rows.push({ icon: 'eye', label: '閱讀', run: () => $('readingBtn').click() });
+  if (hidden('presentBtn')) rows.push({ icon: 'play', label: '播放', run: () => $('presentBtn').click() });
+  if (hidden('saveBtn')) rows.push({ icon: 'save', label: '儲存', run: actSave });
+  if (hidden('libraryBtn')) rows.push({ icon: 'library', label: '簡報庫', run: actLibrary });
+  if (rows.length) rows.push('-');
+  rows.push({ icon: 'file-down', label: '列印或存成 PDF', run: exportPDF });
+  rows.push({ icon: 'download', label: '匯出 HTML', run: downloadHTML });
+  rows.push('-');
+  rows.push({ icon: 'rotate-ccw', label: '新簡報', run: actNew });
+  pop.open($('moreBtn'), rows);
+});
 
 // ---- keyboard (editor) ----
 document.addEventListener('keydown', (e) => {
@@ -1434,13 +1539,13 @@ function fmtDate(iso) {
 function renderLibraryPanel() {
   const list = $('libraryList');
   const lib = loadLibrary();
-  if (!lib.length) { list.innerHTML = '<div class="library-empty">還沒有儲存的簡報。</div>'; return; }
+  if (!lib.length) { list.innerHTML = '<div class="library-empty">' + ic('presentation') + '<span>還沒有儲存的簡報</span></div>'; return; }
   list.innerHTML = '';
   lib.forEach((entry) => {
     const item = document.createElement('div');
     item.className = 'library-item';
     const th = themes[entry.theme];
-    item.innerHTML = '<div class="library-item-info" tabindex="0" role="button"><div class="library-item-title">' + esc(entry.name === 'Untitled' ? '未命名簡報' : entry.name) + '</div><div class="library-item-meta"><span class="num">' + esc(fmtDate(entry.date)) + '</span><span><span class="num">' + (Number(entry.slideCount) || 0) + '</span> 頁</span><span>' + esc(th ? th.label : entry.theme) + '</span><span class="num">' + esc(entry.aspectRatio) + '</span></div></div><button class="btn btn-bare library-item-open" aria-label="開啟 ' + esc(entry.name) + '">開啟</button><button class="btn btn-bare danger library-item-delete" aria-label="刪除 ' + esc(entry.name) + '">刪除</button>';
+    item.innerHTML = ic('presentation') + '<div class="library-item-info" tabindex="0" role="button" title="開啟這份簡報"><div class="library-item-title">' + esc(entry.name === 'Untitled' ? '未命名簡報' : entry.name) + '</div><div class="library-item-meta"><span>' + ic('layers') + '<span class="num">' + (Number(entry.slideCount) || 0) + '</span></span><span class="num">' + esc(entry.aspectRatio) + '</span><span>' + ic('clock') + '<span class="num">' + esc(fmtDate(entry.date)) + '</span></span></div></div><button class="ib library-item-open" title="開啟" aria-label="開啟 ' + esc(entry.name) + '">' + ic('folder-open') + '</button><button class="ib danger library-item-delete" title="刪除" aria-label="刪除 ' + esc(entry.name) + '">' + ic('trash-2') + '</button>';
     const open = () => {
       applyLibraryEntry(entry);
       render(); saveNow();

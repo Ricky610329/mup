@@ -3,8 +3,10 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', theme);
   localStorage.setItem('mup-theme', theme);
   const btn = document.getElementById('themeToggleBtn');
-  btn.textContent = theme === 'dark' ? '淺色' : '深色';
-  btn.title = theme === 'dark' ? '切換為淺色模式' : '切換為深色模式';
+  const label = theme === 'dark' ? '切換為淺色模式' : '切換為深色模式';
+  btn.innerHTML = uiIcon(theme === 'dark' ? 'sun' : 'moon'); // the icon shows the mode the button switches to
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
 }
 applyTheme(localStorage.getItem('mup-theme') || 'light');
 document.getElementById('themeToggleBtn').addEventListener('click', () => {
@@ -65,7 +67,10 @@ function addEventBadge(label, text, kind) {
   const badge = document.createElement('div');
   const isError = kind === 'error';
   badge.className = isError ? 'event-badge error' : 'event-badge';
-  badge.textContent = label ? `${label}：${text}` : String(text);
+  const message = document.createElement('span');
+  message.textContent = label ? `${label}：${text}` : String(text);
+  badge.innerHTML = uiIcon(isError ? 'circle-alert' : 'info');
+  badge.appendChild(message);
   eventBadges.appendChild(badge);
   setTimeout(() => badge.remove(), isError ? 6000 : 4000);
 }
@@ -279,7 +284,7 @@ function syncLayoutButton() {
   const btn = document.getElementById('autoLayoutBtn');
   if (!btn) return;
   const auto = layoutMode === 'auto';
-  btn.classList.toggle('selected', auto);
+  btn.classList.toggle('active', auto);
   btn.setAttribute('aria-pressed', String(auto));
   btn.title = auto ? '目前由系統自動排列；拖曳或調整面板後會改為手動' : '恢復自動排列，面板會自動鋪滿畫面';
 }
@@ -549,6 +554,7 @@ function markPanelOperated(mupId, on) {
     if (s.timer) { clearTimeout(s.timer); s.timer = null; }
     if (s.count === 0) s.since = Date.now();
     s.count++;
+    if (maximizedId && maximizedId !== mupId) setPanelMaximized(maximizedId, false); // the panel the AI works on must not be hidden behind this one
     applyOperatedClass(mupId, true);
     ensurePanelVisible(mupId);
     return;
@@ -662,9 +668,11 @@ function createPanelWidget(mupId, html, manifest) {
   el.innerHTML = `
     <div class="grid-stack-item-content">
       <div class="mup-card-header">
+        ${panelTile(mupId, 24)}
         <span class="mup-name" title="點擊重新命名">${escapeHtml(displayName)}</span>
         <span class="mup-header-spacer"></span>
-        <button class="mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="關閉面板" aria-label="關閉面板"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        <button class="icon-btn sm mup-max-btn" title="放大面板" aria-label="放大面板">${uiIcon('maximize-2')}</button>
+        <button class="icon-btn sm mup-close-btn" data-mup-id="${escapeHtml(mupId)}" title="關閉面板" aria-label="關閉面板">${uiIcon('x')}</button>
       </div>
       <div class="mup-card-body"${manifest.darkMode ? ' data-dark-mode' : ''}>
         <iframe title="${escapeHtml(displayName)}" sandbox="allow-scripts allow-same-origin allow-popups allow-downloads"${allowAttr}></iframe>
@@ -676,6 +684,13 @@ function createPanelWidget(mupId, html, manifest) {
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     removeMup(mupId, el);
+  });
+
+  const maxBtn = el.querySelector('.mup-max-btn');
+  maxBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+  maxBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setPanelMaximized(mupId, maximizedId !== mupId);
   });
 
   const nameEl = el.querySelector('.mup-name');
@@ -896,6 +911,7 @@ function removeMup(mupId, widgetEl) {
   mups.get(mupId)?.port?.close();
   mups.delete(mupId);
   _savedSlots.delete(mupId);
+  if (maximizedId === mupId) maximizedId = null;
   const at = _panelOrder.indexOf(mupId);
   if (at >= 0) _panelOrder.splice(at, 1);
   // The others re-flow into the space. An arrangement belongs to the panels in it: with none left, automatic returns.
@@ -911,19 +927,64 @@ function removeMup(mupId, widgetEl) {
   updateEmptyState();
 }
 
+// ---- Maximise: one panel can cover the canvas; the arrangement underneath is not touched ----
+let maximizedId = null;
+
+// The canvas box (inside its padding) in viewport coordinates: the maximised panel is fixed to it.
+function placeMaximized() {
+  if (!maximizedId) return;
+  const item = findWidget(maximizedId);
+  const content = item && item.querySelector('.grid-stack-item-content');
+  if (!content) return;
+  const d = document.getElementById('dashboard');
+  const r = d.getBoundingClientRect();
+  const cs = getComputedStyle(d);
+  const pl = parseFloat(cs.paddingLeft), pt = parseFloat(cs.paddingTop);
+  const w = d.clientWidth - pl - parseFloat(cs.paddingRight);
+  const h = d.clientHeight - pt - parseFloat(cs.paddingBottom);
+  Object.assign(content.style, { position: 'fixed', inset: 'auto', margin: '0', left: (r.left + pl) + 'px', top: (r.top + pt) + 'px', width: w + 'px', height: h + 'px' });
+}
+
+function setPanelMaximized(mupId, on) {
+  if (on && maximizedId && maximizedId !== mupId) setPanelMaximized(maximizedId, false);
+  const item = findWidget(mupId);
+  if (!item) { if (!on && maximizedId === mupId) maximizedId = null; return; }
+  const content = item.querySelector('.grid-stack-item-content');
+  item.classList.toggle('mup-max', on);
+  if (on) {
+    maximizedId = mupId;
+    placeMaximized();
+  } else {
+    if (maximizedId === mupId) maximizedId = null;
+    if (content) for (const p of ['position', 'inset', 'margin', 'left', 'top', 'width', 'height']) content.style.removeProperty(p);
+  }
+  try { grid.movable(item, !on); grid.resizable(item, !on); } catch {}
+  const btn = item.querySelector('.mup-max-btn');
+  if (btn) {
+    const label = on ? '還原面板大小' : '放大面板';
+    btn.innerHTML = uiIcon(on ? 'minimize-2' : 'maximize-2');
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+  }
+}
+
+if (typeof ResizeObserver === 'function') new ResizeObserver(placeMaximized).observe(document.getElementById('dashboard'));
+window.addEventListener('resize', placeMaximized);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && maximizedId && !libOpen) setPanelMaximized(maximizedId, false); });
+
 // ---- Workspace Name ----
 const headerTitle = document.getElementById('headerTitle');
 let workspaceName = '';
 
 function setWorkspaceName(name) {
   workspaceName = name || '';
-  if (headerTitle) headerTitle.textContent = workspaceName || 'MUP 工作區';
+  if (headerTitle) headerTitle.textContent = workspaceName || '工作區';
   document.title = workspaceName ? `${workspaceName} - MUP` : 'MUP 面板';
 }
 
 if (headerTitle) {
   headerTitle.addEventListener('click', () => {
-    inlineRename(headerTitle, workspaceName || 'MUP 工作區', (name) => {
+    inlineRename(headerTitle, workspaceName || '工作區', (name) => {
       setWorkspaceName(name);
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: "rename-workspace", name }));

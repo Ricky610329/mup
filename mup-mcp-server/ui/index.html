@@ -16,16 +16,18 @@
 <div class="loading-bar" id="loadingBar"></div>
 
 <header class="header">
-  <span class="header-title" id="headerTitle" title="點擊重新命名工作區">MUP 工作區</span>
-  <button class="btn" id="chatToggleBtn" title="顯示或隱藏對話" aria-pressed="true">對話</button>
+  <span class="brand" title="MUP">MUP</span>
+  <span class="header-title" id="headerTitle" title="點擊重新命名工作區">工作區</span>
+  <button class="icon-btn active" id="chatToggleBtn" title="隱藏對話" aria-label="顯示或隱藏對話" aria-pressed="true"><span data-icon="panel-left"></span></button>
   <div class="header-spacer"></div>
   <div class="ai-chip" id="aiChip" role="status" aria-live="polite"><span class="mark-sq blink"></span><span class="ai-chip-text" id="aiChipText">AI 正在處理</span></div>
   <div class="header-spacer"></div>
-  <button class="btn selected" id="autoLayoutBtn" title="目前由系統自動排列；拖曳或調整面板後會改為手動" aria-pressed="true">自動排列</button>
-  <button class="btn" id="libToggleBtn" title="面板資料庫" aria-expanded="false" aria-controls="libDrawer"><span>面板</span><span class="count" id="libCount">0</span></button>
-  <span class="save-indicator" id="saveIndicator">已儲存</span>
-  <button class="btn bare" id="flushSaveBtn" title="立即儲存">儲存</button>
-  <button class="btn bare" id="themeToggleBtn" title="切換為深色模式">深色</button>
+  <button class="icon-btn active" id="autoLayoutBtn" title="目前由系統自動排列；拖曳或調整面板後會改為手動" aria-label="自動排列" aria-pressed="true"><span data-icon="layout-grid"></span></button>
+  <button class="btn" id="libToggleBtn" title="面板庫" aria-label="面板庫" aria-expanded="false" aria-controls="libDrawer"><span data-icon="library"></span><span>面板庫</span><span class="count-badge" id="libCount">0</span></button>
+  <span class="header-sep"></span>
+  <span class="save-indicator" id="saveIndicator" title="已儲存"><span data-icon="check"></span></span>
+  <button class="icon-btn" id="flushSaveBtn" title="立即儲存" aria-label="立即儲存"><span data-icon="save"></span></button>
+  <button class="icon-btn" id="themeToggleBtn" title="切換為深色模式" aria-label="切換為深色模式"><span data-icon="moon"></span></button>
   <div class="status-sq connecting" id="statusDot" title="連線中"></div>
 </header>
 
@@ -35,7 +37,7 @@
   <main class="dashboard" id="dashboard">
     <div class="empty-state" id="emptyState"></div>
     <div class="grid-stack" id="grid"></div>
-    <aside class="lib-drawer" id="libDrawer" aria-label="面板資料庫"></aside>
+    <aside class="lib-drawer" id="libDrawer" aria-label="面板庫"></aside>
   </main>
 </div>
 
@@ -44,6 +46,7 @@
 <script src="/vendor/purify.min.js"></script>
 <script src="/mup-sdk.js"></script>
 <script src="/layout.js"></script>
+<script src="/icons.js"></script>
 <script src="/app.js"></script>
 <script src="/manager.js"></script>
 <script src="/chat.js"></script>

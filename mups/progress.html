@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>進度</title>
+  <title>進度追蹤</title>
 
   <script type="application/mup-manifest">
   {
-    "name": "進度",
+    "name": "進度追蹤",
     "description": "Live task/step tracker. Use it to show the user a multi-step job as it happens: add the steps (addTasks), then move each one through waiting -> running -> completed (or failed, with a reason) using updateTask. Each task has a taskId, a name, a status (waiting | running | completed | failed), progress 0-100 and an optional detail line. An overall progress bar summarises everything. The user can remove tasks or clear the list; those actions are reported back to you. State is kept in the browser between sessions.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3, "maxWidth": 4, "maxHeight": 3 },
     "darkMode": true,
@@ -101,24 +101,57 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #F4F5F3; --surface: #FFFFFF;
-      --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
-      --line: #D8DCE0; --line-strong: #AEB6C0;
-      --mark: #FFD84A; --mark-ink: #6B5200;
-      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
-      --radius: 4px; --radius-case: 6px;
+      --paper: #EEF0EE;
+      --surface: #FFFFFF;
+      --surface-2: #F6F7F6;
+      --ink: #17202C;
+      --ink-2: #4B5563;
+      --ink-3: #8B94A1;
+      --line: #DADEE2;
+      --line-strong: #AEB6C0;
+      --mark: #FFD84A;
+      --mark-ink: #6B5200;
+      --ok: #2F7D5C;   --ok-tint: #E4F1EB;
+      --warn: #A9650F; --warn-tint: #F6ECDD;
+      --bad: #BE3B30;  --bad-tint: #F7E4E2;
+      --radius: 6px;
+      --radius-case: 10px;
+      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
+      --float: 0 10px 28px rgba(15, 23, 32, .16);
+      --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
+      --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
+      --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
+      --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
       --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
       --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
     }
     body.dark {
-      --paper: #12161C; --surface: #1A2028;
-      --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
-      --line: #2C3440; --line-strong: #46505E;
-      --mark: #FFD84A; --mark-ink: #FFE9A0;
-      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
+      --paper: #0F1318;
+      --surface: #1A2028;
+      --surface-2: #212833;
+      --ink: #E9EDF2;
+      --ink-2: #A8B1BD;
+      --ink-3: #6E7886;
+      --line: #2C3440;
+      --line-strong: #46505E;
+      --mark: #FFD84A;
+      --mark-ink: #FFE9A0;
+      --ok: #58B58D;   --ok-tint: #1D3A30;
+      --warn: #E0A04A; --warn-tint: #3A2E1B;
+      --bad: #EB6B5E;  --bad-tint: #3D2422;
+      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+      --float: 0 10px 28px rgba(0, 0, 0, .5);
+      --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
+      --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
+      --fam-sound: #E89470; --fam-sound-tint: #3B261D;
+      --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
       --mh: 2px;
     }
+
+    .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .ic.s { width: 14px; height: 14px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
 
     html, body { height: 100%; }
     body {
@@ -126,59 +159,109 @@
       background: var(--surface); color: var(--ink);
       display: flex; flex-direction: column; overflow: hidden;
     }
-    button { font: inherit; color: inherit; }
-    button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+    button, input { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
-    /* Tool row: only when there is something to act on */
-    .toolrow { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+    /* Tool row: 40px, main action first, icon groups, hairlines between groups, rare actions in the ellipsis menu */
+    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); z-index: 10; }
     .toolrow[hidden] { display: none; }
-    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; white-space: nowrap; }
-    .btn:hover { border-color: var(--line-strong); }
+    .spacer { flex: 1; min-width: 0; }
+    .sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
+    .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
+    .btn.primary { padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
+    .btn.primary:hover:not(:disabled) { opacity: .88; }
+    .btn.word { padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+    .btn.word .ic { color: var(--ink-2); }
+    .btn.word:hover:not(:disabled) { border-color: var(--line-strong); }
+    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--ink-2); }
+    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: color-mix(in srgb, var(--line) 60%, transparent); color: var(--ink); }
+    .btn.icon.on, .btn.icon:active:not(:disabled) { background: var(--line); color: var(--ink); }
+    .btn:disabled { color: var(--ink-3); cursor: default; }
+    .btn.primary:disabled { opacity: .4; color: var(--surface); }
 
-    /* The overall reading */
-    .readout { flex-shrink: 0; padding: 10px 12px 10px; border-bottom: 1px solid var(--line); }
+    /* Menu: --surface, 1px --line, radius 10, --float; rows 32px */
+    .menu { position: absolute; right: 8px; top: 36px; min-width: 164px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
+    .menu[hidden] { display: none; }
+    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
+    .menu button .ic { color: var(--ink-2); }
+    .menu button:hover:not(:disabled) { background: var(--surface-2); }
+    .menu button.danger { color: var(--bad); }
+    .menu button.danger .ic { color: var(--bad); }
+    .menu button:disabled { color: var(--ink-3); cursor: default; }
+    .menu button:disabled .ic { color: var(--ink-3); }
+    .menu .mi-val { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+    .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
+
+    /* Badges and chips: rectangular, radius 6, 12px */
+    .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; flex: none; }
+    .badge .num { color: var(--ink); }
+
+    /* Empty state: the panel's icon on a family-tint tile, one line, one or two example requests */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
+    .e-tile { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--radius-case); background: var(--fam-plan-tint); color: var(--fam-plan); margin-bottom: 8px; }
+    .e-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
+    .e-line { font-size: 15px; line-height: 1.5; font-weight: 600; }
+    .e-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+    .e-line + .e-ex { margin-top: 4px; }
+    @media (max-height: 360px) { .e-tile { width: 48px; height: 48px; margin-bottom: 4px; } .e-tile .ic { width: 26px; height: 26px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
+
+    /* Status line: 26px, icons with numbers or short phrases; the AI's note carries a small --mark square */
+    .statusline { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+    .statusline .si { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+    .statusline .si .num { color: var(--ink); font-size: 13px; }
+    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .statusline .note { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+
+    /* Progress: counts in the tool row, the overall reading, one row per task */
+    .chips { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .cc { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); font-size: 12px; white-space: nowrap; }
+    .cc .num { color: var(--ink); font-size: 13px; }
+    .cc.ok { background: var(--ok-tint); border-color: transparent; color: var(--ok); } .cc.ok .num { color: var(--ok); }
+    .cc.bad { background: var(--bad-tint); border-color: transparent; color: var(--bad); } .cc.bad .num { color: var(--bad); }
+    .cc.wait { color: var(--ink-3); }
+
+    .readout { flex-shrink: 0; padding: 12px; border-bottom: 1px solid var(--line); }
     .readout[hidden] { display: none; }
     .ro-row { display: flex; align-items: flex-end; gap: 12px; }
-    .ro-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 36px; line-height: 1; font-weight: 600; min-width: 3ch; }
-    .ro-meta { display: flex; flex-direction: column; gap: 0; padding-bottom: 2px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--ink-2); }
-    .ro-meta .num { color: var(--ink); font-size: 15px; line-height: 18px; }
-    .ro-meta .bad { color: var(--bad); }
-    .readout.done .ro-pct { color: var(--ok); }
-    .bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
-    .bar i { display: block; height: 100%; width: 0; background: var(--ink); transition: width 300ms ease-out; }
-    .readout .bar { height: 6px; margin-top: 8px; }
+    .ro-pct { font-family: var(--font-num); font-variant-numeric: tabular-nums; font-size: 44px; line-height: 1; font-weight: 600; min-width: 3ch; }
+    .ro-frac { display: inline-flex; align-items: center; gap: 4px; padding-bottom: 4px; font-size: 15px; line-height: 20px; color: var(--ink-2); }
+    .ro-frac .num { color: var(--ink); }
+    .readout.done .ro-pct, .readout.done .ro-frac .ic { color: var(--ok); }
+    .bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
+    .bar i { display: block; height: 100%; width: 0; background: var(--ink); border-radius: 3px; transition: width 300ms ease-out; }
+    .readout .bar { margin-top: 10px; }
     .readout.done .bar i { background: var(--ok); }
 
     /* List: rows separated by hairlines */
     .task-list { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
     .task-list::-webkit-scrollbar { width: 6px; }
-    .task-list::-webkit-scrollbar-thumb { background: var(--line-strong); }
+    .task-list::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 3px; }
+    .empty-state { min-height: 100%; }
 
-    .task { position: relative; padding: 8px 12px 9px; border-bottom: 1px solid var(--line); }
+    .task { position: relative; padding: 10px 12px 11px; border-bottom: 1px solid var(--line); }
     .task.removing { opacity: 0; transition: opacity 160ms; }
-    .t-row { display: flex; align-items: baseline; gap: 10px; }
+    .t-row { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+    .st { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; height: 22px; min-width: 56px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink); font-size: 12px; white-space: nowrap; }
+    .task.waiting .st { color: var(--ink-3); }
+    .task.completed .st { background: var(--ok-tint); color: var(--ok); }
+    .task.failed .st { background: var(--bad-tint); color: var(--bad); }
     .t-name { flex: 1; min-width: 0; font-size: 13px; line-height: 20px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: break-word; overflow-wrap: anywhere; }
     .task.running .t-name { font-weight: 600; }
     .task.waiting .t-name { color: var(--ink-2); }
-    .t-status { flex-shrink: 0; display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
-    .t-status i { width: 8px; height: 8px; background: var(--ink-3); flex-shrink: 0; }
-    .task.running .t-status { color: var(--ink); } .task.running .t-status i { background: var(--ink); }
-    .task.completed .t-status { color: var(--ok); } .task.completed .t-status i { background: var(--ok); }
-    .task.failed .t-status { color: var(--bad); } .task.failed .t-status i { background: var(--bad); }
-    .t-pct { flex-shrink: 0; min-width: 4ch; text-align: right; font-size: 13px; color: var(--ink-2); }
+    .t-pct { flex-shrink: 0; min-width: 4ch; text-align: right; font-size: 13px; line-height: 22px; color: var(--ink-2); }
     .task.running .t-pct { color: var(--ink); }
     .task.completed .t-pct { color: var(--ok); }
     .task.failed .t-pct { color: var(--bad); }
-    .t-del { width: 20px; height: 20px; flex-shrink: 0; align-self: center; margin: -2px -4px -2px 0; padding: 0; border: none; background: transparent; color: var(--ink-3); cursor: pointer; visibility: hidden; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); }
-    .t-del svg { width: 12px; height: 12px; }
+    .t-del { width: 24px; height: 24px; margin: 0 -4px 0 0; visibility: hidden; }
+    .t-del .ic { width: 14px; height: 14px; }
     .task:hover .t-del, .t-del:focus-visible { visibility: visible; }
-    .t-del:hover { color: var(--bad); }
-    .task .bar { margin-top: 4px; }
+    .t-del:hover:not(:disabled) { color: var(--bad); }
+    .task .bar { margin-top: 8px; }
     .task.completed .bar i { background: var(--ok); }
     .task.failed .bar i { background: var(--bad); }
     .task.waiting .bar i { background: var(--ink-3); }
-    .t-detail { margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .t-detail { margin-top: 6px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .t-detail:empty { display: none; }
     .task.failed .t-detail { color: var(--bad); }
     @media (hover: none) { .t-del { visibility: visible; } }
@@ -190,6 +273,7 @@
       background-repeat: no-repeat; background-position: left bottom; background-size: 0% var(--mh);
       animation: markText 2.8s linear forwards;
     }
+    body:not(.dark) .t-txt.ai-mark { color: #17202C; }
     @keyframes markText {
       0% { background-size: 0% var(--mh); --ma: 1; }
       8.6% { background-size: 100% var(--mh); --ma: 1; }
@@ -199,47 +283,44 @@
     @keyframes markTextStill { 0%, 99% { background-size: 100% var(--mh); --ma: 1; } 100% { background-size: 100% var(--mh); --ma: 0; } }
     @media (prefers-reduced-motion: reduce) { .t-txt.ai-mark { animation: markTextStill 2.8s steps(1, end) forwards; } }
 
-    /* Empty state */
-    .empty-state { padding: 16px; }
-    .empty-state .e-line { font-size: 13px; line-height: 1.6; color: var(--ink); }
-    .empty-state .e-ex { font-size: 13px; line-height: 1.6; color: var(--ink-2); }
-    .empty-state .e-line + .e-ex { margin-top: 8px; }
-
-    /* Status line */
-    .statusline { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
-    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-
     /* Smallest size: the reading stays large, rows shrink to one line */
-    @media (max-height: 380px) {
-      .readout { padding: 6px 12px 7px; }
-      .ro-pct { font-size: 28px; }
-      .readout .bar { margin-top: 5px; height: 5px; }
-      .task { padding: 4px 12px 5px; }
+    @media (max-height: 400px) {
+      .readout { padding: 8px 12px 9px; }
+      .ro-pct { font-size: 32px; }
+      .ro-frac { padding-bottom: 2px; }
+      .readout .bar { margin-top: 6px; }
+      .task { padding: 6px 12px 7px; }
+      .task .bar { margin-top: 5px; }
       .t-detail { display: none; }
       .t-name { -webkit-line-clamp: 1; }
-      .empty-state .e-ex { display: none; }
     }
+    @media (max-width: 340px) { .cc.wait { display: none; } }
   </style>
 </head>
 <body>
   <div class="toolrow" id="toolRow" hidden>
-    <button class="btn" id="btnClear" title="移除所有任務">清除全部</button>
+    <div class="chips" id="counts"></div>
+    <span class="spacer"></span>
+    <button class="btn icon" id="btnMore" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <div class="menu" id="menu" role="menu" hidden>
+      <button class="danger" id="btnClear" role="menuitem" title="移除所有任務"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>清除全部</span></button>
+    </div>
   </div>
 
   <div class="readout" id="footer" hidden>
     <div class="ro-row">
-      <span class="ro-pct" id="overallPercent">0%</span>
-      <span class="ro-meta"><span>整體進度</span><span class="num" id="overallCount"></span></span>
+      <span class="ro-pct" id="overallPercent" title="整體進度">0%</span>
+      <span class="ro-frac" id="overallCount" title="已完成 / 全部"></span>
     </div>
     <div class="bar"><i id="overallBar"></i></div>
   </div>
 
   <div class="task-list" id="taskList">
     <div class="empty-state" id="emptyState">
-      <div class="e-line">把一項工作拆成步驟，進度會一步步顯示在這裡。</div>
+      <div class="e-tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg></div>
+      <div class="e-line">追蹤每一步的進度</div>
       <div class="e-ex">「幫我追蹤部署的五個步驟」</div>
-      <div class="e-ex">「列出論文寫作的每個階段，隨進度更新」</div>
+      <div class="e-ex">「列出論文寫作的每個階段」</div>
     </div>
   </div>
 
@@ -254,7 +335,18 @@
       completed: 'completed', complete: 'completed', done: 'completed', finished: 'completed', success: 'completed', succeeded: 'completed', ok: 'completed',
       failed: 'failed', fail: 'failed', failure: 'failed', error: 'failed', errored: 'failed', aborted: 'failed', cancelled: 'failed', canceled: 'failed'
     };
-    const X_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    // Lucide icons (docs/icons/icons.json), inlined
+    const ICON = {
+      'x': '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
+      'circle-check': '<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>',
+      'loader-circle': '<path d="M21 12a9 9 0 1 1-6.219-8.56"/>',
+      'circle': '<circle cx="12" cy="12" r="10"/>',
+      'circle-alert': '<circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/>',
+      'list-checks': '<path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/>'
+    };
+    const ic = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
+    const STATUS_ICON = { waiting: 'circle', running: 'loader-circle', completed: 'circle-check', failed: 'circle-alert' };
+    const STATUS_CHIP = { waiting: '等待', running: '進行', completed: '完成', failed: '失敗' };
 
     const tasks = new Map();   // taskId -> { name, progress, status, detail }
     let nextAuto = 1;
@@ -355,7 +447,7 @@
     function render(flashIds) {
       const list = $('taskList');
       const c = counts();
-      $('emptyState').style.display = c.total ? 'none' : 'block';
+      $('emptyState').style.display = c.total ? 'none' : 'flex';
       $('footer').hidden = !c.total;
       $('toolRow').hidden = !c.total;
 
@@ -374,7 +466,7 @@
           row = document.createElement('div');
           row.className = 'task';
           row.dataset.id = id;
-          row.innerHTML = `<div class="t-row"><span class="t-name"><span class="t-txt"></span></span><span class="t-status"><i></i><span class="t-word"></span></span><span class="t-pct num"></span><button class="t-del" title="移除這項任務" aria-label="移除這項任務">${X_ICON}</button></div>
+          row.innerHTML = `<div class="t-row"><span class="st"></span><span class="t-name"><span class="t-txt"></span></span><span class="t-pct num"></span><button class="btn icon t-del" title="移除這項任務" aria-label="移除這項任務">${ic('x')}</button></div>
             <div class="bar"><i></i></div>
             <div class="t-detail"></div>`;
           row.querySelector('.t-del').addEventListener('click', () => userRemove(id));
@@ -387,7 +479,8 @@
         STATUSES.forEach(k => row.classList.toggle(k, k === t.status));
         row.querySelector('.t-txt').textContent = t.name;
         row.querySelector('.t-name').title = t.name;
-        row.querySelector('.t-word').textContent = STATUS_LABELS[t.status];
+        const chip = row.querySelector('.st');
+        if (chip.dataset.s !== t.status) { chip.dataset.s = t.status; chip.innerHTML = `${ic(STATUS_ICON[t.status], 's')}<span>${STATUS_CHIP[t.status]}</span>`; }
         row.querySelector('.t-pct').textContent = `${Math.round(t.progress)}%`;
         row.querySelector('.bar i').style.width = `${t.progress}%`;
         row.querySelector('.t-detail').textContent = t.detail || '';
@@ -400,7 +493,8 @@
       footer.classList.toggle('has-failed', c.failed > 0);
       $('overallPercent').textContent = `${c.overall}%`;
       $('overallBar').style.width = `${c.overall}%`;
-      $('overallCount').innerHTML = c.total ? `${c.completed}/${c.total} 完成${c.failed ? ` <span class="bad">${c.failed} 失敗</span>` : ''}` : '';
+      $('overallCount').innerHTML = c.total ? `${ic('circle-check')}<span class="num">${c.completed}/${c.total}</span>` : '';
+      renderCounts(c);
 
       renderStatus();
       if (flashIds && flashIds.length) mark(flashIds);
@@ -408,13 +502,18 @@
       pushState();
     }
 
-    // status line: the counts, or a note about what the AI just did
+    // tool row: how many tasks are in each state, as icon + number chips
+    function renderCounts(c) {
+      const chip = (n, cls, st) => (n ? `<span class="cc ${cls}" title="${STATUS_LABELS[st]}">${ic(STATUS_ICON[st], 's')}<span class="num">${n}</span></span>` : '');
+      $('counts').innerHTML = chip(c.completed, 'ok', 'completed') + chip(c.running, 'run', 'running') + chip(c.failed, 'bad', 'failed') + chip(c.waiting, 'wait', 'waiting');
+    }
+
+    // status line: the number of tasks, or a note about what the AI just did
     function renderStatus() {
       const line = $('statusLine'), c = counts();
-      if (aiText) { line.innerHTML = '<i class="sq"></i><span class="t"></span>'; line.querySelector('.t').textContent = aiText; return; }
-      if (!c.total) { line.innerHTML = '<span class="t">尚無任務</span>'; return; }
-      const part = (n, w) => (n ? `，${w} <span class="num">${n}</span>` : '');
-      line.innerHTML = `<span class="t"><span class="num">${c.total}</span> 項任務${part(c.completed, '完成')}${part(c.running, '執行中')}${part(c.failed, '失敗')}${part(c.waiting, '等待中')}</span>`;
+      if (aiText) { line.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; line.querySelector('.t').textContent = aiText; return; }
+      if (!c.total) { line.innerHTML = `<span class="si">${ic('list-checks', 's')}<span>尚無任務</span></span>`; return; }
+      line.innerHTML = `<span class="si" title="任務數">${ic('list-checks', 's')}<span class="num">${c.total}</span></span>`;
     }
     function aiNote(text) {
       aiText = text; renderStatus();
@@ -441,7 +540,14 @@
       render();
       mup.notifyInteraction('remove-task', `User removed task "${t.name}" (${id}, was ${t.status} ${Math.round(t.progress)}%). ${tasks.size} tasks remain.`, { taskId: id, name: t.name, status: t.status, remaining: tasks.size });
     }
+    // the ellipsis menu
+    const menu = $('menu'), btnMore = $('btnMore');
+    function setMenu(open) { menu.hidden = !open; btnMore.setAttribute('aria-expanded', String(open)); }
+    btnMore.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menu.hidden); });
+    document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) setMenu(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menu.hidden) { setMenu(false); btnMore.focus(); } });
     $('btnClear').addEventListener('click', () => {
+      setMenu(false);
       const n = tasks.size;
       if (!n) return;
       tasks.clear();

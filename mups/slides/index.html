@@ -392,45 +392,34 @@
 </head>
 <body>
   <div class="toolbar" role="toolbar" aria-label="簡報工具列">
-    <button class="btn btn-primary" id="addSlideBtn" title="新增一頁投影片">新增</button>
-    <select class="select" id="layoutSelect" title="新投影片的版面" aria-label="新投影片的版面">
-      <option value="title">標題頁</option>
-      <option value="section">章節頁</option>
-      <option value="content" selected>內容</option>
-      <option value="two-column">雙欄</option>
-      <option value="image">圖片</option>
-      <option value="image-text">圖文</option>
-      <option value="embed">嵌入</option>
-      <option value="blank">空白</option>
-    </select>
-    <div class="toolbar-sep"></div>
-    <select class="select" id="themeSelect" title="主題" aria-label="主題">
-      <option value="light">淺色</option>
-      <option value="dark">深色</option>
-      <option value="blue">深藍</option>
-      <option value="green">淡綠</option>
-      <option value="midnight">午夜</option>
-      <option value="warm">暖米</option>
-    </select>
-    <select class="select" id="ratioSelect" title="畫面比例" aria-label="畫面比例">
-      <option value="16:9">16:9</option>
-      <option value="4:3">4:3</option>
-      <option value="1:1">1:1</option>
-      <option value="9:16">9:16</option>
-    </select>
+    <div class="grp">
+      <button class="btn-main" id="addSlideBtn" title="新增一頁投影片"><svg data-i="plus"></svg><span>新增</span></button>
+      <button class="ib ib-menu" id="layoutBtn" title="新投影片的版面" aria-label="新投影片的版面" aria-haspopup="menu" aria-expanded="false"><span id="layoutIcon" class="ic-slot"></span><svg data-i="chevron-down"></svg></button>
+    </div>
+    <span class="vr g-nav"></span>
+    <div class="grp g-nav">
+      <button class="ib" id="prevSlideBtn" title="上一頁" aria-label="上一頁"><svg data-i="chevron-left"></svg></button>
+      <span class="read num" id="slideReadout" aria-live="polite">0/0</span>
+      <button class="ib" id="nextSlideBtn" title="下一頁" aria-label="下一頁"><svg data-i="chevron-right"></svg></button>
+    </div>
+    <span class="vr"></span>
+    <div class="grp">
+      <button class="ib" id="themeBtn" title="主題" aria-label="主題" aria-haspopup="menu" aria-expanded="false"><svg data-i="palette"></svg></button>
+      <button class="ib ib-read" id="ratioBtn" title="畫面比例" aria-label="畫面比例" aria-haspopup="menu" aria-expanded="false">16:9</button>
+    </div>
     <span class="toolbar-spacer"></span>
-    <button class="btn" id="editToggleBtn" title="顯示或隱藏編輯欄" aria-pressed="false">編輯</button>
-    <button class="btn" id="readingBtn" title="閱讀模式，逐頁翻看">閱讀</button>
-    <button class="btn" id="presentBtn" title="在新視窗播放">播放</button>
-    <button class="btn" id="saveBtn" title="儲存到簡報庫">儲存</button>
-    <button class="btn" id="pdfBtn" title="列印或另存為 PDF">列印</button>
-    <button class="btn" id="htmlBtn" title="匯出成單一 HTML 檔">匯出</button>
-    <div class="toolbar-sep"></div>
-    <button class="btn" id="libraryBtn" title="開啟簡報庫">簡報庫</button>
-    <button class="btn btn-bare" id="newBtn" title="清空目前內容，建立新簡報">新簡報</button>
-    <button class="btn btn-bare" id="moreBtn" title="更多" aria-haspopup="menu" aria-expanded="false" aria-controls="moreMenu">更多</button>
+    <button class="ib" id="editToggleBtn" title="顯示或隱藏編輯欄" aria-label="顯示或隱藏編輯欄" aria-pressed="false"><svg data-i="square-pen"></svg></button>
+    <div class="grp g-act">
+      <button class="ib" id="readingBtn" title="閱讀模式，逐頁翻看" aria-label="閱讀模式"><svg data-i="eye"></svg></button>
+      <button class="ib" id="presentBtn" title="在新視窗播放" aria-label="播放"><svg data-i="play"></svg></button>
+    </div>
+    <div class="grp g-lib">
+      <button class="ib" id="saveBtn" title="儲存到簡報庫" aria-label="儲存"><svg data-i="save"></svg></button>
+      <button class="ib" id="libraryBtn" title="開啟簡報庫" aria-label="簡報庫"><svg data-i="library"></svg></button>
+    </div>
+    <button class="ib" id="moreBtn" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false" aria-controls="popMenu"><svg data-i="ellipsis"></svg></button>
   </div>
-  <div class="menu" id="moreMenu" role="menu"></div>
+  <div class="pop" id="popMenu" role="menu"></div>
   <div class="main" id="main">
     <div class="sidebar" id="sidebar">
       <div class="slide-list" id="slideList" role="listbox" aria-label="投影片"></div>
@@ -441,12 +430,11 @@
     <div class="edit-panel" id="editPanel" style="display:none;"></div>
     <div class="library-panel" id="libraryPanel">
       <div class="library-header">
+        <svg data-i="library"></svg>
         <span class="library-header-title">簡報庫</span>
-        <button class="icon-btn" id="libraryCloseBtn" title="關閉" aria-label="關閉簡報庫">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-        </button>
+        <button class="ib" id="libraryCloseBtn" title="關閉" aria-label="關閉簡報庫"><svg data-i="x"></svg></button>
       </div>
-      <button class="btn library-save-btn" id="librarySaveBtn">儲存目前簡報</button>
+      <button class="btn-word library-save-btn" id="librarySaveBtn" title="把目前的簡報存進簡報庫"><svg data-i="save"></svg><span>儲存目前</span></button>
       <div class="library-list" id="libraryList"></div>
     </div>
   </div>
@@ -456,10 +444,11 @@
     <div class="reading-progress" id="readingProgress"></div>
     <div class="reading-slide-area" id="readingSlideArea"></div>
     <div class="reading-nav" id="readingNav">
-      <button class="reading-nav-btn" id="readingPrevBtn" title="上一頁（左方向鍵）" aria-label="上一頁">上一頁</button>
+      <button class="reading-nav-btn" id="readingPrevBtn" title="上一頁（左方向鍵）" aria-label="上一頁"><svg data-i="chevron-left"></svg></button>
       <span class="reading-counter" id="readingCounter">0 / 0</span>
-      <button class="reading-nav-btn" id="readingNextBtn" title="下一頁（右方向鍵）" aria-label="下一頁">下一頁</button>
-      <button class="reading-nav-btn reading-exit-btn" id="readingExitBtn" title="結束閱讀（Esc）" aria-label="結束閱讀模式">結束</button>
+      <button class="reading-nav-btn" id="readingNextBtn" title="下一頁（右方向鍵）" aria-label="下一頁"><svg data-i="chevron-right"></svg></button>
+      <span class="reading-sep"></span>
+      <button class="reading-nav-btn reading-exit-btn" id="readingExitBtn" title="結束閱讀（Esc）" aria-label="結束閱讀模式"><svg data-i="x"></svg></button>
     </div>
   </div>
 
@@ -468,8 +457,8 @@
       <div class="confirm-title" id="confirmTitle"></div>
       <div class="confirm-msg" id="confirmMsg"></div>
       <div class="confirm-actions">
-        <button class="btn" id="confirmCancel">取消</button>
-        <button class="btn btn-primary" id="confirmOk">確定</button>
+        <button class="btn-word" id="confirmCancel">取消</button>
+        <button class="btn-main" id="confirmOk">確定</button>
       </div>
     </div>
   </div>

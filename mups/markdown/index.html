@@ -114,35 +114,33 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body class="mode-split">
-  <div id="topBar">
-    <button id="sidebarToggleTop" class="btn bare" title="顯示或隱藏檔案列表" aria-label="顯示或隱藏檔案列表">檔案</button>
-    <span id="topTitle">筆記</span>
+  <div id="topBar" role="toolbar" aria-label="筆記工具列">
+    <button id="newFileBtn" class="btn-main" title="新增筆記" aria-label="新增筆記"><svg data-i="plus"></svg><span class="lbl">新增</span></button>
+    <button id="sidebarToggleTop" class="ib" title="顯示或隱藏檔案列表" aria-label="顯示或隱藏檔案列表"><svg data-i="panel-left"></svg></button>
+    <span class="title-wrap"><svg data-i="file-text"></svg><span id="topTitle"></span></span>
     <div class="top-spacer"></div>
     <span id="saveState" aria-live="polite"></span>
-    <div class="view-toggle" id="viewToggle" style="display:none">
-      <button class="vt-btn" data-mode="edit" title="只顯示編輯區">編輯</button>
-      <button class="vt-btn" data-mode="split" title="編輯與預覽並排">分割</button>
-      <button class="vt-btn" data-mode="preview" title="只顯示預覽">預覽</button>
+    <div class="seg" id="viewToggle" role="group" aria-label="檢視方式" style="display:none">
+      <button class="vt-btn" data-mode="edit" title="只顯示編輯區" aria-label="只顯示編輯區" aria-pressed="false"><svg data-i="square-pen"></svg></button>
+      <button class="vt-btn" data-mode="split" title="編輯與預覽並排" aria-label="編輯與預覽並排" aria-pressed="false"><svg data-i="columns-2"></svg></button>
+      <button class="vt-btn" data-mode="preview" title="只顯示預覽" aria-label="只顯示預覽" aria-pressed="false"><svg data-i="eye"></svg></button>
     </div>
-    <button id="saveBtn" class="btn" style="display:none" title="儲存 (Ctrl+S)">儲存</button>
+    <button id="saveBtn" class="ib" style="display:none" title="儲存 (Ctrl+S)" aria-label="儲存"><svg data-i="save"></svg></button>
+    <button id="uploadBtn" class="ib" title="上傳檔案" aria-label="上傳檔案"><svg data-i="upload"></svg></button>
+    <input type="file" id="fileInput" accept=".md,.mdx,.txt,.markdown" style="display:none">
   </div>
 
   <div id="mainLayout">
     <aside id="sidebar">
-      <div class="sidebar-header">
-        <span class="sidebar-title">檔案</span>
-        <button id="uploadBtn" class="btn bare" title="上傳檔案">上傳</button>
-        <button id="newFileBtn" class="btn" title="新增檔案">新增</button>
-        <input type="file" id="fileInput" accept=".md,.mdx,.txt,.markdown" style="display:none">
-      </div>
-      <div id="newFileRow" style="display:none"><input type="text" id="newFileInput" placeholder="檔名，例如 notes" aria-label="新檔案的名稱" maxlength="80"></div>
+      <div class="sidebar-header" title="檔案" aria-label="檔案"><svg data-i="folder-open"></svg><span id="fileCount" class="count">0</span></div>
+      <div id="newFileRow" style="display:none"><svg data-i="file-text"></svg><input type="text" id="newFileInput" placeholder="檔名，例如 notes" aria-label="新檔案的名稱" maxlength="80"></div>
       <div id="fileTree" class="file-tree"></div>
       <div id="outlineWrap" class="side-section" style="display:none">
-        <div class="sidebar-header"><span class="sidebar-title">大綱</span></div>
+        <div class="sidebar-header" title="大綱" aria-label="大綱"><svg data-i="list"></svg><span id="outlineCount" class="count">0</span></div>
         <div id="outlineTree" class="side-list"></div>
       </div>
       <div id="annWrap" class="side-section" style="display:none">
-        <div class="sidebar-header"><span class="sidebar-title">註解</span><span id="annCount" class="count"></span></div>
+        <div class="sidebar-header" title="註解" aria-label="註解"><svg data-i="message-square"></svg><span id="annCount" class="count"></span></div>
         <div id="annList" class="side-list"></div>
       </div>
     </aside>
@@ -159,36 +157,37 @@
         <div id="divider"></div>
         <div id="viewer">
           <div id="emptyState">
-            <p>在這裡寫 Markdown，閱讀排版後的筆記，並在段落上加註解。</p>
-            <p class="ex">「幫我新增 notes.md，寫一份摘要和下一步」</p>
+            <div class="empty-tile"><svg data-i="notebook-pen"></svg></div>
+            <p class="empty-text">和 AI 一起寫筆記</p>
+            <p class="ex">「幫我新增 notes.md，寫一份摘要」</p>
             <p class="ex">「把第二段改寫得更簡單」</p>
           </div>
         </div>
       </div>
-      <div id="statusBar"><span id="statusInfo">尚未開啟檔案</span><span id="statusNote" style="display:none"></span></div>
+      <div id="statusBar"><span id="statusInfo"></span><span id="statusNote" style="display:none"></span></div>
     </div>
   </div>
 
   <!-- Floating annotation menu -->
-  <div id="annotationToolbar" style="display:none">
-    <button data-type="highlight" title="標示這段文字">標示</button>
-    <button data-type="note" title="加上註記">註記</button>
-    <button data-type="todo" title="加上待辦">待辦</button>
-    <button data-type="question" title="提出疑問">疑問</button>
-    <button data-type="important" title="標為重要">重要</button>
+  <div id="annotationToolbar" style="display:none" role="toolbar" aria-label="加註解">
+    <button data-type="highlight" title="標示這段文字" aria-label="標示這段文字"><svg data-i="highlighter"></svg></button>
+    <button data-type="note" title="加上註記" aria-label="加上註記"><svg data-i="message-square"></svg></button>
+    <button data-type="todo" title="加上待辦" aria-label="加上待辦"><svg data-i="list-checks"></svg></button>
+    <button data-type="question" title="提出疑問" aria-label="提出疑問"><svg data-i="info"></svg></button>
+    <button data-type="important" title="標為重要" aria-label="標為重要"><svg data-i="flag"></svg></button>
   </div>
   <div id="noteModal" style="display:none">
     <input type="text" id="noteInput" placeholder="寫下註解…" maxlength="500">
-    <button id="noteSave" class="btn primary">儲存</button>
-    <button id="noteCancel" class="btn">取消</button>
+    <button id="noteSave" class="ib ib-ink" title="儲存註解" aria-label="儲存註解"><svg data-i="check"></svg></button>
+    <button id="noteCancel" class="ib" title="取消" aria-label="取消"><svg data-i="x"></svg></button>
   </div>
   <!-- Delete confirm -->
   <div id="deleteModal" style="display:none" role="dialog" aria-modal="true">
     <div class="modal-title">刪除檔案？</div>
     <p class="modal-desc">要從工作區刪除 <strong id="deleteFileName"></strong> 嗎？檔案和它的註解都會一併移除。</p>
     <div class="modal-actions">
-      <button id="deleteCancel" class="btn">取消</button>
-      <button id="deleteConfirm" class="btn primary">刪除</button>
+      <button id="deleteCancel" class="btn-word">取消</button>
+      <button id="deleteConfirm" class="btn-main">刪除</button>
     </div>
   </div>
 

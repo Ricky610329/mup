@@ -741,23 +741,45 @@ let callerLlm = false;                              // true while a model call i
 
 // ---- status line (one 24px line; a note about the model's last action replaces it for 4 s)
 let statusNote = null, statusNoteMark = false, statusNoteTimer = null, statusKey = '';
+// The few icons the panel draws itself (inner markup from docs/icons/icons.json, Lucide).
+const ICONS = {
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  layers: '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/>',
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>'
+};
+const iconSvg = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+// A status part is a string, a number ({n}), an icon ({ic}), a position ({pos}), a quiet separator ({dim}) or a name ({name}).
 const sn = (n) => ({ n });
 function baseStatus() {
-  if (!song.sections.length) return ['尚未編寫節奏'];
+  if (!song.sections.length) return ['尚無節奏'];
   const total = totalBars();
-  if (tr.playing && tr.cur) return ['播放中，第 ', sn(currentBar()), ' 小節，共 ', sn(total), ' 小節，', tr.cur.name];
-  return ['共 ', sn(total), ' 小節，', sn(song.order.length), ' 個段落'];
+  if (tr.playing && tr.cur) {
+    const c = tr.cur, beat = Math.floor((c.step % c.spb) / Math.max(1, c.spb / 4)) + 1;
+    return [{ ic: 'play' }, { pos: currentBar() + '.' + beat }, { dim: '/' }, sn(total), '小節', { dim: '·' }, { name: c.name }];
+  }
+  return [{ ic: 'layers' }, sn(song.order.length), { dim: '·' }, sn(total), '小節'];
+}
+function statusTip() {
+  if (statusNote !== null || !song.sections.length) return '';
+  if (tr.playing && tr.cur) { const c = tr.cur, beat = Math.floor((c.step % c.spb) / Math.max(1, c.spb / 4)) + 1; return `第 ${currentBar()} 小節第 ${beat} 拍，共 ${totalBars()} 小節，${c.name}`; }
+  return `${song.order.length} 個段落，共 ${totalBars()} 小節`;
 }
 function renderStatus() {
-  const parts = statusNote !== null ? [statusNote] : baseStatus();
+  const parts = statusNote !== null ? (Array.isArray(statusNote) ? statusNote : [statusNote]) : baseStatus();
   const key = (statusNote !== null ? 'n' : 'b') + JSON.stringify(parts);
   if (key === statusKey) return;
   statusKey = key;
   els.statusLine.classList.toggle('note', statusNote !== null && statusNoteMark);
   const box = els.statusText; box.textContent = '';
+  box.title = statusTip();
+  const span = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; box.appendChild(s); };
   for (const p of parts) {
     if (typeof p === 'string') box.appendChild(document.createTextNode(p));
-    else { const s = document.createElement('span'); s.className = 'num'; s.textContent = String(p.n); box.appendChild(s); }
+    else if (p.ic) box.insertAdjacentHTML('beforeend', iconSvg(p.ic, p.ic === 'play' ? 'fill' : ''));
+    else if (p.pos !== undefined) span('num pos', p.pos);
+    else if (p.dim !== undefined) span('dim', p.dim);
+    else if (p.name !== undefined) span('name', p.name);
+    else span('num', String(p.n));
   }
 }
 function setStatus(text, mark) {
@@ -777,6 +799,7 @@ function readoutSync() {
   els.volVal.textContent = Math.round(+els.vol.value) + '%';
   els.menuSwing.value = els.swing.value; els.menuVol.value = els.vol.value;
   els.menuLoop.setAttribute('aria-checked', String(!!song.loop));
+  for (const r of [els.swing, els.vol, els.menuSwing, els.menuVol]) r.style.setProperty('--p', (+r.value / (+r.max || 100) * 100) + '%');   // the filled part of a slider
 }
 
 // ---- pads strip: open while there is nothing else to look at, or when the panel is tall enough; the person can override
@@ -785,7 +808,8 @@ function padsOpen() { return padsOverride !== null ? padsOverride : (!song.secti
 function applyPadsOpen() {
   const open = padsOpen();
   document.body.classList.toggle('pads-shut', !open);
-  els.padToggle.textContent = open ? '收合打擊墊' : '展開打擊墊';
+  els.padToggle.title = open ? '收合打擊墊' : '展開打擊墊';
+  els.padToggle.setAttribute('aria-label', els.padToggle.title);
   els.padToggle.setAttribute('aria-expanded', String(open));
 }
 
@@ -824,6 +848,7 @@ function flashPad(name, ms) {
 function setPlayUI(playing) {
   els.play.classList.toggle('playing', playing);
   els.play.setAttribute('aria-label', playing ? '停止' : '播放');
+  els.play.title = playing ? '停止' : '播放';
   els.playLabel.textContent = playing ? '停止' : '播放';
   updatePosText();
 }
@@ -855,7 +880,7 @@ function renderTimeline() {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'sec' + (sec.name === viewName ? ' view' : '');
     b.style.flex = `${sec.bars} 1 0`;
-    b.innerHTML = '<span class="sec-name"></span><span class="sec-bars"><span class="num"></span><span class="u"> 小節</span></span>';
+    b.innerHTML = '<span class="sec-name"></span><span class="sec-bars"><span class="num"></span></span>';
     b.firstChild.textContent = sec.name;
     b.querySelector('.sec-bars .num').textContent = String(sec.bars);
     b.title = `${sec.name}，${sec.bars} 小節`;
@@ -963,8 +988,8 @@ function renderLanes() {
   const free = PAD_NAMES.filter((p) => !sec.lanes[p]);
   if (free.length) {
     const wrap = document.createElement('div'); wrap.className = 'add-lane';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.textContent = '新增音軌';
-    btn.setAttribute('aria-haspopup', 'true');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'btn'; btn.innerHTML = iconSvg('plus') + '<span>音軌</span>';
+    btn.title = '新增音軌'; btn.setAttribute('aria-label', '新增音軌'); btn.setAttribute('aria-haspopup', 'true');
     btn.addEventListener('click', (e) => { e.stopPropagation(); if (els.laneMenu.classList.contains('open')) closeMenus(); else openLaneMenu(btn, sec, free); });
     wrap.appendChild(btn); els.lanes.appendChild(wrap);
   }
@@ -1131,7 +1156,7 @@ setInterval(() => { if (tr.playing && tr.cur && Date.now() - lastStateAt > 2500)
 
 // ---------------------------------------------------------------- toolbar wiring (user actions)
 function userStart() {
-  if (!song.order.length) { setStatus('還沒有節奏可以播放。請在格子裡點選步驟，或請 AI 編一段。', false); return; }
+  if (!song.order.length) { setStatus(['沒有節奏可播放'], false); return; }
   startTransport({ sync: 'now' });
   notify('play', `User started playback (${totalBars()} bars at ${bpm} BPM${song.loop ? ', looping' : ''})`, { bpm, bars: totalBars() });
   scheduleState(true);
@@ -1226,7 +1251,7 @@ reg('setBPM', '{"bpm":120,"swing":0.6}', (a, ai) => {
   apply();
   if (!ai) commitTempoNotify();
   scheduleState();
-  markSettings(a.swing !== undefined && a.swing !== null ? ['tempoBox', 'swingBox'] : ['tempoBox'], `速度設為 ${bpm} BPM` + (a.swing !== undefined && a.swing !== null ? `，擺動 ${Math.round(swing * 100)}%` : ''));
+  markSettings(a.swing !== undefined && a.swing !== null ? ['tempoBox', 'swingBox'] : ['tempoBox'], ['速度 ', sn(bpm), ' BPM'].concat(a.swing !== undefined && a.swing !== null ? [' · 擺動 ', sn(Math.round(swing * 100)), '%'] : []));
   return ok(`Tempo set: ${tempoText()}.${noBpm ? ' (no bpm was given, so the default 120 is used)' : ''}${tr.playing ? ' Playing; the new tempo applies from the next step.' : ''}`, { bpm, swing, barMs: Math.round(barSec() * 1000) });
 });
 
@@ -1274,7 +1299,7 @@ reg('setSong', EX_SONG, (a, ai) => {
   viewName = sections[0].name; followPlay = true;
   renderAll();
   const written = [...new Set(sections.flatMap(laneNames))];
-  if (ai) highlightAi(null, written, `寫入了 ${totalBars()} 小節，${written.length} 條音軌`);
+  if (ai) highlightAi(null, written, ['寫入 ', sn(totalBars()), ' 小節 · ', sn(written.length), ' 音軌']);
   scheduleState(true);
   const lines = sections.map((s) => `${s.name}: ${plural(s.bars, 'bar')}, ${s.spb} steps/bar; ${lanesSummary(s)}`);
   let text = `Song written: ${plural(totalBars(), 'bar')} at ${bpm} BPM, swing ${swing}, ${spb} steps per bar. Play order: ${order.join(' > ')}${song.loop ? ' (loops)' : ''}. ${lines.join(' | ')}.${warnTail(warns)}`;
@@ -1314,7 +1339,7 @@ reg('playBars', '{"tracks":{"kick":"x...x...","snare":"..x...x."},"bars":4}', (a
     text = `Playing section ${sec.name}: ${plural(sec.bars, 'bar')} at ${bpm} BPM, ${spb} steps per bar (${Math.round(sec.bars * barSec() * 1000)} ms). ${lanesSummary(sec)}.${audioNote()}`;
   }
   text += warnTail(warns);
-  if (ai) highlightAi(queue ? [] : null, laneNames(sec), `${queue ? '接著排入了' : '寫入了'} ${sec.bars} 小節，${laneNames(sec).length} 條音軌`);
+  if (ai) highlightAi(queue ? [] : null, laneNames(sec), [queue ? '接上 ' : '寫入 ', sn(sec.bars), ' 小節 · ', sn(laneNames(sec).length), ' 音軌']);
   scheduleState(true);
   return ok(text, { section: sec.name, bars: sec.bars, durationMs: Math.round(sec.bars * barSec() * 1000), bpm, stepsPerBar: spb, queued: queue, totalBars: totalBars() });
 });
@@ -1345,7 +1370,7 @@ reg('setTrack', '{"pad":"hihat","pattern":"x.x.x.x.x.x.x.xx","section":"groove"}
   sec.lanes[pad] = target;
   if (!getSection(viewName) || (a.section && !tr.playing)) viewName = sec.name;
   renderAll();
-  if (ai) { highlightAi([sec.name], [pad], `更新了 ${pad}（段落 ${sec.name}）`); Object.keys(laneEls).forEach((p) => { if (p !== pad && laneEls[p]) laneEls[p].row.classList.remove('ai-new'); }); }
+  if (ai) { highlightAi([sec.name], [pad], ['更新 ', pad, ' · ', sec.name]); Object.keys(laneEls).forEach((p) => { if (p !== pad && laneEls[p]) laneEls[p].row.classList.remove('ai-new'); }); }
   scheduleState(true);
   return ok(`${created ? 'Created section A and ' : ''}${exists ? 'Updated' : 'Added'} ${pad} in section ${sec.name} (${plural(sec.bars, 'bar')} x ${sec.spb} steps): ${encode(target.steps, sec.spb, target.literal)} (${hitCount(target.steps)} hits${target.volume != null ? ', volume ' + target.volume : ''}${target.notes ? ', notes ' + target.notes.map((m) => m.map(midiName).join('+')).join(' ') : ''}${target.mute ? ', muted' : ''}).${warnTail(warns)}${tr.playing ? ' Playing; the change is audible from the next steps.' : ''}`,
     { section: sec.name, pad, pattern: encode(target.steps, sec.spb, target.literal) });
@@ -1404,7 +1429,7 @@ reg('setPadColors', '{"colors":{"kick":"#e53e3e","bass":null}}', (a) => {
   if (!plan.length) bad('colors is empty. Example: {"colors":{"kick":"#e53e3e"}}.');
   for (const [pad, color] of plan) { if (color) { padColors[pad] = color; done.push(pad); } else { delete padColors[pad]; reset.push(pad); } }
   applyColors();
-  if (callerLlm) { const names = [...done, ...reset]; restartMark(names.map((p) => padEls[p]).filter(Boolean)); clearTimeout(aiTimer); setStatus(`更改了 ${names.length} 個打擊墊的顏色`, true); aiTimer = setTimeout(() => { document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')); }, 2900); }
+  if (callerLlm) { const names = [...done, ...reset]; restartMark(names.map((p) => padEls[p]).filter(Boolean)); clearTimeout(aiTimer); setStatus(['改了 ', sn(names.length), ' 個顏色'], true); aiTimer = setTimeout(() => { document.querySelectorAll('.ai-new').forEach((e) => e.classList.remove('ai-new')); }, 2900); }
   return ok(`Colours updated: ${done.length ? 'set ' + done.join(', ') : ''}${done.length && reset.length ? '; ' : ''}${reset.length ? 'reset ' + reset.join(', ') : ''}.`);
 });
 

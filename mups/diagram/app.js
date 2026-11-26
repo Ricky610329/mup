@@ -34,8 +34,8 @@
   const CURVES = ['bezier', 'straight', 'step'];
   const STYLES = ['solid', 'dashed', 'dotted'];
   const DIRECTIONS = ['forward', 'backward', 'both', 'none'];
-  const LIGHT = { bg: '#F4F5F3', surface: '#FFFFFF', text: '#17202C', edge: '#7C8696', label: '#4B5563', groupText: '#4B5563' };
-  const DARK = { bg: '#12161C', surface: '#1A2028', text: '#E9EDF2', edge: '#6E7886', label: '#A8B1BD', groupText: '#A8B1BD' };
+  const LIGHT = { bg: '#EEF0EE', surface: '#FFFFFF', text: '#17202C', edge: '#7C8696', label: '#4B5563', groupText: '#4B5563' };
+  const DARK = { bg: '#0F1318', surface: '#1A2028', text: '#E9EDF2', edge: '#6E7886', label: '#A8B1BD', groupText: '#A8B1BD' };
 
   // =====================================================================
   // State
@@ -822,16 +822,23 @@
     document.querySelectorAll('.layout-btn').forEach(b => b.classList.toggle('active', b.dataset.layout === (layout === 'vertical' ? 'tree' : layout)));
     renderStatus();
   }
-  // status line: a selection, the size of the diagram, or a note about what the AI just did
+  // status line: a selection, or node and edge counts as badges, or a note about what the AI just did
+  const ICON = {
+    'mouse-pointer-2': '<path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>',
+    'workflow': '<rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/>',
+    'square': '<rect width="18" height="18" x="3" y="3" rx="2"/>',
+    'arrow-right': '<path d="M5 12h14"/><path d="m12 5 7 7-7 7"/>'
+  };
+  const icon = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
   function renderStatus() {
     const nE = edges.filter(e => !e._skip).length;
-    if (aiText) { statusLine.innerHTML = '<i class="sq"></i><span class="t"></span>'; statusLine.querySelector('.t').textContent = aiText; return; }
+    if (aiText) { statusLine.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; statusLine.querySelector('.t').textContent = aiText; return; }
     let h;
-    if (selection && selection.type === 'node' && getNode(selection.id)) h = '已選取節點「' + escHtml(getNode(selection.id).label) + '」，按 Delete 刪除';
-    else if (selection && selection.type === 'edge' && getNode(selection.ref.from) && getNode(selection.ref.to)) h = '已選取連線「' + escHtml(getNode(selection.ref.from).label) + '」到「' + escHtml(getNode(selection.ref.to).label) + '」，按 Delete 刪除';
-    else if (!nodes.length) h = '尚無圖表';
-    else h = `<span class="num">${nodes.length}</span> 個節點，<span class="num">${nE}</span> 條連線，${LAYOUT_ZH[layout] || layout}版面`;
-    statusLine.innerHTML = `<span class="t">${h}</span>`;
+    if (selection && selection.type === 'node' && getNode(selection.id)) h = `<span class="sel">${icon('mouse-pointer-2', 's')}<span class="t">「${escHtml(getNode(selection.id).label)}」</span></span>`;
+    else if (selection && selection.type === 'edge' && getNode(selection.ref.from) && getNode(selection.ref.to)) h = `<span class="sel">${icon('mouse-pointer-2', 's')}<span class="t">「${escHtml(getNode(selection.ref.from).label)}」→「${escHtml(getNode(selection.ref.to).label)}」</span></span>`;
+    else if (!nodes.length) h = `<span class="badge">${icon('workflow', 's')}尚無節點</span>`;
+    else h = `<span class="badge" title="節點">${icon('square', 's')}<span class="num">${nodes.length}</span></span><span class="badge" title="連線">${icon('arrow-right', 's')}<span class="num">${nE}</span></span>`;
+    statusLine.innerHTML = h;
   }
   function aiNote(text) {
     aiText = text; renderStatus();
@@ -994,7 +1001,7 @@
     edgesLayer.querySelectorAll('.edge').forEach(g => g.classList.toggle('selected', !!(sel && sel.type === 'edge' && g.__edge === sel.ref)));
     updateSelectionUi();
   }
-  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; renderStatus(); }
+  function updateSelectionUi() { document.getElementById('delBtn').disabled = !selection; document.getElementById('menuDel').disabled = !selection; renderStatus(); }
 
   function userConnect(a, b) {
     if (edges.some(e => e.from === a.id && e.to === b.id)) return;
@@ -1070,9 +1077,19 @@
     select({ type: 'node', id });
     setTimeout(() => openEditor(n, true), 80);
   });
+  // the ellipsis menu: fit and delete live here when the panel is narrow
+  const menuEl = document.getElementById('menu'), moreBtn = document.getElementById('moreBtn');
+  function setMenu(open) { menuEl.hidden = !open; moreBtn.setAttribute('aria-expanded', String(open)); }
+  moreBtn.addEventListener('click', (e) => { e.stopPropagation(); setMenu(menuEl.hidden); });
+  document.addEventListener('click', (e) => { if (!menuEl.hidden && !menuEl.contains(e.target)) setMenu(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !menuEl.hidden) { setMenu(false); moreBtn.focus(); } });
+  const doFit = () => { autoFit = true; fitView(); };
   document.getElementById('delBtn').addEventListener('click', userDeleteSelection);
-  document.getElementById('fitBtn').addEventListener('click', () => { autoFit = true; fitView(); });
+  document.getElementById('fitBtn').addEventListener('click', doFit);
+  document.getElementById('menuDel').addEventListener('click', () => { setMenu(false); userDeleteSelection(); });
+  document.getElementById('menuFit').addEventListener('click', () => { setMenu(false); doFit(); });
   document.getElementById('clearBtn').addEventListener('click', () => {
+    setMenu(false);
     if (!nodes.length) return;
     const n = nodes.length, m = edges.length;
     clearAll(); render({}); fitView(); pushState();
@@ -1201,7 +1218,7 @@
     render({ enterIds: new Set(nodes.map(n => n.id)), animateEdges: true, flashEdges: null });
     autoFit = true; fitView();
     pushState();
-    if (ai) { flashNodes(nodes.map(n => n.id)); aiNote(`建立了圖表：${nodes.length} 個節點，${edges.length} 條連線`); }
+    if (ai) { flashNodes(nodes.map(n => n.id)); aiNote(`建立了流程圖：${nodes.length} 個節點，${edges.length} 條連線`); }
     const extra = [];
     if (implicit.length) extra.push(`Created ${implicit.length} node(s) from unknown edge ends: ${[...new Set(implicit)].join(', ')}.`);
     if (hints.length) extra.push(`Notes: ${hints.slice(0, 5).map(h => h.replace(/.$/, '')).join('; ')}.`);
@@ -1353,7 +1370,7 @@
   reg('clear', 'no arguments', async (p, ai) => {
     const n = nodes.length;
     clearAll(); render({}); fitView(); pushState();
-    if (ai && n) aiNote('清空了圖表');
+    if (ai && n) aiNote('清空了流程圖');
     return ok(n ? `Diagram cleared (${n} nodes removed).` : 'The diagram was already empty.');
   });
 

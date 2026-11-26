@@ -15,9 +15,10 @@ function shellSyncChatToggle() {
   const btn = document.getElementById('chatToggleBtn');
   if (!btn) return;
   const vis = shellChatVisible();
-  btn.classList.toggle('selected', vis);
+  btn.classList.toggle('active', vis);
   btn.setAttribute('aria-pressed', String(vis));
   btn.title = vis ? '隱藏對話' : '顯示對話';
+  btn.setAttribute('aria-label', btn.title);
 }
 
 function shellSetChatVisible(visible) {
@@ -151,8 +152,9 @@ const SHELL_BUILD_EXAMPLE = '幫我做一個新面板：五題的台灣地理小
 function shellExamples() {
   const have = new Set(catalog.map((c) => c.id));
   const list = catalog.length === 0 ? SHELL_EXAMPLES.slice(0, 3) : SHELL_EXAMPLES.filter((e) => have.has(e.need));
-  const out = list.slice(0, shellHost && shellHost.authoring ? 3 : 4).map((e) => ({ text: e.text, build: false }));
-  if (shellHost && shellHost.authoring) out.push({ text: SHELL_BUILD_EXAMPLE, build: true });
+  // One or two requests to try (the standard's empty state), and the one that builds a new panel when the host can.
+  const out = list.slice(0, 2).map((e) => ({ text: e.text, need: e.need, build: false }));
+  if (shellHost && shellHost.authoring) out.push({ text: SHELL_BUILD_EXAMPLE, need: '', build: true });
   return out;
 }
 
@@ -168,8 +170,9 @@ function updateEmptyState() {
   el.dataset.key = key;
   el.innerHTML = `
     <div class="empty-card">
-      <p class="empty-text">面板是你和 AI 一起操作的小工具：你點、你輸入，AI 呼叫它的功能，兩邊改的是同一份內容。</p>
-      <div class="empty-lines">${examples.map((e, i) => `<button type="button" class="empty-line" data-i="${i}">「${escapeHtml(e.text)}」</button>`).join('')}</div>
+      <div class="empty-tile">${uiIcon('layout-dashboard')}</div>
+      <p class="empty-text">你和 AI 共用的小工具</p>
+      <div class="empty-lines">${examples.map((e, i) => `<button type="button" class="empty-line" data-i="${i}">${panelTile(e.need, 18)}<span>「${escapeHtml(e.text)}」</span></button>`).join('')}</div>
     </div>`;
   el.querySelectorAll('.empty-line').forEach((btn) => {
     btn.addEventListener('click', () => chatSendText(examples[Number(btn.dataset.i)].text));

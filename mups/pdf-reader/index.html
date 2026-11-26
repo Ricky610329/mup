@@ -92,38 +92,32 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="topBar">
-    <button id="uploadBtn" class="btn primary" title="上傳 PDF 檔案">上傳</button>
+  <div id="topBar" role="toolbar" aria-label="PDF 工具列">
+    <button id="uploadBtn" class="btn-main" title="上傳 PDF 檔案" aria-label="上傳 PDF 檔案"><svg data-i="upload"></svg><span class="lbl">上傳</span></button>
     <input type="file" id="fileInput" accept=".pdf,application/pdf" style="display:none">
-    <button id="sidebarToggle" class="btn" title="顯示或隱藏檔案清單" aria-pressed="true">檔案</button>
+    <button id="sidebarToggle" class="ib" title="顯示或隱藏檔案清單" aria-label="顯示或隱藏檔案清單" aria-pressed="true"><svg data-i="panel-left"></svg></button>
     <div id="pageControls" style="display:none">
-      <span class="separator"></span>
-      <button id="selectToggle" class="btn" title="選取工具：在頁面上拖曳以標記區域" aria-pressed="false">選取區域</button>
-      <span class="separator"></span>
-      <button id="prevPage" class="btn icon" title="上一頁" aria-label="上一頁">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="15,18 9,12 15,6"/></svg>
-      </button>
+      <span class="vr"></span>
+      <button id="selectToggle" class="btn-word" title="選取工具：在頁面上拖曳以標記區域" aria-pressed="false"><svg data-i="square-dashed-mouse-pointer"></svg><span class="lbl">選取區域</span></button>
+      <span class="vr"></span>
+      <button id="prevPage" class="ib" title="上一頁" aria-label="上一頁"><svg data-i="chevron-left"></svg></button>
       <input type="number" id="pageInput" min="1" value="1" aria-label="頁碼" title="頁碼">
       <span id="pageTotal">/ 0</span>
-      <button id="nextPage" class="btn icon" title="下一頁" aria-label="下一頁">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9,6 15,12 9,18"/></svg>
-      </button>
-      <span class="separator zoom-ctl"></span>
-      <button id="zoomOut" class="btn icon zoom-ctl" title="縮小" aria-label="縮小">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
-      <button id="zoomLevel" class="btn zoom-ctl" title="恢復符合寬度">100%</button>
-      <button id="zoomIn" class="btn icon zoom-ctl" title="放大" aria-label="放大">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-      </button>
+      <button id="nextPage" class="ib" title="下一頁" aria-label="下一頁"><svg data-i="chevron-right"></svg></button>
+      <span class="vr zoom-ctl"></span>
+      <button id="zoomOut" class="ib zoom-ctl" title="縮小" aria-label="縮小"><svg data-i="zoom-out"></svg></button>
+      <button id="zoomLevel" class="ib ib-read zoom-ctl" title="恢復符合寬度" aria-label="恢復符合寬度">100%</button>
+      <button id="zoomIn" class="ib zoom-ctl" title="放大" aria-label="放大"><svg data-i="zoom-in"></svg></button>
+      <button id="moreBtn" class="ib" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false" aria-controls="popMenu"><svg data-i="ellipsis"></svg></button>
     </div>
   </div>
+  <div class="pop" id="popMenu" role="menu"></div>
   <div id="mainLayout">
     <aside id="sidebar">
-      <div class="sidebar-header"><span class="sidebar-title">檔案</span></div>
+      <div class="sidebar-header" title="檔案" aria-label="檔案"><svg data-i="folder-open"></svg><span id="fileCount" class="count">0</span></div>
       <div id="fileTree" class="file-tree"></div>
       <div id="outlineWrap" style="display:none">
-        <div class="sidebar-header"><span class="sidebar-title">目錄</span></div>
+        <div class="sidebar-header" title="目錄" aria-label="目錄"><svg data-i="list"></svg><span id="outlineCount" class="count">0</span></div>
         <div id="outlineTree" class="outline-tree"></div>
       </div>
     </aside>
@@ -131,9 +125,10 @@
     <div id="sidebarResizer"></div>
     <div id="content">
       <div id="emptyState">
-        <p class="empty-text">逐頁閱讀論文與報告，AI 看得到你正在讀的頁面，也看得到你框起來的區域。</p>
-        <p class="empty-example">「打開 paper.pdf，幫我摘要第 1 頁」</p>
-        <p class="empty-example">「搜尋 attention，帶我到第一個出現的地方」</p>
+        <div class="empty-tile"><svg data-i="book-open"></svg></div>
+        <p class="empty-text">和 AI 一起讀 PDF</p>
+        <p class="empty-example">「打開 paper.pdf，摘要第 1 頁」</p>
+        <p class="empty-example">「搜尋 attention，帶我過去」</p>
       </div>
       <div id="pdfScroller" style="display:none">
         <div id="pdfContainer"></div>
@@ -145,8 +140,8 @@
     <div class="modal-title" id="deleteTitle">刪除檔案？</div>
     <p class="modal-desc">要從工作區刪除 <strong id="deleteFileName"></strong> 嗎？檔案會從磁碟移除，無法復原。</p>
     <div class="modal-actions">
-      <button id="deleteCancel" class="btn">取消</button>
-      <button id="deleteConfirm" class="btn primary">刪除</button>
+      <button id="deleteCancel" class="btn-word">取消</button>
+      <button id="deleteConfirm" class="btn-main">刪除</button>
     </div>
   </div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>

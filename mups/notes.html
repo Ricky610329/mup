@@ -154,15 +154,120 @@
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     :root {
-      --paper: #F4F5F3; --surface: #FFFFFF;
-      --ink: #17202C; --ink-2: #4B5563; --ink-3: #8B94A1;
-      --line: #D8DCE0; --line-strong: #AEB6C0;
-      --mark: #FFD84A; --mark-ink: #6B5200;
-      --ok: #2F7D5C; --warn: #A9650F; --bad: #BE3B30;
-      --radius: 4px; --radius-case: 6px;
+      --paper: #EEF0EE;
+      --surface: #FFFFFF;
+      --surface-2: #F6F7F6;
+      --ink: #17202C;
+      --ink-2: #4B5563;
+      --ink-3: #8B94A1;
+      --line: #DADEE2;
+      --line-strong: #AEB6C0;
+      --mark: #FFD84A;
+      --mark-ink: #6B5200;
+      --ok: #2F7D5C;   --ok-tint: #E4F1EB;
+      --warn: #A9650F; --warn-tint: #F6ECDD;
+      --bad: #BE3B30;  --bad-tint: #F7E4E2;
+      --radius: 6px;
+      --radius-case: 10px;
+      --lift: 0 1px 2px rgba(15, 23, 32, .06), 0 4px 12px rgba(15, 23, 32, .06);
+      --float: 0 10px 28px rgba(15, 23, 32, .16);
+      --fam-doc: #2C6E9B;   --fam-doc-tint: #E2EDF4;
+      --fam-plan: #1F7A74;  --fam-plan-tint: #DFEFED;
+      --fam-sound: #C2552B; --fam-sound-tint: #F7E7DF;
+      --fam-play: #A23E6A;  --fam-play-tint: #F4E3EA;
       --font-ui: "Segoe UI Variable Text", "Segoe UI", -apple-system, "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
       --font-num: "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Segoe UI", -apple-system, sans-serif;
-      /* the board and its notes keep the original paper-on-a-board character */
+      --mh: 100%;   /* height of the highlighter stroke: a full fill in light mode, a bottom edge in dark mode */
+    }
+    body.dark {
+      --paper: #0F1318;
+      --surface: #1A2028;
+      --surface-2: #212833;
+      --ink: #E9EDF2;
+      --ink-2: #A8B1BD;
+      --ink-3: #6E7886;
+      --line: #2C3440;
+      --line-strong: #46505E;
+      --mark: #FFD84A;
+      --mark-ink: #FFE9A0;
+      --ok: #58B58D;   --ok-tint: #1D3A30;
+      --warn: #E0A04A; --warn-tint: #3A2E1B;
+      --bad: #EB6B5E;  --bad-tint: #3D2422;
+      --lift: 0 1px 2px rgba(0, 0, 0, .4), 0 4px 12px rgba(0, 0, 0, .3);
+      --float: 0 10px 28px rgba(0, 0, 0, .5);
+      --fam-doc: #7FB4DA;   --fam-doc-tint: #1D2F3D;
+      --fam-plan: #6CC2BA;  --fam-plan-tint: #1A3432;
+      --fam-sound: #E89470; --fam-sound-tint: #3B261D;
+      --fam-play: #DC8AAE;  --fam-play-tint: #3A2230;
+      --mh: 2px;
+    }
+
+    .ic { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .ic.s { width: 14px; height: 14px; }
+    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+
+    html, body { height: 100%; }
+    body {
+      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
+      background: var(--surface); color: var(--ink);
+      display: flex; flex-direction: column; overflow: hidden;
+    }
+    button, input { font: inherit; color: inherit; }
+    button:focus-visible, input:focus-visible, [contenteditable]:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+    /* Tool row: 40px, main action first, icon groups, hairlines between groups, rare actions in the ellipsis menu */
+    .toolrow { position: relative; height: 40px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px; background: var(--surface-2); border-bottom: 1px solid var(--line); z-index: 10; }
+    .toolrow[hidden] { display: none; }
+    .spacer { flex: 1; min-width: 0; }
+    .sep { width: 1px; height: 18px; background: var(--line-strong); flex: none; }
+    .btn { height: 30px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius); font-size: 13px; line-height: 1; cursor: pointer; white-space: nowrap; flex: none; }
+    .btn.primary { padding: 0 12px; border: 1px solid var(--ink); background: var(--ink); color: var(--surface); }
+    .btn.primary:hover:not(:disabled) { opacity: .88; }
+    .btn.word { padding: 0 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+    .btn.word .ic { color: var(--ink-2); }
+    .btn.word:hover:not(:disabled) { border-color: var(--line-strong); }
+    .btn.icon { width: 30px; padding: 0; border: none; background: transparent; color: var(--ink-2); }
+    .btn.icon:hover:not(:disabled), .btn.icon[aria-expanded="true"] { background: color-mix(in srgb, var(--line) 60%, transparent); color: var(--ink); }
+    .btn.icon.on, .btn.icon:active:not(:disabled) { background: var(--line); color: var(--ink); }
+    .btn:disabled { color: var(--ink-3); cursor: default; }
+    .btn.primary:disabled { opacity: .4; color: var(--surface); }
+
+    /* Menu: --surface, 1px --line, radius 10, --float; rows 32px */
+    .menu { position: absolute; right: 8px; top: 36px; min-width: 164px; padding: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
+    .menu[hidden] { display: none; }
+    .menu button { width: 100%; height: 32px; display: flex; align-items: center; gap: 8px; padding: 0 8px; border: none; border-radius: var(--radius); background: transparent; color: var(--ink); text-align: left; cursor: pointer; white-space: nowrap; }
+    .menu button .ic { color: var(--ink-2); }
+    .menu button:hover:not(:disabled) { background: var(--surface-2); }
+    .menu button.danger { color: var(--bad); }
+    .menu button.danger .ic { color: var(--bad); }
+    .menu button:disabled { color: var(--ink-3); cursor: default; }
+    .menu button:disabled .ic { color: var(--ink-3); }
+    .menu .mi-val { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+    .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 0; }
+
+    /* Badges and chips: rectangular, radius 6, 12px */
+    .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; border-radius: var(--radius); background: var(--surface-2); color: var(--ink-2); font-size: 12px; white-space: nowrap; flex: none; }
+    .badge .num { color: var(--ink); }
+
+    /* Empty state: the panel's icon on a family-tint tile, one line, one or two example requests */
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; padding: 24px 16px; }
+    .e-tile { width: 72px; height: 72px; display: grid; place-items: center; border-radius: var(--radius-case); background: var(--fam-plan-tint); color: var(--fam-plan); margin-bottom: 8px; }
+    .e-tile .ic { width: 40px; height: 40px; stroke-width: 1.5; }
+    .e-line { font-size: 15px; line-height: 1.5; font-weight: 600; }
+    .e-ex { font-size: 12px; line-height: 1.6; color: var(--ink-2); }
+    .e-line + .e-ex { margin-top: 4px; }
+    @media (max-height: 360px) { .e-tile { width: 48px; height: 48px; margin-bottom: 4px; } .e-tile .ic { width: 26px; height: 26px; } .e-ex { display: none; } .empty-state { padding: 12px; } }
+
+    /* Status line: 26px, icons with numbers or short phrases; the AI's note carries a small --mark square */
+    .statusline { height: 26px; flex-shrink: 0; display: flex; align-items: center; gap: 12px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
+    .statusline .si { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+    .statusline .si .num { color: var(--ink); font-size: 13px; }
+    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
+    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    .statusline .note { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+
+    /* the board and its notes keep the original paper-on-a-board character */
+    :root {
       --board: #F5F0E8; --board-ink: #2D2A26; --board-ink-2: rgba(45, 42, 38, 0.62); --board-line: rgba(45, 42, 38, 0.18);
       --note-text: #2D2A26; --note-hair: rgba(45, 42, 38, 0.14); --note-base: rgba(45, 42, 38, 0.12);
       --yellow: #FFF9C4; --yellow-edge: #E6CF3A;
@@ -173,11 +278,6 @@
       --orange: #FFF3E0; --orange-edge: #FFB74D;
     }
     body.dark {
-      --paper: #12161C; --surface: #1A2028;
-      --ink: #E9EDF2; --ink-2: #A8B1BD; --ink-3: #6E7886;
-      --line: #2C3440; --line-strong: #46505E;
-      --mark: #FFD84A; --mark-ink: #FFE9A0;
-      --ok: #58B58D; --warn: #E0A04A; --bad: #EB6B5E;
       --board: #1A1816; --board-ink: #F0EBE3; --board-ink-2: rgba(240, 235, 227, 0.62); --board-line: rgba(240, 235, 227, 0.2);
       --note-text: #F0EBE3; --note-hair: rgba(240, 235, 227, 0.16); --note-base: rgba(0, 0, 0, 0.4);
       --yellow: #4A4520; --yellow-edge: #BBA820;
@@ -193,30 +293,15 @@
     .green { --n-bg: var(--green); --n-edge: var(--green-edge); }
     .purple { --n-bg: var(--purple); --n-edge: var(--purple-edge); }
     .orange { --n-bg: var(--orange); --n-edge: var(--orange-edge); }
+    body { position: relative; }
 
-    html, body { height: 100%; }
-    body {
-      font-family: var(--font-ui); font-size: 13px; line-height: 1.5; font-weight: 400;
-      background: var(--surface); color: var(--ink);
-      display: flex; flex-direction: column; overflow: hidden;
-    }
-    button, input { font: inherit; color: inherit; }
-    button:focus-visible, input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .num { font-family: var(--font-num); font-variant-numeric: tabular-nums; }
-
-    /* Tool row */
-    .toolrow { height: 36px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
-    .btn { height: 28px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
-    .btn:hover { border-color: var(--line-strong); }
-    .btn.primary { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-    .btn.bare { border-color: transparent; background: transparent; color: var(--ink-2); padding: 0 8px; }
-    .btn.bare:hover { color: var(--ink); border-color: transparent; }
-
-    .group-input-row { display: none; padding: 6px 12px; gap: 8px; align-items: center; flex-shrink: 0; border-bottom: 1px solid var(--line); background: var(--surface); }
-    .group-input-row.active { display: flex; }
-    .group-input { flex: 1; min-width: 0; height: 28px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-size: 13px; padding: 0 8px; outline: none; }
-    .group-input:focus { border-color: var(--ink); outline: none; }
-    .group-input::placeholder { color: var(--ink-3); }
+    /* Inline dialog: the name of a new group */
+    .dialog { position: absolute; left: 8px; top: 46px; width: min(340px, calc(100% - 16px)); display: none; align-items: center; gap: 8px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-case); box-shadow: var(--float); z-index: 40; }
+    .dialog.active { display: flex; }
+    .field { flex: 1; min-width: 0; height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); outline: none; }
+    .field:focus { border-color: var(--ink); outline: none; }
+    .field::placeholder { color: var(--ink-3); }
+    .btn.primary.sq { width: 30px; padding: 0; }
 
     /* Board: flat paper notes on the original warm board */
     .board {
@@ -224,8 +309,9 @@
       display: flex; flex-wrap: wrap; gap: 10px; align-content: flex-start; align-items: flex-start;
       background: var(--board); color: var(--board-ink);
     }
+    .board.is-empty { align-content: center; }
     .board::-webkit-scrollbar { width: 6px; }
-    .board::-webkit-scrollbar-thumb { background: var(--board-line); }
+    .board::-webkit-scrollbar-thumb { background: var(--board-line); border-radius: 3px; }
 
     /* Note */
     .note {
@@ -254,6 +340,7 @@
     /* A group the AI touched: highlighter on its label (an edge underline in the dark) */
     .group-expanded.ai-mark .g-label { position: relative; isolation: isolate; }
     .group-expanded.ai-mark .g-label::before { content: ''; position: absolute; inset: 0 -4px; background: var(--mark); transform-origin: left center; z-index: -1; animation: markSweep 2.8s linear forwards; }
+    body:not(.dark) .group-expanded.ai-mark .g-label { color: #17202C; }
     body.dark .group-expanded.ai-mark .g-label::before { inset: auto -4px -2px -4px; height: 2px; }
     @keyframes markSweep {
       0% { transform: scaleX(0); opacity: 1; }
@@ -271,10 +358,10 @@
     .n-text:empty::before { content: attr(data-ph); opacity: 0.5; }
     .n-id { position: absolute; left: 12px; bottom: 4px; font-size: 12px; line-height: 16px; opacity: 0.45; pointer-events: none; }
     .n-del {
-      position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; border: none; background: transparent; border-radius: 2px;
+      position: absolute; top: 2px; right: 2px; width: 24px; height: 24px; padding: 0; border: none; background: transparent; border-radius: var(--radius);
       color: inherit; opacity: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
     }
-    .n-del svg { width: 12px; height: 12px; }
+    .n-del .ic { width: 14px; height: 14px; }
     .note:hover .n-del, .n-del:focus-visible { opacity: 0.6; }
     .n-del:hover { opacity: 1 !important; color: var(--bad); }
     .n-dots { position: absolute; right: 8px; bottom: 6px; display: none; gap: 4px; }
@@ -296,60 +383,53 @@
     .stack-behind:nth-child(2) { transform: translate(3px, 3px) rotate(-0.6deg); opacity: 0.85; }
     .stack-front { position: relative; z-index: 2; min-height: 70px; padding: 8px 12px 10px; background: var(--n-bg); color: var(--note-text); border: 1px solid var(--note-hair); border-radius: 2px; box-shadow: 0 1px 0 var(--note-base); }
     .stack.ai-mark .stack-front::before { content: ''; position: absolute; inset: -3px; border: 2px solid var(--mark); box-shadow: 0 0 0 1px var(--ink); border-radius: 3px; pointer-events: none; z-index: 4; animation: markBox 2.8s linear forwards; }
-    .stack-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 4px; }
+    .stack-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
     .stack-label { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-    .stack-count { font-size: 12px; opacity: 0.7; flex-shrink: 0; }
+    .stack-count { flex-shrink: 0; margin-left: auto; height: 18px; padding: 0 6px; border-radius: var(--radius); background: var(--note-hair); font-size: 12px; line-height: 18px; }
     .stack-preview { font-size: 13px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
 
     /* Expanded group: a region of the board, not a card */
     .group-expanded {
       flex: 1 1 230px; min-width: min(230px, 100%); max-width: 100%;
-      border: 1px solid var(--board-line); border-radius: var(--radius); padding: 8px 10px 10px;
+      border: 1px solid var(--board-line); border-radius: var(--radius); padding: 4px 10px 10px;
     }
     .group-expanded.drop-over { border-color: var(--ink); outline: 1px solid var(--ink); }
-    .g-head { display: flex; align-items: center; gap: 8px; padding: 0 0 8px; min-height: 28px; }
+    .g-head { display: flex; align-items: center; gap: 8px; padding: 0 0 4px; min-height: 32px; }
     .g-sq { width: 8px; height: 8px; flex-shrink: 0; background: var(--n-edge); border: 1px solid var(--board-ink); }
     .g-chip { display: inline-flex; align-items: center; min-width: 0; max-width: 100%; font-size: 13px; font-weight: 600; cursor: text; color: var(--board-ink); }
     .g-chip .g-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; outline: none; }
     .g-chip .g-label:focus { outline: 2px solid var(--ink); outline-offset: 2px; }
-    .g-count { font-size: 12px; color: var(--board-ink-2); }
+    .g-count { height: 20px; padding: 0 6px; border-radius: var(--radius); background: color-mix(in srgb, var(--board-ink) 9%, transparent); color: var(--board-ink); font-size: 12px; line-height: 20px; flex: none; }
     .g-spacer { flex: 1; }
-    .g-btn { height: 24px; padding: 0 6px; border: none; background: transparent; border-radius: var(--radius); color: var(--board-ink-2); font-size: 12px; cursor: pointer; white-space: nowrap; }
-    .g-btn:hover { color: var(--board-ink); }
-    .g-btn.del:hover { color: var(--bad); }
+    .g-head .btn.icon { width: 28px; height: 28px; color: var(--board-ink-2); }
+    .g-head .btn.icon:hover { background: color-mix(in srgb, var(--board-ink) 10%, transparent); color: var(--board-ink); }
+    .g-head .btn.icon.del:hover { color: var(--bad); }
     .g-notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; align-items: start; }
-    .g-empty { grid-column: 1 / -1; color: var(--board-ink-2); font-size: 12px; padding: 8px 0; }
+    .g-empty { grid-column: 1 / -1; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--board-ink-2); font-size: 12px; padding: 14px 0; border: 1px dashed var(--board-line); border-radius: var(--radius); }
 
-    /* Empty state */
-    .empty { flex: 1 1 100%; padding: 4px; color: var(--board-ink); }
-    .empty .e-line { font-size: 13px; line-height: 1.6; color: var(--board-ink); }
-    .empty .e-ex { font-size: 13px; line-height: 1.6; color: var(--board-ink-2); }
-    .empty .e-line + .e-ex { margin-top: 8px; }
-
-    /* Status line */
-    .statusline { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-top: 1px solid var(--line); background: var(--surface); font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
-    .statusline .sq { width: 8px; height: 8px; background: var(--mark); flex-shrink: 0; }
-    .statusline .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    /* Empty state, on the board */
+    .empty-state { flex: 1 1 100%; color: var(--board-ink); }
+    .empty-state .e-ex { color: var(--board-ink-2); }
 
     @media (prefers-reduced-motion: reduce) {
       .note.ai-mark::before, .stack.ai-mark .stack-front::before, .group-expanded.ai-mark .g-label::before { animation: markBoxStill 2.8s steps(1, end) forwards; clip-path: none; transform: none; }
     }
     @media (max-height: 320px) {
       .board { padding: 8px; gap: 8px; }
-      .empty .e-ex { display: none; }
     }
     @media (max-width: 300px) { .board > .note, .stack { width: 100%; flex: 1 1 100%; } }
   </style>
 </head>
 <body>
   <div class="toolrow">
-    <button class="btn primary" id="btnAdd" title="新增一張便利貼">新增便利貼</button>
-    <button class="btn" id="btnGroup" title="新增一個空的群組">新增群組</button>
+    <button class="btn primary" id="btnAdd" title="新增一張便利貼"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新增便利貼</span></button>
+    <span class="sep"></span>
+    <button class="btn icon" id="btnGroup" title="新增群組" aria-label="新增群組"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/></svg></button>
   </div>
-  <div class="group-input-row" id="groupInputRow">
-    <input class="group-input" id="groupInput" placeholder="群組名稱" maxlength="60" />
-    <button class="btn primary" id="groupInputOk">確定</button>
-    <button class="btn bare" id="groupInputCancel">取消</button>
+  <div class="dialog" id="groupInputRow" role="dialog" aria-label="新增群組">
+    <input class="field" id="groupInput" placeholder="群組名稱" maxlength="60" />
+    <button class="btn primary sq" id="groupInputOk" title="確定" aria-label="確定"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></button>
+    <button class="btn icon" id="groupInputCancel" title="取消" aria-label="取消"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
   </div>
   <div class="board" id="board"></div>
   <div class="statusline" id="statusLine"></div>
@@ -364,7 +444,16 @@
       '黃': 'yellow', '黃色': 'yellow', '粉': 'pink', '粉紅': 'pink', '粉色': 'pink', '紅': 'pink', '紅色': 'pink', '藍': 'blue', '藍色': 'blue', '綠': 'green', '綠色': 'green', '紫': 'purple', '紫色': 'purple', '橘': 'orange', '橙': 'orange', '橘色': 'orange', '橙色': 'orange' };
     const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     const $ = id => document.getElementById(id);
-    const X_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>';
+    // Lucide icons (docs/icons/icons.json), inlined
+    const ICON = {
+      'trash-2': '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+      'chevron-up': '<path d="m18 15-6-6-6 6"/>',
+      'ungroup': '<rect width="8" height="6" x="5" y="4" rx="1"/><rect width="8" height="6" x="11" y="14" rx="1"/>',
+      'sticky-note': '<path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/>',
+      'group': '<path d="M3 7V5c0-1.1.9-2 2-2h2"/><path d="M17 3h2c1.1 0 2 .9 2 2v2"/><path d="M21 17v2c0 1.1-.9 2-2 2h-2"/><path d="M7 21H5c-1.1 0-2-.9-2-2v-2"/><rect width="7" height="5" x="7" y="7" rx="1"/><rect width="7" height="5" x="10" y="12" rx="1"/>',
+      'move': '<path d="M12 2v20"/><path d="m15 19-3 3-3-3"/><path d="m19 9 3 3-3 3"/><path d="M2 12h20"/><path d="m5 9-3 3 3 3"/><path d="m9 5 3-3 3 3"/>'
+    };
+    const icon = (n, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICON[n]}</svg>`;
 
     const ok = (text, data) => ({ content: data === undefined ? [{ type: 'text', text }] : [{ type: 'text', text }, { type: 'data', data }], isError: false });
     const fail = (text) => ({ content: [{ type: 'text', text }], isError: true });
@@ -543,9 +632,10 @@
       const st = board.scrollTop;
       const n = boardIds().length;
       board.innerHTML = '';
+      board.classList.toggle('is-empty', n === 0 && !Object.values(S.groups).some(g => g.pinned));
       const hasPinned = Object.values(S.groups).some(g => g.pinned);
       if (n === 0 && !hasPinned) {
-        board.innerHTML = '<div class="empty"><div class="e-line">把想法一張張貼在這裡，也可以請 AI 發想後分組。</div><div class="e-ex">「幫我替社團迎新活動發想十個點子，並依主題分組」</div><div class="e-ex">「把這些便利貼整理成三組」</div></div>';
+        board.innerHTML = `<div class="empty-state"><div class="e-tile">${icon('sticky-note')}</div><div class="e-line">貼上想法，再分組整理</div><div class="e-ex">「幫我替社團迎新發想十個點子，並分組」</div><div class="e-ex">「把這些便利貼整理成三組」</div></div>`;
       } else {
         let idx = 0;
         for (const id of S.order) {
@@ -566,9 +656,9 @@
     // status line: what is on the board, or a note about what the AI just did
     function renderStatus() {
       const el = $('statusLine');
-      if (aiText) { el.innerHTML = '<i class="sq"></i><span class="t"></span>'; el.querySelector('.t').textContent = aiText; return; }
+      if (aiText) { el.innerHTML = '<span class="note"><i class="sq"></i><span class="t"></span></span>'; el.querySelector('.t').textContent = aiText; return; }
       const n = boardIds().length, g = Object.keys(S.groups).length;
-      el.innerHTML = n === 0 && !g ? '<span class="t">尚無便利貼</span>' : `<span class="t"><span class="num">${n}</span> 張便利貼${g ? `，<span class="num">${g}</span> 個群組` : ''}</span>`;
+      el.innerHTML = n === 0 && !g ? `<span class="si">${icon('sticky-note', 's')}<span>尚無便利貼</span></span>` : `<span class="si" title="便利貼">${icon('sticky-note', 's')}<span class="num">${n}</span></span>${g ? `<span class="si" title="群組">${icon('group', 's')}<span class="num">${g}</span></span>` : ''}`;
     }
     function aiNote(text) {
       aiText = text; renderStatus();
@@ -602,7 +692,7 @@
       el.innerHTML = `${i ? `<span class="n-icon">${esc(i)}</span>` : ''}<div class="n-text" contenteditable="true" spellcheck="false" data-ph="輸入內容…">${esc(note.text)}</div>
         <span class="n-id">${esc(id)}</span>
         <div class="n-dots">${COLORS.map(c => `<button class="n-dot${c === note.color ? ' cur' : ''}" data-c="${c}" title="${COLOR_ZH[c]}" aria-label="${COLOR_ZH[c]}"></button>`).join('')}</div>
-        <button class="n-del" title="刪除便利貼" aria-label="刪除便利貼">${X_SVG}</button>`;
+        <button class="n-del" title="刪除便利貼" aria-label="刪除便利貼">${icon('trash-2')}</button>`;
 
       const textEl = el.querySelector('.n-text');
       let original = note.text;
@@ -677,9 +767,9 @@
       const head = document.createElement('div');
       head.className = 'g-head';
       head.innerHTML = `<i class="g-sq"></i><span class="g-chip"><span class="g-label" contenteditable="true" spellcheck="false" title="點一下重新命名">${esc(group.label)}</span></span>
-        <span class="g-count num">${notes.length}</span><span class="g-spacer"></span>
-        ${notes.length ? `<button class="g-btn collapse" title="收合成一疊">收合</button>` : ''}
-        <button class="g-btn del" title="解散群組，保留便利貼">解散</button>`;
+        <span class="g-count num" title="${notes.length} 張便利貼">${notes.length}</span><span class="g-spacer"></span>
+        ${notes.length ? `<button class="btn icon collapse" title="收合成一疊" aria-label="收合成一疊">${icon('chevron-up')}</button>` : ''}
+        <button class="btn icon del" title="解散群組，保留便利貼" aria-label="解散群組">${icon('ungroup')}</button>`;
       const lab = head.querySelector('.g-label');
       let orig = group.label;
       lab.addEventListener('focus', () => { orig = S.groups[gid] ? S.groups[gid].label : ''; });
@@ -695,7 +785,7 @@
 
       const grid = document.createElement('div');
       grid.className = 'g-notes';
-      if (!notes.length) grid.innerHTML = '<div class="g-empty">把便利貼拖到這裡</div>';
+      if (!notes.length) grid.innerHTML = `<div class="g-empty">${icon('move', 's')}<span>把便利貼拖到這裡</span></div>`;
       else notes.forEach((n, i) => grid.appendChild(buildNote(n.id, n, i)));
       el.appendChild(grid);
 
@@ -800,7 +890,6 @@
       S.notes[id] = { text: '', color: COLORS[(S.nextId - 2) % COLORS.length], icon: '', group: null };
       newEmpty.add(id);
       S.order.push(id);
-      fx.fresh.add(id);
       render();
       setTimeout(() => {
         const el = document.querySelector(`.note[data-note-id="${id}"] .n-text`);

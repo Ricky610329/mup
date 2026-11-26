@@ -25,6 +25,39 @@ let lastSavedText = '';
 
 // ---- Helpers ----
 const $ = (id) => document.getElementById(id);
+/* ICONS:BEGIN (Lucide, from docs/icons/icons.json) */
+const IC = {
+  "plus": "<path d=\"M5 12h14\"/><path d=\"M12 5v14\"/>",
+  "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>",
+  "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>",
+  "square-pen": "<path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z\"/>",
+  "columns-2": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M12 3v18\"/>",
+  "eye": "<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\"/><circle cx=\"12\" cy=\"12\" r=\"3\"/>",
+  "save": "<path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\"/><path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\"/><path d=\"M7 3v4a1 1 0 0 0 1 1h7\"/>",
+  "upload": "<path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/>",
+  "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>",
+  "list": "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>",
+  "message-square": "<path d=\"M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z\"/>",
+  "highlighter": "<path d=\"m9 11-6 6v3h9l3-3\"/><path d=\"m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4\"/>",
+  "list-checks": "<path d=\"M13 5h8\"/><path d=\"M13 12h8\"/><path d=\"M13 19h8\"/><path d=\"m3 17 2 2 4-4\"/><path d=\"m3 7 2 2 4-4\"/>",
+  "info": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 16v-4\"/><path d=\"M12 8h.01\"/>",
+  "flag": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\"/>",
+  "check": "<path d=\"M20 6 9 17l-5-5\"/>",
+  "x": "<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>",
+  "trash-2": "<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
+  "rotate-ccw": "<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\"/><path d=\"M3 3v5h5\"/>",
+  "hash": "<line x1=\"4\" x2=\"20\" y1=\"9\" y2=\"9\"/><line x1=\"4\" x2=\"20\" y1=\"15\" y2=\"15\"/><line x1=\"10\" x2=\"8\" y1=\"3\" y2=\"21\"/><line x1=\"16\" x2=\"14\" y1=\"3\" y2=\"21\"/>",
+  "circle-alert": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\"/><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\"/>",
+  "circle-dot": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><circle cx=\"12\" cy=\"12\" r=\"1\"/>",
+  "circle-check": "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"m9 12 2 2 4-4\"/>",
+  "notebook-pen": "<path d=\"M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4\"/><path d=\"M2 6h4\"/><path d=\"M2 10h4\"/><path d=\"M2 14h4\"/><path d=\"M2 18h4\"/><path d=\"M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z\"/>",
+  "type": "<path d=\"M12 4v16\"/><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\"/><path d=\"M9 20h6\"/>"
+};
+const ic = (n, extra) => '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
+function hydrateIcons(root) { (root || document).querySelectorAll('svg[data-i]').forEach((s) => { const n = s.getAttribute('data-i'); if (IC[n]) { s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('ic'); s.innerHTML = IC[n]; s.removeAttribute('data-i'); } }); }
+/* ICONS:END */
+hydrateIcons();
+const TYPE_ICON = { highlight: 'highlighter', note: 'message-square', todo: 'list-checks', question: 'info', important: 'flag' };
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const base = (p) => String(p || '').split(/[\\/]/).pop();
 const isAbs = (p) => /^([a-zA-Z]:[\\/]|\/|\\\\)/.test(p);
@@ -85,6 +118,7 @@ function showToast(text, kind) {
   el.replaceChildren();
   el.className = kind === 'error' ? 'error' : '';
   if (kind !== 'error') { const m = document.createElement('i'); m.className = 'mk'; el.appendChild(m); }
+  if (kind === 'error') el.insertAdjacentHTML('beforeend', ic('circle-alert'));
   el.appendChild(document.createTextNode(kind === 'error' ? zhError(text) : text));
   el.style.display = ''; info.style.display = 'none';
   clearTimeout(noteTimer);
@@ -254,7 +288,7 @@ function renderViewer() {
   if (typeof marked !== 'undefined') { try { renderBlocks(doc, currentText()); postProcess(doc); done = true; } catch (e) { console.warn('[markdown] render failed', e); doc.replaceChildren(); } }
   if (!done) {
     const n = document.createElement('div'); n.className = 'notice';
-    n.textContent = typeof marked === 'undefined' ? 'The Markdown renderer could not be loaded (offline?). Showing the raw text.' : 'This document could not be rendered. Showing the raw text.';
+    n.textContent = typeof marked === 'undefined' ? '無法載入 Markdown 排版引擎（可能沒有網路），先顯示原始文字。' : '這份文件無法排版，先顯示原始文字。';
     const pre = document.createElement('pre'); pre.className = 'raw-fallback'; pre.textContent = currentText();
     doc.append(n, pre);
   }
@@ -317,10 +351,10 @@ function applyAnnotations(root) {
       for (const b of hit) { b.classList.add('ann-block'); b.dataset.annType = a.type; b.dataset.annIds = ((b.dataset.annIds || '') + ' ' + a.id).trim(); }
       if (hit.length) anchor = hit[0].lastElementChild || hit[0];
     }
-    const label = a.note ? `${TYPE_ZH[a.type]}：${a.note.slice(0, 40)}${a.note.length > 40 ? '…' : ''}` : (a.type === 'highlight' || a.type === 'note' ? '' : TYPE_ZH[a.type]);
+    const label = a.note ? 'note' : (a.type === 'highlight' || a.type === 'note' ? '' : a.type);
     if (anchor && label) {
       const badge = document.createElement('span');
-      badge.className = 'ann-badge'; badge.dataset.type = a.type; badge.dataset.annRef = a.id; badge.textContent = label; badge.title = a.note || TYPE_ZH[a.type];
+      badge.className = 'ann-badge'; badge.dataset.type = a.type; badge.dataset.annRef = a.id; badge.innerHTML = ic(TYPE_ICON[a.type] || 'message-square') + (a.note ? '<span>' + esc(a.note.slice(0, 40)) + (a.note.length > 40 ? '…' : '') + '</span>' : ''); badge.title = a.note ? `${TYPE_ZH[a.type]}：${a.note}` : TYPE_ZH[a.type];
       if (anchor.classList && anchor.classList.contains('annotation-mark')) anchor.after(badge); else anchor.appendChild(badge);
     }
   }
@@ -406,7 +440,7 @@ function effectiveMode() { return viewMode === 'split' && !splitOk ? 'preview' :
 function applyMode() {
   const m = effectiveMode();
   for (const k of ['edit', 'split', 'preview']) document.body.classList.toggle('mode-' + k, k === m);
-  document.querySelectorAll('.vt-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  document.querySelectorAll('.vt-btn').forEach((b) => { b.classList.toggle('active', b.dataset.mode === m); b.setAttribute('aria-pressed', String(b.dataset.mode === m)); });
   $('viewToggle').style.display = currentFile ? '' : 'none';
   $('saveBtn').style.display = currentFile && m !== 'preview' ? '' : 'none';
 }
@@ -440,6 +474,12 @@ $('sidebarToggleTop').addEventListener('click', () => {
   if (open && $('sidebar').offsetWidth === 0) $('sidebar').style.width = '224px';
   if (!document.body.classList.contains('narrow')) sidebarUserHidden = !open;
 });
+function showSidebar() {
+  if (!$('sidebar').classList.contains('collapsed')) return;
+  setSidebar(true);
+  if ($('sidebar').offsetWidth === 0) $('sidebar').style.width = '224px';
+  if (!document.body.classList.contains('narrow')) sidebarUserHidden = false;
+}
 $('scrim').addEventListener('click', () => setSidebar(false));
 const resizer = $('sidebarResizer');
 let resizing = false;
@@ -450,16 +490,18 @@ document.addEventListener('mouseup', () => { if (!resizing) return; resizing = f
 function sortedFiles() { return [...files].sort((a, b) => base(a).toLowerCase().localeCompare(base(b).toLowerCase())); }
 function renderFileList() {
   const tree = $('fileTree');
-  if (!files.length) { tree.innerHTML = '<div class="side-empty">還沒有檔案。按「新增」建立一個，或請 AI 寫一份筆記。<q>幫我新增 notes.md，寫一份摘要</q></div>'; return; }
+  $('fileCount').textContent = String(files.length);
+  if (!files.length) { tree.innerHTML = '<div class="side-empty">' + ic('notebook-pen') + '<span>還沒有筆記</span></div>'; return; }
   tree.innerHTML = sortedFiles().map((f) =>
-    `<div class="file-item${currentFile && samePath(currentFile.path, f) ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}"><span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="刪除檔案" aria-label="刪除 ${esc(base(f))}">刪除</button></div>`
+    `<div class="file-item${currentFile && samePath(currentFile.path, f) ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}">${ic('file-text')}<span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="刪除檔案" aria-label="刪除 ${esc(base(f))}">${ic('trash-2')}</button></div>`
   ).join('');
 }
 function renderOutline() {
   const wrap = $('outlineWrap');
   const hs = currentFile ? parseHeadings(currentText()) : [];
   wrap.style.display = hs.length ? '' : 'none';
-  $('outlineTree').innerHTML = hs.slice(0, 200).map((h) => `<div class="outline-item l${h.level}" data-line="${h.line}" style="padding-left:${8 + (h.level - 1) * 12}px" title="${esc(h.text)}">${esc(h.text)}</div>`).join('');
+  $('outlineCount').textContent = String(hs.length);
+  $('outlineTree').innerHTML = hs.slice(0, 200).map((h) => `<div class="outline-item l${h.level}" data-line="${h.line}" style="padding-left:${8 + (h.level - 1) * 12}px" title="${esc(h.text)}">${ic('hash')}<span class="o-text">${esc(h.text)}</span></div>`).join('');
 }
 function renderAnnList() {
   const wrap = $('annWrap');
@@ -467,7 +509,7 @@ function renderAnnList() {
   wrap.style.display = list.length ? '' : 'none';
   $('annCount').textContent = String(list.filter((a) => !a.resolved).length);
   $('annList').innerHTML = list.map((a) =>
-    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}"><div class="ann-body"><div class="ann-meta"><b>${esc(TYPE_ZH[a.type] || a.type)}</b>${a.lineStart ? `第 <span class="num">${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : ''}</span> 行` : ''}</div>${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? '重新開啟' : '標為完成'}" aria-label="${a.resolved ? '重新開啟' : '標為完成'}">${a.resolved ? '重開' : '完成'}</button><button data-act="delete" title="刪除註解" aria-label="刪除註解">刪除</button></div></div>`
+    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}" title="${esc(TYPE_ZH[a.type] || a.type)}">${ic(TYPE_ICON[a.type] || 'message-square')}<div class="ann-body">${a.lineStart ? `<div class="ann-meta">第 <span class="num">${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : ''}</span> 行</div>` : ''}${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? '重新開啟' : '標為完成'}" aria-label="${a.resolved ? '重新開啟' : '標為完成'}">${ic(a.resolved ? 'rotate-ccw' : 'check')}</button><button data-act="delete" title="刪除註解" aria-label="刪除註解">${ic('trash-2')}</button></div></div>`
   ).join('');
 }
 function renderSidebar() { renderFileList(); renderOutline(); renderAnnList(); }
@@ -508,6 +550,7 @@ $('fileTree').addEventListener('click', async (e) => {
 // ---- New file (inline input: prompt() is unavailable in the sandboxed panel) ----
 $('newFileBtn').addEventListener('click', () => {
   const row = $('newFileRow');
+  showSidebar();
   row.style.display = row.style.display === 'none' ? '' : 'none';
   if (row.style.display !== 'none') { $('newFileInput').value = ''; safeFocus($('newFileInput')); }
 });
@@ -517,6 +560,7 @@ $('newFileInput').addEventListener('keydown', async (e) => {
   const name = $('newFileInput').value.trim();
   if (!name) return;
   $('newFileRow').style.display = 'none';
+  if (document.body.classList.contains('narrow')) setSidebar(false);
   await createNewDoc(name);
 });
 async function createNewDoc(name) {
@@ -653,10 +697,10 @@ async function openFile(path, opts = {}) {
   return { ok: true };
 }
 function updateStatus() {
-  if (!currentFile) { $('statusInfo').textContent = '尚未開啟檔案'; $('topTitle').textContent = ''; $('topTitle').title = ''; return; }
+  if (!currentFile) { $('statusInfo').innerHTML = '<span class="st">' + ic('file-text') + '<span>尚未開啟</span></span>'; $('topTitle').textContent = ''; $('topTitle').title = ''; return; }
   const text = currentText(), n = store.annotations.filter((a) => a.file === currentFile.name && !a.resolved).length;
-  const part = (v, unit) => `<span><span class="num">${v}</span> ${unit}</span>`;
-  $('statusInfo').innerHTML = part(countLines(text), '行') + part(text.length.toLocaleString(), '字元') + (n ? part(n, '則註解') : '');
+  const part = (icon, v, unit) => `<span class="st">${ic(icon)}<span><span class="num">${v}</span>${unit ? ' ' + unit : ''}</span></span>`;
+  $('statusInfo').innerHTML = part('list', countLines(text), '行') + part('type', text.length.toLocaleString(), '字') + (n ? part('message-square', n, '') : '');
 }
 
 // ==== EDITOR ====
@@ -684,7 +728,9 @@ function autoResizeEditor() {
 let saveTimer = null;
 function setSaveState(s) {
   const el = $('saveState');
-  el.className = s; el.textContent = s === 'dirty' ? '未儲存' : s === 'saved' ? '已儲存' : s === 'failed' ? '儲存失敗' : '';
+  el.className = s;
+  el.title = s === 'dirty' ? '尚未儲存' : s === 'saved' ? '已儲存' : s === 'failed' ? '儲存失敗' : '';
+  el.innerHTML = s === 'dirty' ? ic('circle-dot') + '未存' : s === 'saved' ? ic('circle-check') + '已存' : s === 'failed' ? ic('circle-alert') + '失敗' : '';
 }
 function markDirty() {
   dirty = true; setSaveState('dirty');

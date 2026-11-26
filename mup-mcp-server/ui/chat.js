@@ -19,6 +19,10 @@ let _chatTick = null;
 // The AI's running step is marked with a small yellow square (see style.css .mark-sq); finished steps carry no mark.
 const CHAT_MARK = '<i class="mark-sq blink"></i>';
 
+// Icons and panel tiles come from icons.js (loaded before this file in the dashboard); without it the markup is simply bare.
+function chatIcon(name, cls) { return typeof uiIcon === 'function' ? uiIcon(name, cls) : ''; }
+function chatTile(mupId) { return typeof panelTile === 'function' ? panelTile(mupId || '', 18) : ''; }
+
 function chatEsc(text) {
   return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
@@ -199,7 +203,7 @@ function chatUpdateEmpty() {
   if (!chatWidget) return;
   const emptyEl = chatWidget.querySelector('#chatEmpty');
   const msgsEl = chatMsgsEl();
-  if (emptyEl && msgsEl) emptyEl.style.display = msgsEl.querySelector('.chat-item') ? 'none' : 'block';
+  if (emptyEl && msgsEl) emptyEl.style.display = msgsEl.querySelector('.chat-item') ? 'none' : 'flex';
 }
 
 // While the AI answers, the conversation follows the newest text, but never past the point where the user's own
@@ -276,7 +280,7 @@ function chatRenderHistoryPanel() {
         <div class="chat-history-item-preview">${chatEsc(session.preview)}</div>
         <div class="chat-history-item-count">${session.messageCount} 則訊息</div>
       </div>
-      <button class="btn bare chat-history-delete" title="刪除這段對話" aria-label="刪除這段對話">刪除</button>
+      <button class="icon-btn chat-history-delete" title="刪除這段對話" aria-label="刪除這段對話">${chatIcon('trash-2')}</button>
     `;
     item.querySelector('.chat-history-item-info').addEventListener('click', () => {
       chatMessages = [...session.messages];
@@ -407,7 +411,8 @@ function chatPanelName(mupId) {
   return typeof panelDisplayName === 'function' ? panelDisplayName(mupId) : mupId;
 }
 
-// A call is shown as columns: the panel's name, what was done (the real function name, in a secondary weight), the duration.
+// A call is a compact row: the panel's tile, its name, the result. What was done (the real function name) shows on hover.
+// Consecutive calls to the same panel sit in one cluster, which shows as a single row with a count and opens to the calls.
 function chatActParts(m) {
   if (m.tool === 'open_panel') return { name: chatPanelName(m.mupId) || '面板', fn: '開啟' };
   if (m.tool === 'read_panel_source') return { name: chatPanelName(m.mupId) || '面板', fn: '讀取原始碼' };
@@ -415,9 +420,23 @@ function chatActParts(m) {
   return { name: m.tool, fn: '' };
 }
 
-function chatActLabelHtml(m) {
+// The tile, name and function name of a row (also used again when a call ends: the panel's real name is known by then).
+function chatActFill(row, m) {
   const { name, fn } = chatActParts(m);
-  return `<span class="act-name" title="${chatEsc(name)}">${chatEsc(name)}</span><span class="act-fn">${chatEsc(fn)}</span>`;
+  const running = row.classList.contains('running');
+  row.querySelector('.act-tile').innerHTML = chatTile(m.mupId) + (running ? CHAT_MARK : '');
+  const nameEl = row.querySelector('.act-name');
+  nameEl.textContent = name;
+  nameEl.title = name;
+  const fnEl = row.querySelector('.act-fn');
+  fnEl.textContent = fn;
+  fnEl.title = fn;
+}
+
+function chatActResult(state, stopped) {
+  if (state === 'running') return { html: chatIcon('loader-circle', 'spin'), title: '進行中' };
+  if (state === 'err') return { html: chatIcon('circle-alert'), title: stopped ? '中斷' : '失敗' };
+  return { html: chatIcon('check'), title: '完成' };
 }
 
 function chatActGroupEl() {
@@ -431,31 +450,74 @@ function chatActGroupEl() {
   return g;
 }
 
-// Keep a long run of calls compact: only the newest few rows show, older finished ones fold into a count.
+function chatActRows(cluster) { return [...cluster.children].filter((c) => c.classList.contains('act-row')); }
+
+// The one row of a cluster of several calls: the panel's tile and name, how many calls, and the worst state among them.
+function chatClusterRefresh(cluster) {
+  const rows = chatActRows(cluster);
+  const multi = rows.length > 1;
+  cluster.classList.toggle('multi', multi);
+  const head = cluster.querySelector('.act-head');
+  if (!head || !multi) return;
+  const running = rows.some((r) => r.classList.contains('running'));
+  const failed = rows.some((r) => r.classList.contains('err'));
+  const state = running ? 'running' : failed ? 'err' : 'ok';
+  const res = chatActResult(state, false);
+  const first = rows[0];
+  const fns = [...new Set(rows.map((r) => r.querySelector('.act-fn').textContent).filter(Boolean))];
+  const tile = first.querySelector('.ptile');
+  head.className = `act-head ${state}`;
+  head.title = fns.join('、');
+  head.setAttribute('aria-expanded', String(cluster.classList.contains('open')));
+  head.innerHTML = `<span class="act-tile">${tile ? tile.outerHTML : ''}${running ? CHAT_MARK : ''}</span>` +
+    `<span class="act-name">${chatEsc(first.querySelector('.act-name').textContent)}</span><span class="count-badge">${rows.length}</span>` +
+    `<span class="act-fill"></span><span class="act-chev">${chatIcon('chevron-down')}</span><span class="act-res" title="${res.title}">${res.html}</span>`;
+}
+
+// Keep a long run of calls compact: only the newest few clusters show, older finished ones fold into a count.
 const CHAT_ACT_VISIBLE = 4;
 function chatCompactGroup(g) {
-  const rows = [...g.querySelectorAll('.act-row')];
+  const clusters = [...g.querySelectorAll('.act-cluster')];
   const expanded = g.classList.contains('expanded');
-  const hideUpTo = rows.length - CHAT_ACT_VISIBLE;
+  const hideUpTo = clusters.length - CHAT_ACT_VISIBLE;
   let hidden = 0;
-  rows.forEach((r, i) => {
-    const hide = !expanded && i < hideUpTo && !r.classList.contains('running');
-    r.classList.toggle('collapsed', hide);
+  clusters.forEach((c, i) => {
+    const hide = !expanded && i < hideUpTo && !chatActRows(c).some((r) => r.classList.contains('running'));
+    c.classList.toggle('collapsed', hide);
     if (hide) hidden++;
   });
   const more = g.querySelector('.act-more');
   const foldable = Math.max(0, hideUpTo);
   g.classList.toggle('has-more', foldable > 0);
-  if (more) more.textContent = expanded ? '收合較早的步驟' : `另有 ${hidden} 個較早的步驟`;
+  if (more) {
+    const label = expanded ? '收合較早的步驟' : `另有 ${hidden} 個較早的步驟`;
+    more.innerHTML = chatIcon(expanded ? 'chevron-up' : 'chevron-down') + (expanded ? '' : `<span class="count-badge">${hidden}</span>`);
+    more.title = label;
+    more.setAttribute('aria-label', label);
+  }
 }
 
 function chatActStart(m) {
   const g = chatActGroupEl();
+  const key = m.mupId || m.tool || '';
+  const clusters = g.querySelectorAll('.act-cluster');
+  let cluster = clusters.length ? clusters[clusters.length - 1] : null;
+  if (!cluster || cluster.dataset.key !== key) {
+    cluster = document.createElement('div');
+    cluster.className = 'act-cluster';
+    cluster.dataset.key = key;
+    cluster.innerHTML = '<button class="act-head" type="button"></button>';
+    const owner = cluster;
+    owner.querySelector('.act-head').addEventListener('click', () => { owner.classList.toggle('open'); chatClusterRefresh(owner); });
+    g.insertBefore(cluster, g.querySelector('.act-more'));
+  }
   const row = document.createElement('div');
   row.className = 'act-row running';
   row.dataset.callId = m.callId;
-  row.innerHTML = `<span class="act-icon">${CHAT_MARK}</span><span class="act-label">${chatActLabelHtml(m)}</span><span class="act-ms"></span>`;
-  g.insertBefore(row, g.querySelector('.act-more'));
+  row.innerHTML = `<span class="act-tile"></span><span class="act-name"></span><span class="act-fn"></span><span class="act-ms"></span><span class="act-res" title="進行中">${chatActResult('running').html}</span>`;
+  chatActFill(row, m);
+  cluster.appendChild(row);
+  chatClusterRefresh(cluster);
   chatCalls.set(m.callId, row);
   chatCompactGroup(g);
   chatScroll(false);
@@ -465,12 +527,15 @@ function chatActStart(m) {
 function chatActFinishRow(row, m) {
   row.classList.remove('running');
   row.classList.add(m.ok ? 'ok' : 'err');
-  row.querySelector('.act-icon').innerHTML = '';
+  const mark = row.querySelector('.act-tile .mark-sq');
+  if (mark) mark.remove();
+  const res = chatActResult(m.ok ? 'ok' : 'err', m.stopped);
+  const resEl = row.querySelector('.act-res');
+  if (resEl) { resEl.innerHTML = res.html; resEl.title = res.title; }
   const ms = row.querySelector('.act-ms');
-  if (ms) {
-    ms.textContent = typeof m.ms === 'number' ? chatFormatMs(m.ms) : '';
-    if (!m.ok) ms.insertAdjacentHTML('afterbegin', `<span class="bad">${m.stopped ? '中斷' : '失敗'}</span>`);
-  }
+  if (ms) ms.textContent = typeof m.ms === 'number' ? chatFormatMs(m.ms) : '';
+  const cluster = row.parentElement;
+  if (cluster) chatClusterRefresh(cluster);
   const g = row.closest('.chat-activity');
   if (g) chatCompactGroup(g);
 }
@@ -478,8 +543,7 @@ function chatActFinishRow(row, m) {
 function chatActEnd(m) {
   const row = chatCalls.get(m.callId);
   if (!row) return;
-  const label = row.querySelector('.act-label');
-  if (label) label.innerHTML = chatActLabelHtml(m); // the panel's real name is known by now (it may have been opened by this call)
+  chatActFill(row, m); // the panel's real name is known by now (it may have been opened by this call)
   chatActFinishRow(row, m);
   chatCalls.delete(m.callId);
   chatRefreshLive();
@@ -493,11 +557,11 @@ function chatHandleTrigger(m) {
   const name = chatPanelName(m.mupId) || m.mupName || m.mupId;
   // The summaries are written in English for the model, and not every report is something the person did (a timer
   // finishing, for one), so the line only says that the panel reported; the full text stays in the tooltip.
-  const what = events.length > 1 ? `面板回報 <span class="trg-count">${events.length}</span> 項` : '面板回報';
+  const what = events.length > 1 ? `面板回報<span class="count-badge">${events.length}</span>` : '面板回報';
   const el = document.createElement('div');
   el.className = 'chat-trigger';
   el.title = events.map((e) => `${e.action}: ${e.summary}`).join('\n');
-  el.innerHTML = `<i class="person-sq"></i><span class="trg-name">${chatEsc(name)}</span><span class="trg-what">${what}</span>`;
+  el.innerHTML = `${chatTile(m.mupId)}<span class="trg-name">${chatEsc(name)}</span><span class="trg-what">${what}</span>`;
   chatAppend(el);
   chatScroll(false);
 }
@@ -512,7 +576,7 @@ function chatBuildEnsure() {
   const el = document.createElement('div');
   el.className = 'chat-build working';
   el.innerHTML = `
-    <div class="build-head"><span class="build-head-text">正在建立新面板</span><span class="act-ms"></span></div>
+    <div class="build-head">${chatTile('')}<span class="build-head-text">正在建立新面板</span><span class="act-ms"></span></div>
     <ul class="build-steps"></ul>`;
   chatAppend(el);
   chatBuild = { el, steps: [], working: true, attempt: 1, t0: Date.now(), name: '' };
@@ -530,7 +594,7 @@ function chatBuildRenderSteps() {
   for (const s of b.steps) {
     const li = document.createElement('li');
     li.className = `build-step ${s.state}`;
-    const icon = s.state === 'running' ? CHAT_MARK : '';
+    const icon = s.state === 'running' ? CHAT_MARK : chatIcon(s.state === 'err' ? 'circle-alert' : 'check');
     li.innerHTML = `<span class="act-icon">${icon}</span><span class="build-step-text">${chatEsc(s.label)}${s.sub && s.state === 'running' ? `<span class="build-step-sub">${chatEsc(s.sub)}</span>` : ''}</span><span class="act-ms"></span>`;
     li.dataset.key = s.key;
     ul.appendChild(li);
@@ -688,7 +752,7 @@ function chatRenderImagePreview() {
     preview.innerHTML = `
       <img src="${chatStagedImage.dataUrl}" alt="預覽">
       <span class="chat-img-preview-name">${chatEsc(chatStagedImage.fileName)}</span>
-      <button class="btn bare chat-img-preview-remove" title="移除圖片" aria-label="移除圖片">移除</button>
+      <button class="icon-btn chat-img-preview-remove" title="移除圖片" aria-label="移除圖片">${chatIcon('x')}</button>
     `;
     preview.querySelector('.chat-img-preview-remove').addEventListener('click', () => {
       chatStagedImage = null;
@@ -828,44 +892,49 @@ function handleChatFunctionCall(fn, args) {
   }
 }
 
-const CHAT_DOCK_HTML = `
+function chatDockHtml() {
+  return `
   <div class="chat-head">
-    <div class="chat-title"><span>對話</span><span class="chat-model" id="chatModel" hidden></span></div>
+    <div class="chat-title" title="對話">${chatIcon('message-square')}<span class="chat-model" id="chatModel" hidden></span></div>
     <div class="chat-head-actions">
-      <button class="btn bare" id="chatClearBtn" title="開始新的對話" type="button">新對話</button>
-      <button class="btn bare" id="chatHistoryBtn" title="對話紀錄" type="button">紀錄</button>
-      <button class="btn bare" id="chatCollapseBtn" title="隱藏對話" type="button">隱藏</button>
+      <button class="icon-btn" id="chatClearBtn" title="開始新的對話" aria-label="開始新的對話" type="button">${chatIcon('square-pen')}</button>
+      <button class="icon-btn" id="chatHistoryBtn" title="對話紀錄" aria-label="對話紀錄" type="button">${chatIcon('history')}</button>
+      <button class="icon-btn" id="chatCollapseBtn" title="隱藏對話" aria-label="隱藏對話" type="button">${chatIcon('panel-left-close')}</button>
     </div>
   </div>
   <div class="chat-history-panel" id="chatHistoryPanel">
     <div class="chat-head">
-      <div class="chat-title"><span>對話紀錄</span></div>
-      <button class="btn bare" id="chatHistoryCloseBtn" title="關閉" type="button">關閉</button>
+      <div class="chat-title">${chatIcon('history')}<span>對話紀錄</span></div>
+      <button class="icon-btn" id="chatHistoryCloseBtn" title="關閉" aria-label="關閉對話紀錄" type="button">${chatIcon('x')}</button>
     </div>
     <div class="chat-history-list" id="chatHistoryList"></div>
   </div>
   <div class="chat-messages" id="chatMessages" aria-live="polite">
-    <div class="chat-empty" id="chatEmpty">直接說你想做什麼，AI 會開啟面板並動手；你也可以隨時自己操作，AI 看得到。</div>
+    <div class="chat-empty" id="chatEmpty">
+      <div class="empty-tile">${chatIcon('message-square')}</div>
+      <div class="chat-empty-text">直接說你想做什麼</div>
+      <div class="chat-empty-sub">你也能自己動手，AI 看得到</div>
+    </div>
   </div>
-  <button class="btn chat-jump" id="chatJump" type="button" hidden>回到最新</button>
+  <button class="icon-btn chat-jump" id="chatJump" title="回到最新" aria-label="回到最新" type="button" hidden>${chatIcon('chevron-down')}</button>
   <div class="chat-img-preview" id="chatImgPreview" style="display:none;"></div>
   <div class="chat-composer">
     <div class="chat-input-wrap">
       <textarea id="chatInput" placeholder="輸入訊息" rows="1" autocomplete="off" aria-label="訊息"></textarea>
       <div class="chat-input-row">
-        <button class="btn bare" id="chatImgBtn" title="傳送圖片" type="button">圖片</button>
+        <button class="icon-btn" id="chatImgBtn" title="傳送圖片" aria-label="傳送圖片" type="button">${chatIcon('image')}</button>
         <input type="file" id="chatImgInput" accept="image/*" style="display:none">
-        <span class="chat-input-hint">Enter 送出，Shift+Enter 換行</span>
-        <button class="btn primary" id="chatSendBtn" title="送出" type="button" disabled>送出</button>
+        <button class="btn primary chat-send" id="chatSendBtn" title="送出（Enter）；換行請按 Shift+Enter" aria-label="送出" type="button" disabled>${chatIcon('send')}</button>
       </div>
     </div>
   </div>`;
+}
 
 function renderChatCard() {
   if (chatWidget) return;
   const dock = document.getElementById('chatDock');
   if (!dock) return;
-  dock.innerHTML = CHAT_DOCK_HTML;
+  dock.innerHTML = chatDockHtml();
   chatWidget = dock;
 
   const input = chatWidget.querySelector('#chatInput');
@@ -976,13 +1045,13 @@ function showPermissionRequest(requestId, toolName, description, inputPreview) {
   row.setAttribute('data-permission-id', requestId);
   row.innerHTML = `
     <div class="chat-msg assistant chat-permission">
-      <div class="chat-permission-header">需要你的授權</div>
+      <div class="chat-permission-header">${chatIcon('circle-alert')}需要你的授權</div>
       <div class="chat-permission-tool">${chatEsc(toolName)}</div>
       <div class="chat-permission-desc">${chatEsc(description)}</div>
       ${inputPreview ? `<pre class="chat-permission-preview">${chatEsc(inputPreview)}</pre>` : ''}
       <div class="chat-permission-actions">
-        <button class="btn primary chat-permission-btn allow" data-request-id="${chatEsc(requestId)}">允許</button>
-        <button class="btn chat-permission-btn deny" data-request-id="${chatEsc(requestId)}">拒絕</button>
+        <button class="btn primary chat-permission-btn allow" data-request-id="${chatEsc(requestId)}">${chatIcon('check')}允許</button>
+        <button class="btn chat-permission-btn deny" data-request-id="${chatEsc(requestId)}">${chatIcon('x')}拒絕</button>
       </div>
     </div>`;
 
@@ -1012,6 +1081,6 @@ function resolvePermissionUI(row, label) {
   const actions = row.querySelector('.chat-permission-actions');
   if (actions) {
     const isAllow = label === '已允許';
-    actions.innerHTML = `<span class="chat-permission-resolved ${isAllow ? 'allow' : 'deny'}">${label}</span>`;
+    actions.innerHTML = `<span class="chat-permission-resolved ${isAllow ? 'allow' : 'deny'}">${chatIcon(isAllow ? 'check' : 'x')}${label}</span>`;
   }
 }

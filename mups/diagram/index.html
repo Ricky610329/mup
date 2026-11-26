@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>圖表</title>
+  <title>流程圖</title>
   <script type="application/mup-manifest">
   {
-    "name": "圖表",
+    "name": "流程圖",
     "description": "Auto-laid-out node-and-edge diagram shared by the user and the AI: architectures, flowcharts, mind maps. Build a whole diagram with setDiagram (nodes + edges + optional groups), or grow it with addNode/addEdge; change updateNode/updateEdge/removeNode/removeEdge; re-arrange with setLayout (tree, horizontal, lanes = one swimlane per group in order, force); read it back with getDiagram. Nodes have an id, label, optional type (client, service, database, queue, cache, external, decision, start, end, process: sets shape and colour), shape, colour and group. Groups are visual layers/clusters. The user can drag nodes, draw connections from a node's handle, rename (double-click), add and delete (Delete key); every such action is reported back to you. Pan with drag, zoom with the wheel.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
@@ -201,23 +201,32 @@
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div class="toolrow">
-    <button class="btn primary" id="addBtn" title="在畫面中央新增一個節點">新增節點</button>
+  <div class="toolrow" id="toolRow">
+    <button class="btn primary" id="addBtn" title="在畫面中央新增一個節點"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg><span>新增節點</span></button>
+    <span class="sep"></span>
     <div class="seg" id="layoutSeg" role="group" aria-label="版面">
-      <button data-layout="tree" class="layout-btn active" title="由上而下的樹狀版面">樹狀</button>
-      <button data-layout="horizontal" class="layout-btn" title="由左而右排列">橫向</button>
-      <button data-layout="lanes" class="layout-btn" title="分層：每個群組一條橫帶">分層</button>
-      <button data-layout="force" class="layout-btn" title="依連線自動散開">力導向</button>
+      <button data-layout="tree" class="layout-btn active" title="樹狀：由上而下" aria-label="樹狀"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg></button>
+      <button data-layout="horizontal" class="layout-btn turn" title="橫向：由左而右" aria-label="橫向"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="16" y="16" width="6" height="6" rx="1"/><rect x="2" y="16" width="6" height="6" rx="1"/><rect x="9" y="2" width="6" height="6" rx="1"/><path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3"/><path d="M12 12V8"/></svg></button>
+      <button data-layout="lanes" class="layout-btn" title="分層：每個群組一條橫帶" aria-label="分層"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg></button>
+      <button data-layout="force" class="layout-btn" title="力導向：依連線自動散開" aria-label="力導向"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></svg></button>
     </div>
+    <span class="sep hide-narrow"></span>
+    <button class="btn icon hide-narrow" id="fitBtn" title="全覽：縮放到看見整張圖" aria-label="全覽"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="8" x="7" y="8" rx="1"/></svg></button>
+    <button class="btn icon hide-narrow" id="delBtn" title="刪除選取的節點或連線（Delete 鍵）" aria-label="刪除" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
     <span class="spacer"></span>
-    <button class="btn" id="fitBtn" title="縮放到看見整張圖">全覽</button>
-    <button class="btn" id="delBtn" title="刪除選取的節點或連線（Delete 鍵）" disabled>刪除</button>
-    <button class="btn bare" id="clearBtn" title="清空整張圖">清空</button>
+    <button class="btn icon" id="moreBtn" title="更多" aria-label="更多" aria-haspopup="menu" aria-expanded="false"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg></button>
+    <div class="menu" id="menu" role="menu" hidden>
+      <button class="only-narrow" id="menuFit" role="menuitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect width="10" height="8" x="7" y="8" rx="1"/></svg><span>全覽</span></button>
+      <button class="only-narrow" id="menuDel" role="menuitem" disabled><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg><span>刪除選取</span><span class="mi-val">Delete</span></button>
+      <hr class="only-narrow">
+      <button class="danger" id="clearBtn" role="menuitem" title="清空整張圖"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></svg><span>清空整張圖</span></button>
+    </div>
   </div>
   <div class="canvas-area" id="canvasArea">
     <div class="empty-state show" id="emptyState">
-      <div class="e-line">描述一個系統或流程，節點和連線會自動排好。</div>
-      <div class="e-ex">「畫出一個有 API、資料庫和快取的網站架構」</div>
+      <div class="e-tile"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg></div>
+      <div class="e-line">描述流程，自動畫成圖</div>
+      <div class="e-ex">「畫出有 API、資料庫和快取的網站架構」</div>
       <div class="e-ex">「把登入流程畫成流程圖」</div>
     </div>
     <svg id="svgRoot" tabindex="0" xmlns="http://www.w3.org/2000/svg">

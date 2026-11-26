@@ -36,6 +36,30 @@ const textCache = new Map();
 
 // ---- Helpers ----
 const $ = (id) => document.getElementById(id);
+/* ICONS:BEGIN (Lucide, from docs/icons/icons.json) */
+const IC = {
+  "upload": "<path d=\"M12 3v12\"/><path d=\"m17 8-5-5-5 5\"/><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/>",
+  "panel-left": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"/><path d=\"M9 3v18\"/>",
+  "square-dashed-mouse-pointer": "<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\"/><path d=\"M5 3a2 2 0 0 0-2 2\"/><path d=\"M19 3a2 2 0 0 1 2 2\"/><path d=\"M5 21a2 2 0 0 1-2-2\"/><path d=\"M9 3h1\"/><path d=\"M9 21h2\"/><path d=\"M14 3h1\"/><path d=\"M3 9v1\"/><path d=\"M21 9v2\"/><path d=\"M3 14v1\"/>",
+  "chevron-left": "<path d=\"m15 18-6-6 6-6\"/>",
+  "chevron-right": "<path d=\"m9 18 6-6-6-6\"/>",
+  "zoom-in": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\"/><line x1=\"11\" x2=\"11\" y1=\"8\" y2=\"14\"/><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\"/>",
+  "zoom-out": "<circle cx=\"11\" cy=\"11\" r=\"8\"/><line x1=\"21\" x2=\"16.65\" y1=\"21\" y2=\"16.65\"/><line x1=\"8\" x2=\"14\" y1=\"11\" y2=\"11\"/>",
+  "ellipsis": "<circle cx=\"12\" cy=\"12\" r=\"1\"/><circle cx=\"19\" cy=\"12\" r=\"1\"/><circle cx=\"5\" cy=\"12\" r=\"1\"/>",
+  "folder-open": "<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\"/>",
+  "list": "<path d=\"M3 5h.01\"/><path d=\"M3 12h.01\"/><path d=\"M3 19h.01\"/><path d=\"M8 5h13\"/><path d=\"M8 12h13\"/><path d=\"M8 19h13\"/>",
+  "book-open": "<path d=\"M12 7v14\"/><path d=\"M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z\"/>",
+  "file-text": "<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\"/><path d=\"M14 2v5a1 1 0 0 0 1 1h5\"/><path d=\"M10 9H8\"/><path d=\"M16 13H8\"/><path d=\"M16 17H8\"/>",
+  "trash-2": "<path d=\"M10 11v6\"/><path d=\"M14 11v6\"/><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\"/><path d=\"M3 6h18\"/><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\"/>",
+  "layers": "<path d=\"M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z\"/><path d=\"M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12\"/><path d=\"M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17\"/>",
+  "search": "<path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/>",
+  "type": "<path d=\"M12 4v16\"/><path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\"/><path d=\"M9 20h6\"/>",
+  "fullscreen": "<path d=\"M3 7V5a2 2 0 0 1 2-2h2\"/><path d=\"M17 3h2a2 2 0 0 1 2 2v2\"/><path d=\"M21 17v2a2 2 0 0 1-2 2h-2\"/><path d=\"M7 21H5a2 2 0 0 1-2-2v-2\"/><rect width=\"10\" height=\"8\" x=\"7\" y=\"8\" rx=\"1\"/>"
+};
+const ic = (n, extra) => '<svg class="ic' + (extra ? ' ' + extra : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + IC[n] + '</svg>';
+function hydrateIcons(root) { (root || document).querySelectorAll('svg[data-i]').forEach((s) => { const n = s.getAttribute('data-i'); if (IC[n]) { s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.classList.add('ic'); s.innerHTML = IC[n]; s.removeAttribute('data-i'); } }); }
+/* ICONS:END */
+hydrateIcons();
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const base = (p) => String(p || '').split(/[\\/]/).pop();
 const isAbs = (p) => /^([a-zA-Z]:[\\/]|\/|\\\\)/.test(p);
@@ -63,17 +87,19 @@ function loadStore() { try { const d = JSON.parse(localStorage.getItem(STORE_KEY
 // ---- Status line and the AI's mark ----
 let noteTimer = null, findQuery = '';
 function nums(str) { return String(str).replace(/(\d+(?:[.,]\d+)?(?:×\d+)?)/g, '<span class="n">$1</span>'); }
+const stItem = (icon, html) => '<span class="st">' + ic(icon) + html + '</span>';
 function renderStatus() {
   const el = $('statusMain');
   const parts = [];
-  if (!pdfDoc) parts.push('<span>尚未開啟 PDF</span>');
+  if (!pdfDoc) parts.push(stItem('file-text', '<span>尚未開啟</span>'));
   else {
-    parts.push(`<span class="st-file" title="${esc(pdfName)}">${esc(pdfName)}</span>`);
-    parts.push(nums(`<span>共 ${totalPages} 頁</span>`));
-    if (selectMode && !selection) parts.push('<span>在頁面上拖曳以標記區域</span>');
-    if (selection) parts.push(nums(`<span>已標記區域：第 ${selection.page} 頁，${Math.round(selection.w)}×${Math.round(selection.h)} pt</span>`));
-    if (finds.length) parts.push(nums(`<span>搜尋「${esc(findQuery.slice(0, 20))}」：${finds.length} 處</span>`));
-    if (selectedText) parts.push(nums(`<span>已選取文字：第 ${selectedText.page} 頁</span>`));
+    parts.push(`<span class="st st-file" title="${esc(pdfName)}">${ic('file-text')}<span class="st-name">${esc(pdfName)}</span></span>`);
+    parts.push(stItem('layers', nums(`<span>${currentPage}/${totalPages} 頁</span>`)));
+    parts.push(stItem('zoom-in', nums(`<span>${Math.round(zoomFactor * 100)}%</span>`)));
+    if (selectMode && !selection) parts.push(stItem('square-dashed-mouse-pointer', '<span>拖曳標記</span>'));
+    if (selection) parts.push(stItem('square-dashed-mouse-pointer', nums(`<span>第 ${selection.page} 頁 · ${Math.round(selection.w)}×${Math.round(selection.h)} pt</span>`)));
+    if (finds.length) parts.push(stItem('search', nums(`<span>「${esc(findQuery.slice(0, 20))}」 ${finds.length}</span>`)));
+    if (selectedText) parts.push(stItem('type', nums(`<span>已選取 · 第 ${selectedText.page} 頁</span>`)));
   }
   el.innerHTML = parts.join('');
 }
@@ -653,20 +679,21 @@ resizer.addEventListener('mousedown', (e) => { e.preventDefault(); resizing = tr
 document.addEventListener('mousemove', (e) => { if (resizing) $('sidebar').style.width = clamp(e.clientX - $('mainLayout').getBoundingClientRect().left, 140, 400) + 'px'; });
 document.addEventListener('mouseup', () => { if (!resizing) return; resizing = false; resizer.classList.remove('active'); document.body.style.cursor = ''; document.body.style.userSelect = ''; });
 
-const PDF_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>';
 function renderFileList() {
   const tree = $('fileTree');
+  $('fileCount').textContent = String(files.length);
   if (!files.length) {
-    tree.innerHTML = '<div class="side-empty">No PDFs yet. Upload one, or ask the AI to open a file from the workspace.</div>';
+    tree.innerHTML = '<div class="side-empty">' + ic('folder-open') + '<span>還沒有 PDF</span></div>';
     return;
   }
   tree.innerHTML = [...files].sort().map((f) =>
-    `<div class="file-item${currentPath === f ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}">${PDF_ICON}<span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="Delete file" aria-label="Delete ${esc(base(f))}">&times;</button></div>`
+    `<div class="file-item${currentPath === f ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}">${ic('file-text')}<span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="刪除檔案" aria-label="刪除 ${esc(base(f))}">${ic('trash-2')}</button></div>`
   ).join('');
 }
 function renderOutline() {
   const wrap = $('outlineWrap');
   wrap.style.display = pdfOutline.length ? '' : 'none';
+  $('outlineCount').textContent = String(pdfOutline.length);
   $('outlineTree').innerHTML = pdfOutline.map((o) =>
     `<div class="outline-item" data-page="${o.page || ''}" style="padding-left:${8 + (o.level - 1) * 12}px"><span class="o-title" title="${esc(o.title)}">${esc(o.title)}</span><span class="o-page">${o.page || ''}</span></div>`
   ).join('');
@@ -687,6 +714,37 @@ $('fileTree').addEventListener('click', async (e) => {
   if (r.error) showNote(zhReadError(r.error), 'bad');
   else notify('pdf-opened', `User opened "${pdfName}" (${totalPages} pages) from the file list.`, { path: currentPath, pages: totalPages });
 });
+
+// ---- More menu: the zoom controls when the tool row is too narrow for them ----
+const pop = (function wirePop() {
+  const menu = $('popMenu'), btn = $('moreBtn');
+  const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+  function open() {
+    if (menu.classList.contains('open')) { close(); return; }
+    const rows = [
+      { icon: 'zoom-out', label: '縮小', run: () => $('zoomOut').click() },
+      { icon: 'zoom-in', label: '放大', run: () => $('zoomIn').click() },
+      { icon: 'fullscreen', label: '符合寬度', value: Math.round(zoomFactor * 100) + '%', run: () => $('zoomLevel').click() },
+    ];
+    menu.innerHTML = rows.map((r, i) => '<button class="pop-row" role="menuitem" data-i="' + i + '">' + ic(r.icon) + '<span>' + r.label + '</span>' + (r.value ? '<span class="val">' + r.value + '</span>' : '') + '</button>').join('');
+    menu.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    const b = btn.getBoundingClientRect(), w = menu.offsetWidth;
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, b.right - w)) + 'px';
+    menu.style.top = (b.bottom + 4) + 'px';
+    menu.onclick = (e) => { const row = e.target.closest('.pop-row'); if (!row) return; close(); rows[Number(row.dataset.i)].run(); };
+    safeFocus(menu.querySelector('.pop-row'));
+  }
+  btn.addEventListener('click', (e) => { e.stopPropagation(); open(); });
+  menu.addEventListener('keydown', (e) => {
+    const rowsEl = [...menu.querySelectorAll('.pop-row')], i = rowsEl.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); rowsEl[(i + 1) % rowsEl.length].focus(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); rowsEl[(i - 1 + rowsEl.length) % rowsEl.length].focus(); }
+  });
+  document.addEventListener('click', (e) => { if (!e.target.closest('#popMenu') && !e.target.closest('#moreBtn')) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.classList.contains('open')) { close(); btn.focus(); } });
+  window.addEventListener('resize', close);
+  return { close };
+})();
 
 // Upload
 $('uploadBtn').addEventListener('click', () => $('fileInput').click());

@@ -796,29 +796,56 @@ function popCue(c) {
 const $ = (id) => document.getElementById(id);
 const els = {
   play: $('playBtn'), playLabel: $('playLabel'), bpmInput: $('bpmInput'), voice: $('voiceSelect'), loop: $('loopBtn'), vol: $('volSlider'), meter: $('meter'),
-  stage: $('stage'), chordName: $('chordName'), chordNotes: $('chordNotes'), tl: $('timeline'), ruler: $('tlRuler'), body: $('tlBody'),
+  menuLoop: $('menuLoop'), stage: $('stage'), chordName: $('chordName'), chordNotes: $('chordNotes'), tl: $('timeline'), ruler: $('tlRuler'), body: $('tlBody'),
   chords: $('tlChords'), roll: $('tlRoll'), head: $('tlHead'), kb: $('keyboard'),
   statusLine: $('statusLine'), statusText: $('statusText'), tempoBox: $('tempoBox'), volVal: $('volVal'), more: $('moreBtn'), menu: $('menu'), menuVol: $('menuVol')
 };
 let callerLlm = false;   // true while a model call is being handled: only then does the panel draw the AI's mark
 let statusNote = null, statusMark = false, statusKey = '';
+// The few icons the panel draws itself (inner markup from docs/icons/icons.json, Lucide).
+const ICONS = {
+  play: '<path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/>',
+  'keyboard-music': '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h4"/><path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M2 12h20"/><path d="M6 12v4"/><path d="M10 12v4"/><path d="M14 12v4"/><path d="M18 12v4"/>'
+};
+const iconSvg = (name, cls) => `<svg class="ic${cls ? ' ' + cls : ''}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+const VOICE_ZH = { piano: '鋼琴', epiano: '電鋼琴', pad: '合成墊音', organ: '管風琴', strings: '弦樂' };
+// A status part is a string, a number ({n}), an icon ({ic}), a position ({pos}), a quiet separator ({dim}) or a name ({name}).
 const sn = (n) => ({ n });
+// bar and beat of the playhead (the song is 4/4 unless it says otherwise)
+function posNow() {
+  const b = tr.playing ? songBeatNow() : null;
+  if (b === null || !hasSong()) return null;
+  const bpb = song.beatsPerBar || 4;
+  return { bar: Math.min(song.bars, Math.floor((b + 1e-6) / bpb) + 1), beat: Math.floor((b + 1e-6) % bpb) + 1 };
+}
 function baseStatus() {
-  if (!hasSong()) return ['尚未編寫和弦'];
-  const v = { piano: '鋼琴', epiano: '電鋼琴', pad: '合成墊音', organ: '管風琴', strings: '弦樂' }[voice] || voice;
-  if (tr.playing && tr.cur && tr.cur.bar) return ['播放中，第 ', sn(tr.cur.bar), ' 小節，共 ', sn(song.bars), ' 小節，', v];
-  return ['共 ', sn(song.bars), ' 小節，', v];
+  if (!hasSong()) return ['尚無和弦'];
+  const v = [{ dim: '·' }, { ic: 'keyboard-music' }, { name: VOICE_ZH[voice] || voice }];
+  const p = posNow();
+  if (p) return [{ ic: 'play' }, { pos: p.bar + '.' + p.beat }, { dim: '/' }, sn(song.bars), '小節'].concat(v);
+  return [sn(song.bars), '小節'].concat(v);
+}
+function statusTip() {
+  if (statusNote !== null || !hasSong()) return '';
+  const p = posNow();
+  return (p ? `第 ${p.bar} 小節第 ${p.beat} 拍，共 ${song.bars} 小節，` : `共 ${song.bars} 小節，`) + (VOICE_ZH[voice] || voice);
 }
 function renderStatus() {
-  const parts = statusNote !== null ? [statusNote] : baseStatus();
+  const parts = statusNote !== null ? (Array.isArray(statusNote) ? statusNote : [statusNote]) : baseStatus();
   const key = (statusNote !== null ? 'n' : 'b') + JSON.stringify(parts);
   if (key === statusKey) return;
   statusKey = key;
   els.statusLine.classList.toggle('note', statusNote !== null && statusMark);
   const box = els.statusText; box.textContent = '';
+  box.title = statusTip();
+  const span = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; box.appendChild(e); };
   for (const p of parts) {
     if (typeof p === 'string') box.appendChild(document.createTextNode(p));
-    else { const e = document.createElement('span'); e.className = 'num'; e.textContent = String(p.n); box.appendChild(e); }
+    else if (p.ic) box.insertAdjacentHTML('beforeend', iconSvg(p.ic, p.ic === 'play' ? 'fill' : ''));
+    else if (p.pos !== undefined) span('num pos', p.pos);
+    else if (p.dim !== undefined) span('dim', p.dim);
+    else if (p.name !== undefined) span('name', p.name);
+    else span('num', String(p.n));
   }
 }
 function setStatus(text, mark) {
@@ -832,7 +859,11 @@ function restartMark(list) {
   void els.tl.offsetWidth;
   list.forEach((e) => e.classList.add('ai-new'));
 }
-function readoutSync() { els.volVal.textContent = Math.round(+els.vol.value) + '%'; els.menuVol.value = els.vol.value; }
+function readoutSync() {
+  els.volVal.textContent = Math.round(+els.vol.value) + '%'; els.menuVol.value = els.vol.value;
+  els.menuLoop.setAttribute('aria-checked', String(!!song.loop));
+  for (const r of [els.vol, els.menuVol]) r.style.setProperty('--p', (+r.value / (+r.max || 100) * 100) + '%');   // the filled part of a slider
+}
 const meterSegs = [...els.meter.children];
 let keyEls = {}, kbLo = 48, kbHi = 83;
 const held = {};
@@ -841,6 +872,7 @@ let chordBlocks = [], noteRects = [];
 function setPlayUI(playing) {
   els.play.classList.toggle('playing', playing);
   els.play.setAttribute('aria-label', playing ? '停止' : '播放');
+  els.play.title = playing ? '停止' : '播放';
   els.playLabel.textContent = playing ? '停止' : '播放';
   updatePosText();
 }
@@ -1039,6 +1071,8 @@ function frame() {
   const b = songBeatNow();
   if (b === null || !hasSong()) return;
   els.head.style.left = (b / totalBeats() * 100) + '%'; els.head.classList.add('show');
+  const bt = Math.floor(b + 1e-6);
+  if (bt !== frame.lastBeat) { frame.lastBeat = bt; renderStatus(); }   // the beat in the status line
 }
 
 // ---------------------------------------------------------------- 7. notifications + state
@@ -1100,7 +1134,7 @@ setInterval(() => { if (tr.playing && Date.now() - lastStateAt > 3000) scheduleS
 // ---- toolbar wiring (user actions)
 function applyVoiceUI() { els.voice.value = voice; }
 function userStart() {
-  if (!hasSong()) { setStatus('還沒有和弦可以播放。請彈琴鍵，或請 AI 寫一段。', false); return; }
+  if (!hasSong()) { setStatus(['沒有和弦可播放'], false); return; }
   startTransport({ sync: 'now' });
   notify('play', `User started playback (${song.bars} bars at ${effBpm()} BPM, ${VOICE_LABEL[voice]}${song.loop ? ', looping' : ''})`, { bpm, bars: song.bars, voice });
   scheduleState(true);
@@ -1143,6 +1177,7 @@ els.more.addEventListener('click', (e) => {
   const b = els.more.getBoundingClientRect(), mw = els.menu.offsetWidth;
   els.menu.style.left = Math.max(4, Math.min(b.right - mw, window.innerWidth - mw - 4)) + 'px'; els.menu.style.top = (b.bottom + 4) + 'px';
 });
+els.menuLoop.addEventListener('click', () => { els.loop.click(); readoutSync(); });
 document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.menu') && !e.target.closest('#moreBtn')) { els.menu.classList.remove('open'); els.more.setAttribute('aria-expanded', 'false'); } });
 els.loop.addEventListener('click', () => { song.loop = !song.loop; els.loop.setAttribute('aria-pressed', String(song.loop)); notify('loop', `User turned looping ${song.loop ? 'on' : 'off'}`, { loop: song.loop }); scheduleState(); });
 document.addEventListener('keydown', (e) => {
@@ -1207,14 +1242,14 @@ reg('setVoice', '{"voice":"epiano","reverb":0.35}', (a, ai) => {
   if (at !== null) voiceAttack = at;
   if (rl !== null) voiceRelease = rl;
   scheduleState(true);
-  markSettings(els.voice, `樂器設為 ${({ piano: '鋼琴', epiano: '電鋼琴', pad: '合成墊音', organ: '管風琴', strings: '弦樂' })[voice] || voice}`);
+  markSettings(els.voice, [{ ic: 'keyboard-music' }, VOICE_ZH[voice] || voice]);
   return ok(`Instrument: ${voice}${melodyVoice ? ' (melody: ' + melodyVoice + ')' : ''}, reverb ${reverbAmt}, attack ${voiceAttack}s, release ${voiceRelease}s.${tr.playing ? ' Applies to notes that start from now on.' : ''}`, { voice, melodyVoice, reverb: reverbAmt, attack: voiceAttack, release: voiceRelease });
 });
 
 reg('setBPM', '{"bpm":90,"swing":0}', (a, ai) => {
   const apply = tempoArgs(a);
   changeTempo(apply); scheduleState();
-  markSettings(els.tempoBox, `速度設為 ${effBpm()} BPM`);
+  markSettings(els.tempoBox, ['速度 ', sn(effBpm()), ' BPM']);
   return ok(`Tempo set: ${effBpm()} BPM, swing ${swing}, one bar (${song.beatsPerBar} beats) = ${barMs()} ms.${tr.playing ? ' Playing; the new tempo is applied from now.' : ''} Use the same bpm in Sound Pad to play in time.`, { bpm, swing, barMs: barMs() });
 });
 
@@ -1267,7 +1302,7 @@ function writeSong(a, ai, defBeats, legacy) {
   doTempo(); doVoice();
   song = { bars, beatsPerBar: bpb, len, tempo: oneOff, chords: chordLane, melody: melLane, bass, loop: a.loop !== undefined && a.loop !== null ? !!a.loop : false };
   renderAll();
-  if (ai) highlightAi(`寫入了 ${bars} 小節，${chordLane.filter((c) => !c.rest).length} 個和弦，${melLane.length} 個音符`);
+  if (ai) highlightAi(['寫入 ', sn(bars), ' 小節 · ', sn(chordLane.filter((c) => !c.rest).length), ' 和弦 · ', sn(melLane.length), ' 音符']);
   scheduleState(true);
   return { warns, wasPlaying };
 }
