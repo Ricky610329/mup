@@ -60,28 +60,55 @@ function reg(name, fn) {
 function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch {} }
 function loadStore() { try { const d = JSON.parse(localStorage.getItem(STORE_KEY)); if (d && d._v === 4) store = d; } catch {} }
 
-// ---- AI-visible feedback ----
-let toastTimer = null;
-function showToast(text, kind) {
-  const el = $('aiToast');
-  el.replaceChildren();
-  if (kind !== 'error') { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'AI'; el.appendChild(b); }
-  el.appendChild(document.createTextNode(text));
-  el.style.background = kind === 'error' ? 'var(--danger)' : '';
-  el.style.color = kind === 'error' ? '#fff' : '';
-  el.style.display = '';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.style.display = 'none'; }, kind === 'error' ? 4000 : 2600);
+// ---- Status line and the AI's mark ----
+let noteTimer = null, findQuery = '';
+function nums(str) { return String(str).replace(/(\d+(?:[.,]\d+)?(?:×\d+)?)/g, '<span class="n">$1</span>'); }
+function renderStatus() {
+  const el = $('statusMain');
+  const parts = [];
+  if (!pdfDoc) parts.push('<span>尚未開啟 PDF</span>');
+  else {
+    parts.push(`<span class="st-file" title="${esc(pdfName)}">${esc(pdfName)}</span>`);
+    parts.push(nums(`<span>共 ${totalPages} 頁</span>`));
+    if (selectMode && !selection) parts.push('<span>在頁面上拖曳以標記區域</span>');
+    if (selection) parts.push(nums(`<span>已標記區域：第 ${selection.page} 頁，${Math.round(selection.w)}×${Math.round(selection.h)} pt</span>`));
+    if (finds.length) parts.push(nums(`<span>搜尋「${esc(findQuery.slice(0, 20))}」：${finds.length} 處</span>`));
+    if (selectedText) parts.push(nums(`<span>已選取文字：第 ${selectedText.page} 頁</span>`));
+  }
+  el.innerHTML = parts.join('');
 }
+// A short note about the last action. Model actions get the mark square; the person's own errors get a red one.
+function showNote(text, kind) {
+  const n = $('statusNote');
+  n.textContent = text;
+  n.className = kind === 'bad' ? 'bad' : '';
+  n.style.display = '';
+  $('statusMain').style.display = 'none';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { n.style.display = 'none'; $('statusMain').style.display = ''; }, kind === 'bad' ? 6000 : 4000);
+}
+function zhReadError(msg) {
+  const m = String(msg || '');
+  if (/not found/i.test(m)) return '找不到這個檔案，請確認檔名。';
+  if (/larger than|5 MB/i.test(m)) return '檔案超過 5 MB，無法開啟。';
+  if (/password|encrypt/i.test(m)) return '這個 PDF 有密碼保護，無法開啟。';
+  if (/not a PDF|could not be parsed|damaged/i.test(m)) return '這不是有效的 PDF 檔案，請換一個檔案。';
+  if (/pdf\.js|offline/i.test(m)) return '無法載入 PDF 引擎，請連上網路後重新整理。';
+  if (/outside the folders/i.test(m)) return '這個檔案不在可讀取的資料夾內。';
+  if (/rate-limit/i.test(m)) return '檔案存取太頻繁，請稍候再試。';
+  return '無法開啟這個檔案，請確認檔名。';
+}
+function clearAiHere() { document.querySelectorAll('.page-wrapper.ai-here').forEach((e) => e.classList.remove('ai-here')); }
 function flashPage(n) {
   const pc = pages[n - 1]; if (!pc) return;
-  pc.wrapper.classList.remove('flash'); void pc.wrapper.offsetWidth; pc.wrapper.classList.add('flash');
-  setTimeout(() => pc.wrapper.classList.remove('flash'), 1500);
-  const pill = $('pagePill'); pill.classList.remove('pulse'); void pill.offsetWidth; pill.classList.add('pulse');
+  clearAiHere();
+  const w = pc.wrapper;
+  w.classList.remove('ai-sweep'); void w.offsetWidth; w.classList.add('ai-here', 'ai-sweep');
+  setTimeout(() => w.classList.remove('ai-sweep'), 2800);
 }
 function aiFeedback(source, text, page) {
   if (source === 'user') return;
-  showToast(text);
+  showNote(text);
   if (page) flashPage(page);
 }
 
@@ -114,7 +141,7 @@ function updateBreakpoints() {
   const w = document.documentElement.clientWidth;
   const narrow = w < 560;
   document.body.classList.toggle('compact', w < 700);
-  document.body.classList.toggle('tiny', w < 400);
+  document.body.classList.toggle('tiny', w < 480);
   if (narrow !== document.body.classList.contains('narrow')) {
     document.body.classList.toggle('narrow', narrow);
     setSidebar(!narrow && !sidebarUserHidden);
@@ -233,7 +260,7 @@ scroller.addEventListener('scroll', () => {
     if (n !== currentPage) { currentPage = n; updatePageUI(); broadcastState(); schedulePageNotify(); }
   });
 });
-for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) scroller.addEventListener(ev, () => { lockPage = null; }, { passive: true });
+for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) scroller.addEventListener(ev, () => { lockPage = null; clearAiHere(); }, { passive: true });
 
 function schedulePageNotify() {
   clearTimeout(pageNotifyTimer);
@@ -251,9 +278,7 @@ function updatePageUI() {
   $('pageTotal').textContent = '/ ' + totalPages;
   $('prevPage').disabled = currentPage <= 1;
   $('nextPage').disabled = currentPage >= totalPages;
-  const pill = $('pagePill');
-  pill.style.display = pdfDoc ? '' : 'none';
-  pill.textContent = `Page ${currentPage} / ${totalPages}`;
+  renderStatus();
 }
 
 function goTo(n, opts = {}) {
@@ -370,7 +395,8 @@ function spanRect(spans, idx, len) {
 
 // ==== SELECTION (REGION) ====
 
-function drawOverlays() {
+function drawOverlays() { drawOverlaysInner(); renderStatus(); }
+function drawOverlaysInner() {
   document.querySelectorAll('.selection-box, .find-box').forEach((el) => el.remove());
   for (const f of finds) {
     const pc = pages[f.page - 1]; if (!pc) continue;
@@ -382,9 +408,11 @@ function drawOverlays() {
   if (!selection) return;
   const pc = pages[selection.page - 1]; if (!pc) return;
   const box = document.createElement('div');
-  box.className = 'selection-box' + (selection.y * zoom < 26 ? ' near-top' : '') + (selection.ai ? ' ai' : '');
+  const age = selection.ai && selection.aiAt ? Date.now() - selection.aiAt : Infinity;
+  box.className = 'selection-box' + (selection.y * zoom < 26 ? ' near-top' : '') + (selection.ai ? ' ai' : '') + (age < 2800 ? ' fresh' : '');
+  if (age < 2800) box.style.setProperty('--age', Math.round(age) + 'ms');
   box.style.cssText = `left:${selection.x * zoom}px;top:${selection.y * zoom}px;width:${selection.w * zoom}px;height:${selection.h * zoom}px`;
-  box.innerHTML = `<span class="sel-label">p.${selection.page} &middot; ${Math.round(selection.w)}&times;${Math.round(selection.h)} pt</span>` +
+  box.innerHTML = `<span class="sel-label">${nums(`第 ${selection.page} 頁　${Math.round(selection.w)}×${Math.round(selection.h)} pt`)}</span>` +
     ['nw', 'ne', 'sw', 'se'].map((c) => `<div class="resize-handle ${c}" data-handle="${c}"></div>`).join('');
   pc.overlay.appendChild(box);
 }
@@ -396,11 +424,7 @@ function setSelectMode(on) {
   $('selectToggle').setAttribute('aria-pressed', String(selectMode));
   updateHint();
 }
-function updateHint() {
-  const h = $('hint');
-  if (selectMode && pdfDoc && !selection) { h.textContent = 'Drag on a page to mark a region'; h.style.display = ''; }
-  else h.style.display = 'none';
-}
+function updateHint() { renderStatus(); }
 $('selectToggle').addEventListener('click', () => {
   setSelectMode(!selectMode);
   if (!selectMode && selection) { selection = null; drawOverlays(); broadcastState(); }
@@ -448,7 +472,7 @@ document.addEventListener('pointerup', () => {
   if (selection && (selection.w < 4 || selection.h < 4)) selection = null;
   if (selection) { selection.x = round1(selection.x); selection.y = round1(selection.y); selection.w = round1(selection.w); selection.h = round1(selection.h); }
   drawOverlays(); updateHint(); broadcastState();
-  if (selection) notify('region-selected', `User marked a region on page ${selection.page} of "${pdfName}": x=${selection.x}, y=${selection.y}, w=${selection.w}, h=${selection.h} (PDF points from the page's top-left). Call captureSelection to look at it.`, { page: selection.page, rect: selectionData() });
+  if (selection) notify('region-selected', `User just marked a region on page ${selection.page} of "${pdfName}": x=${selection.x}, y=${selection.y}, w=${selection.w}, h=${selection.h} (PDF points from the page's top-left). Look at it with captureSelection and respond to what they marked.`, { page: selection.page, rect: selectionData() });
 });
 
 // ---- Text selection by the user ----
@@ -461,12 +485,12 @@ document.addEventListener('selectionchange', () => {
     const node = sel && sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
     const wrapper = node && node.closest ? node.closest('.page-wrapper') : null;
     if (!text || !wrapper) {
-      if (selectedText && !text) { selectedText = null; broadcastState(); }
+      if (selectedText && !text) { selectedText = null; broadcastState(); renderStatus(); }
       return;
     }
     if (selectedText && selectedText.text === text) return;
     selectedText = { page: Number(wrapper.dataset.page), text };
-    broadcastState();
+    broadcastState(); renderStatus();
     notify('text-selected', `User selected text on page ${selectedText.page} of "${pdfName}": "${text.slice(0, 300)}"${text.length > 300 ? '...' : ''}`, { page: selectedText.page, text: text.slice(0, 1000) });
   }, 450);
 });
@@ -555,7 +579,6 @@ async function openBytes(bytes, name, path, startPage) {
     container.appendChild(wrapper);
     pages.push({ num: i + 1, w: sizes[i].w, h: sizes[i].h, wrapper, canvas, textLayer, overlay, renderedKey: null, pendingKey: null, task: null });
   }
-  $('pdfTitle').textContent = name; $('pdfTitle').title = path || name;
   $('pageControls').style.display = '';
   $('emptyState').style.display = 'none';
   scroller.style.display = '';
@@ -616,7 +639,7 @@ function docSummary() {
 // ==== SIDEBAR ====
 
 let sidebarUserHidden = false;
-function setSidebar(open) { $('sidebar').classList.toggle('collapsed', !open); }
+function setSidebar(open) { $('sidebar').classList.toggle('collapsed', !open); $('sidebarToggle').setAttribute('aria-pressed', String(!!open)); }
 $('sidebarToggle').addEventListener('click', () => {
   const open = $('sidebar').classList.contains('collapsed');
   setSidebar(open);
@@ -661,7 +684,7 @@ $('fileTree').addEventListener('click', async (e) => {
   if (document.body.classList.contains('narrow')) setSidebar(false);
   if (item.dataset.path === currentPath) return;
   const r = await openPath(item.dataset.path);
-  if (r.error) showToast(r.error, 'error');
+  if (r.error) showNote(zhReadError(r.error), 'bad');
   else notify('pdf-opened', `User opened "${pdfName}" (${totalPages} pages) from the file list.`, { path: currentPath, pages: totalPages });
 });
 
@@ -684,9 +707,9 @@ $('fileInput').addEventListener('change', async (e) => {
   }
   inMemoryOnly = !path;
   const res = await openBytes(bytes, name, path, 1);
-  if (res.error) { showToast(res.error, 'error'); return; }
+  if (res.error) { showNote(zhReadError(res.error), 'bad'); return; }
   if (path) { store.lastOpened = { path }; save(); }
-  else showToast(bytes.length > MAX_PDF_BYTES ? 'Opened for viewing only: files over 5 MB cannot be saved to the workspace, so the AI cannot load it by name.' : 'Opened for viewing only: the file could not be saved to the workspace.', 'error');
+  else showNote(bytes.length > MAX_PDF_BYTES ? '已開啟檔案供檢視；超過 5 MB 的檔案無法存入工作區，AI 無法用檔名開啟。' : '已開啟檔案供檢視；檔案無法存入工作區。', 'bad');
   notify('pdf-uploaded', `User uploaded "${name}" (${totalPages} pages) and opened it${path ? '' : ' (view only, not in the workspace)'}.`, { name, path, pages: totalPages });
 });
 
@@ -711,8 +734,8 @@ function closeDocument() {
   docToken++; pdfDoc = null; pdfName = null; currentPath = null; pages = []; totalPages = 0; currentPage = 1;
   selection = null; finds = []; selectedText = null; pdfOutline = []; textCache.clear();
   container.replaceChildren(); scroller.style.display = 'none';
-  $('emptyState').style.display = ''; $('pageControls').style.display = 'none'; $('pdfTitle').textContent = 'PDF Reader'; $('pdfTitle').title = '';
-  $('pagePill').style.display = 'none'; renderOutline(); updateHint();
+  $('emptyState').style.display = ''; $('pageControls').style.display = 'none';
+  renderOutline(); updateHint();
 }
 
 // ==== WORKSPACE ====
@@ -755,7 +778,7 @@ reg('loadPDF', async (p, source) => {
   if (!workspacePath) await scanWorkspace();
   const r = await openPath(raw, start);
   if (r.error) return bad(r.error);
-  aiFeedback(source, `opened ${pdfName}`, currentPage);
+  aiFeedback(source, `開啟了「${pdfName}」`, currentPage);
   const note = start > totalPages ? ` (page ${start} does not exist, opened on page ${currentPage})` : '';
   return ok(`Opened "${pdfName}": ${totalPages} page${totalPages === 1 ? '' : 's'}, now on page ${currentPage}${note}. Page size ${pageSizeOf(currentPage).width}x${pageSizeOf(currentPage).height} pt. ${pdfOutline.length ? 'Bookmarks listed in the data.' : 'The PDF has no bookmarks.'} Next: getPageText {"page":1}.`, docSummary());
 });
@@ -766,7 +789,7 @@ reg('goToPage', async (p, source) => {
   if (r.page === undefined && !r.error) return bad(`page is required. Example: {"page":3} (this PDF has ${totalPages} pages).`);
   if (r.error) return bad(r.error);
   goTo(r.page, {});
-  aiFeedback(source, `went to page ${r.page} of ${totalPages}`, r.page);
+  aiFeedback(source, `前往第 ${r.page} 頁，共 ${totalPages} 頁`, r.page);
   return ok(`Now on page ${r.page} of ${totalPages} in "${pdfName}". Page size ${pageSizeOf(r.page).width}x${pageSizeOf(r.page).height} pt.`, { page: r.page, totalPages, pageSize: pageSizeOf(r.page) });
 });
 
@@ -792,12 +815,14 @@ function parseRegion(p, pageNum) {
 }
 
 function applySelection(pageNum, rect, source) {
-  selection = { page: pageNum, ...rect, ai: source !== 'user' };
+  const byAi = source !== 'user';
+  selection = { page: pageNum, ...rect, ai: byAi, aiAt: byAi ? Date.now() : 0 };
   setSelectMode(true);
   finds = [];
   drawOverlays(); updateHint();
+  if (byAi) setTimeout(drawOverlays, 2850);
   scrollToRect(pageNum, rect);
-  aiFeedback(source, `marked a region on page ${pageNum}`, null);
+  aiFeedback(source, `標記了第 ${pageNum} 頁的區域`, null);
   broadcastState();
 }
 
@@ -815,7 +840,7 @@ reg('clearSelection', async (p, source) => {
   const had = !!selection || finds.length > 0;
   selection = null; finds = [];
   drawOverlays(); updateHint(); broadcastState();
-  if (had) aiFeedback(source, 'cleared the selection', null);
+  if (had) aiFeedback(source, '清除了標記', null);
   return ok(had ? 'Region selection cleared.' : 'There was no selection to clear.');
 });
 
@@ -846,7 +871,7 @@ reg('captureSelection', async (p, source) => {
   } else if (p.page !== undefined && p.page !== null && p.page !== '') {
     const pg = pageArg(p.page, currentPage); if (pg.error) return bad(pg.error);
     pageNum = pg.page; rect = { x: 0, y: 0, w: round1(pages[pageNum - 1].w), h: round1(pages[pageNum - 1].h) }; whole = true;
-    goTo(pageNum, {}); aiFeedback(source, `captured page ${pageNum}`, pageNum);
+    goTo(pageNum, {}); aiFeedback(source, `擷取了第 ${pageNum} 頁`, pageNum);
   } else if (selection) {
     pageNum = selection.page; rect = { x: selection.x, y: selection.y, w: selection.w, h: selection.h };
   } else return bad('No region is selected. Draw one with setSelection {"page":1,"x":60,"y":100,"w":300,"h":120}, or pass the region here, or pass {"page":N} to capture a whole page.');
@@ -922,11 +947,12 @@ reg('searchPDF', async (p, source) => {
   for (const m of found) { if (results.length >= maxResults) break; results.push(m); if (JSON.stringify(results).length > DATA_BUDGET - 600) { results.pop(); break; } }
   const summary = `${totalMatches}${totalMatches >= 500 ? '+' : ''} match${totalMatches === 1 ? '' : 'es'} for "${raw.trim()}" on page${pagesHit.size === 1 ? '' : 's'} ${[...pagesHit].slice(0, 20).join(', ') || '-'}`;
   if (show && found.length) {
+    findQuery = raw.trim();
     finds = found.slice(0, 200).filter((m) => m.rect).map((m) => ({ page: m.page, rect: m.rect }));
     selection = null; drawOverlays(); updateHint();
     const first = found[0];
     if (first.rect) scrollToRect(first.page, first.rect); else goTo(first.page, {});
-    aiFeedback(source, `found "${raw.trim().slice(0, 30)}" (${totalMatches})`, first.page);
+    aiFeedback(source, `搜尋「${raw.trim().slice(0, 30)}」，找到 ${totalMatches} 處`, first.page);
   }
   const hint = totalMatches === 0 ? (noText === totalPages ? ' This PDF has no text layer (scanned); use captureSelection {"page":N} to look at pages.' : ' Try a shorter or differently spelled query.') : (results.length < totalMatches ? ` Showing the first ${results.length}; narrow the query (or raise maxResults, max 50) to see others.` : '');
   return ok(summary + '.' + hint, { query: raw.trim(), totalMatches, shown: results.length, matches: results });
@@ -973,3 +999,4 @@ mup.onReady(async (params) => {
 });
 mup.onThemeChange((theme) => document.body.classList.toggle('dark', theme === 'dark'));
 updateBreakpoints();
+renderStatus();

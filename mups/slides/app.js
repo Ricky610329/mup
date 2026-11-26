@@ -17,14 +17,20 @@ const STORAGE_KEY = 'mup-slides-data';
 const LIBRARY_KEY = 'mup-slides-library';
 const MAX_LIBRARY = 30;
 
+// Deck themes are content design, not interface chrome: each is a deliberate flat palette (no gradients, no blobs).
+// label = the name shown to people; the function values stay light / dark / blue / green / midnight / warm.
 const themes = {
-  light:    { label: 'Light',    dark: false, bg: '#ffffff', bg2: '#f3f5f9', text: '#2b3445', heading: '#0b1220', accent: '#2563eb', accent2: '#0891b2', muted: '#667085', border: '#e3e8ef', codeBg: '#eef2f7', titleBg: 'linear-gradient(135deg,#ffffff 0%,#e6eeff 100%)' },
-  dark:     { label: 'Dark',     dark: true,  bg: '#1b1c21', bg2: '#25272e', text: '#d5d7de', heading: '#ffffff', accent: '#6aa8ff', accent2: '#5eead4', muted: '#9a9fab', border: '#363842', codeBg: '#2c2e36', titleBg: 'linear-gradient(135deg,#1b1c21 0%,#2b3040 100%)' },
-  blue:     { label: 'Blue',     dark: true,  bg: '#0a1530', bg2: '#12244d', text: '#d3def2', heading: '#ffffff', accent: '#38bdf8', accent2: '#818cf8', muted: '#8ea2c4', border: '#22396b', codeBg: '#0f1f44', titleBg: 'linear-gradient(135deg,#0a1530 0%,#15326f 100%)' },
-  green:    { label: 'Green',    dark: false, bg: '#f4fbf5', bg2: '#e3f3e7', text: '#244232', heading: '#0f3d22', accent: '#15803d', accent2: '#0d9488', muted: '#5f7a69', border: '#cde5d4', codeBg: '#dbefe0', titleBg: 'linear-gradient(135deg,#f4fbf5 0%,#cfeedb 100%)' },
-  midnight: { label: 'Midnight', dark: true,  bg: '#0c0b1e', bg2: '#17152f', text: '#cdcbe6', heading: '#f4f3ff', accent: '#a78bfa', accent2: '#f472b6', muted: '#8987ac', border: '#2c2953', codeBg: '#17152f', titleBg: 'linear-gradient(135deg,#0c0b1e 0%,#272051 100%)' },
-  warm:     { label: 'Warm',     dark: false, bg: '#fcf6ec', bg2: '#f5e9d4', text: '#45331f', heading: '#2a1a08', accent: '#c2570c', accent2: '#0f766e', muted: '#8a7154', border: '#ead9bc', codeBg: '#f3e5cb', titleBg: 'linear-gradient(135deg,#fcf6ec 0%,#f7ddb5 100%)' },
+  light:    { label: '淺色', dark: false, bg: '#fefdfb', bg2: '#f5f2ec', text: '#2b303a', heading: '#12161d', accent: '#b03a2e', accent2: '#2f6b73', muted: '#6b6f78', border: '#e3dfd7', codeBg: '#f1eee7' },
+  dark:     { label: '深色', dark: true,  bg: '#1a1c20', bg2: '#23262b', text: '#d3d6db', heading: '#ffffff', accent: '#ee7b66', accent2: '#7cb9ae', muted: '#9096a0', border: '#33363d', codeBg: '#262930' },
+  blue:     { label: '深藍', dark: true,  bg: '#0f1d31', bg2: '#172a45', text: '#d1d9e6', heading: '#ffffff', accent: '#db9460', accent2: '#86b6c9', muted: '#8b9cb4', border: '#25395a', codeBg: '#14253d' },
+  green:    { label: '淡綠', dark: false, bg: '#f5f6f0', bg2: '#e8ebdf', text: '#2b3a31', heading: '#16301f', accent: '#2f6b4f', accent2: '#a0522d', muted: '#66756a', border: '#d9ddcd', codeBg: '#e9ece0' },
+  midnight: { label: '午夜', dark: true,  bg: '#0e0c16', bg2: '#171421', text: '#cfccd8', heading: '#f7f5fa', accent: '#f0907a', accent2: '#7bd5c1', muted: '#8b879b', border: '#2a2639', codeBg: '#171421' },
+  warm:     { label: '暖米', dark: false, bg: '#fbf6eb', bg2: '#f3ead7', text: '#43341f', heading: '#27190a', accent: '#b8531a', accent2: '#2f6f68', muted: '#85704f', border: '#e7d9bc', codeBg: '#f1e6cd' },
 };
+const LAYOUT_ZH = { title: '標題頁', section: '章節頁', content: '內容', 'two-column': '雙欄', image: '圖片', 'image-text': '圖文', embed: '嵌入', blank: '空白' };
+const CHART_ZH = { line: '折線圖', bar: '長條圖', pie: '圓餅圖' };
+const POS_ZH = { left: '左', right: '右', top: '上', bottom: '下' };
+const FIT_ZH = { cover: '填滿裁切', contain: '完整顯示' };
 
 let slides = [];          // [{layout, content:{}, notes?, _chart?, _table?}]
 let currentIndex = 0;
@@ -75,13 +81,13 @@ function lum(h) {
 function onColor(h) { return lum(h) > 0.45 ? '#0f172a' : '#ffffff'; }
 function seriesColors(th) {
   const base = th.dark
-    ? ['#60a5fa', '#fb923c', '#34d399', '#f472b6', '#a78bfa', '#facc15', '#22d3ee', '#94a3b8']
-    : ['#2563eb', '#f97316', '#059669', '#db2777', '#7c3aed', '#ca8a04', '#0891b2', '#64748b'];
+    ? ['#6dbfc7', '#e5a15a', '#9cc27a', '#e58aa1', '#a3adbb', '#d8896b', '#8fb8e0', '#c9b27c']
+    : ['#2f6b73', '#b9771f', '#55713c', '#b8566f', '#5e6a7a', '#9a5b34', '#3f6ea0', '#8a7a4a'];
   const ah = hexHue(th.accent);
   const out = [th.accent];
   for (const c of base) {
     const d = Math.abs(hexHue(c) - ah);
-    if (Math.min(d, 360 - d) >= 28) out.push(c);
+    if (Math.min(d, 360 - d) >= 40) out.push(c);
   }
   return out;
 }
@@ -229,8 +235,8 @@ function drawLegend(items, o) {
     const label = fitText(it.label, labelMax, fs);
     const w = 24 * k + tw(label, fs) + 18 * k;
     if (!o.vertical && x + w > o.x + o.maxW + 1 && x > o.x) { x = o.x; y += fs * 1.7; }
-    if (o.line) svg += `<line x1="${r1(x)}" y1="${r1(y)}" x2="${r1(x + 16 * k)}" y2="${r1(y)}" stroke="${it.color}" stroke-width="${r1(3 * k)}" stroke-linecap="round"${it.dashed ? ` stroke-dasharray="${r1(5 * k)},${r1(3 * k)}"` : ''}/>`;
-    else svg += `<rect x="${r1(x)}" y="${r1(y - 6 * k)}" width="${r1(12 * k)}" height="${r1(12 * k)}" rx="${r1(3 * k)}" fill="${it.color}"/>`;
+    if (o.line) svg += `<line x1="${r1(x)}" y1="${r1(y)}" x2="${r1(x + 16 * k)}" y2="${r1(y)}" stroke="${it.color}" stroke-width="${r1(3 * k)}" stroke-linecap="butt"${it.dashed ? ` stroke-dasharray="${r1(5 * k)},${r1(3 * k)}"` : ''}/>`;
+    else svg += `<rect x="${r1(x)}" y="${r1(y - 6 * k)}" width="${r1(12 * k)}" height="${r1(12 * k)}" fill="${it.color}"/>`;
     svg += `<text x="${r1(x + (o.line ? 22 : 19) * k)}" y="${r1(y + fs * 0.35)}" fill="${th.text}" font-size="${r1(fs)}">${esc(label)}</text>`;
     if (o.vertical) y += fs * 1.9; else x += w;
   });
@@ -367,7 +373,7 @@ function cartesianChart(chart, th, box, isLine) {
           const x = gx + di * (barW + gap), yv = toY(v), yb = toY(baseV);
           const h = Math.abs(yb - yv);
           const up = v >= baseV;
-          const rr = Math.min(6 * k, barW / 2, Math.max(h, 0));
+          const rr = Math.min(2 * k, barW / 2, Math.max(h, 0));
           const col = colors[di % colors.length];
           if (h >= 0.5) {
             const path = up
@@ -465,7 +471,7 @@ function pieChart(chart, th, box) {
       const col = colors[i % colors.length], v = values[i] || 0;
       const pct = v / total * 100;
       const right = `${fmtVal(v)}${o.ySuffix ? String(o.ySuffix) : ''}`;
-      svg += `<rect x="${r1(lx)}" y="${r1(y - 6 * k)}" width="${r1(12 * k)}" height="${r1(12 * k)}" rx="${r1(3 * k)}" fill="${col}"/>`;
+      svg += `<rect x="${r1(lx)}" y="${r1(y - 6 * k)}" width="${r1(12 * k)}" height="${r1(12 * k)}" fill="${col}"/>`;
       svg += `<text x="${r1(lx + 20 * k)}" y="${r1(y + fs * 0.35)}" fill="${th.text}" font-size="${r1(fs)}">${esc(fitText(l, lw - 20 * k - tw(right, fs) - 14 * k, fs))}</text>`;
       svg += `<text x="${r1(lx + lw)}" y="${r1(y + fs * 0.35)}" text-anchor="end" fill="${th.muted}" font-size="${r1(fs)}">${esc(right)}</text>`;
     });
@@ -482,7 +488,7 @@ function generateChart(chart, th, box) {
     svg = chart.type === 'pie' ? pieChart(chart, th, box) : cartesianChart(chart, th, box, chart.type === 'line');
   } catch (e) {
     console.warn('chart render failed', e);
-    svg = `${svgOpen(box.w, box.h, 'chart')}<text x="${box.w / 2}" y="${box.h / 2}" text-anchor="middle" fill="${th.muted}" font-size="16">This chart could not be drawn. Check its data with getSlide.</text></svg>`;
+    svg = `${svgOpen(box.w, box.h, 'chart')}<text x="${box.w / 2}" y="${box.h / 2}" text-anchor="middle" fill="${th.muted}" font-size="16">無法繪製這張圖表，請檢查資料。</text></svg>`;
   }
   if (chartCache.size > 60) chartCache.clear();
   chartCache.set(key, svg);
@@ -505,14 +511,16 @@ function generateTable(tbl, th, box, k) {
   const colScale = Math.max(0.72, Math.min(1, 5 / Math.max(headers.length, 1) + 0.1));
   const fsz = Math.max(11, Math.min(20 * k, rowH * 0.42)) * colScale * (side ? 0.92 : 1);
   const pad = Math.max(3, (rowH - fsz * 1.35) / 2);
+  const numLike = (c) => /^[\s+\-−~≈<>$¥€]*\d[\d,.]*\s*(%|x|×|倍|ms|s|元|萬|億|k|m|b)?$/i.test(String(c == null ? '' : c).replace(/\*+/g, '').trim());
+  const colNum = headers.map((_, ci) => ci > 0 && rows.length > 0 && rows.every((r) => r[ci] == null || String(r[ci]).trim() === '' || numLike(r[ci])) && rows.some((r) => r[ci] != null && String(r[ci]).trim() !== ''));
   let h = `<div class="tbl-layout${side ? ' tbl-side' : ''}">`;
   if (hasBody) h += `<div class="tbl-body md">${renderMd(tbl.body)}</div>`;
   h += `<div class="tbl-wrap"><table class="mup-table" style="--tfs:${r1(fsz)}px;--tpad:${r1(pad)}px"><thead><tr>`;
-  headers.forEach((c) => { h += `<th>${renderInline(c)}</th>`; });
+  headers.forEach((c, ci) => { h += `<th${colNum[ci] ? ' class="tbl-num"' : ''}>${renderInline(c)}</th>`; });
   h += '</tr></thead><tbody>';
   rows.forEach((row) => {
     h += '<tr>';
-    row.forEach((c, ci) => { h += `<${ci === 0 ? 'th scope="row"' : 'td'}${ci === 0 ? ' class="tbl-rowhead"' : ''}>${cellHtml(c)}</${ci === 0 ? 'th' : 'td'}>`; });
+    row.forEach((c, ci) => { h += `<${ci === 0 ? 'th scope="row"' : 'td'}${ci === 0 ? ' class="tbl-rowhead"' : colNum[ci] ? ' class="tbl-num"' : ''}>${cellHtml(c)}</${ci === 0 ? 'th' : 'td'}>`; });
     h += '</tr>';
   });
   return h + '</tbody></table></div></div>';
@@ -521,65 +529,73 @@ function generateTable(tbl, th, box, k) {
 // =====================================================================
 // 4. Slide rendering (shared by canvas, thumbnails, reading mode, preview and exports)
 // =====================================================================
-const SLIDE_FONT = 'Inter,"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif';
+const SLIDE_FONT = '"Segoe UI Variable Text","Segoe UI",-apple-system,"PingFang TC","Microsoft JhengHei UI","Microsoft JhengHei","Noto Sans TC",sans-serif';
+const SLIDE_NUM_FONT = '"Bahnschrift","DIN Alternate","Segoe UI Variable Display","Segoe UI",-apple-system,sans-serif';
+const SLIDE_MONO = '"Cascadia Mono",Consolas,"SFMono-Regular","Microsoft JhengHei",monospace';
+// Traditional Chinese typesetting: strict line breaking keeps closing punctuation off the start of a line, text-autospace
+// separates Latin and Chinese, text-spacing-trim squeezes full-width punctuation pairs (each is ignored where unsupported).
 const SLIDE_CSS = `
-.slide-frame{position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--slide-bg);color:var(--slide-text);font-family:${SLIDE_FONT};line-height:1.5;text-align:left;-webkit-font-smoothing:antialiased;overflow-wrap:break-word;line-break:auto;text-size-adjust:100%}
+.slide-frame{position:relative;overflow:hidden;display:flex;flex-direction:column;background:var(--slide-bg);color:var(--slide-text);font-family:${SLIDE_FONT};line-height:1.6;text-align:left;-webkit-font-smoothing:antialiased;overflow-wrap:break-word;line-break:strict;text-autospace:normal;text-spacing-trim:trim-start;text-wrap:pretty;text-size-adjust:100%}
 .slide-frame *{box-sizing:border-box}
-.slide-frame .slide-inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:2.5em 3.5em 3.1em;position:relative;z-index:1}
-.slide-frame .slide-footer{position:absolute;left:3.5em;right:3.5em;bottom:.95em;display:flex;justify-content:space-between;gap:1em;font-size:.72em;color:var(--slide-muted);z-index:2;white-space:nowrap}
+.slide-frame .slide-inner{flex:1;min-height:0;display:flex;flex-direction:column;padding:3em 4.2em 3.4em;position:relative;z-index:1}
+.slide-frame.portrait .slide-inner{padding:2.6em 2.2em 3em}
+.slide-frame .slide-footer{position:absolute;left:4.2em;right:4.2em;bottom:1.1em;display:flex;justify-content:space-between;gap:1em;font-size:.72em;color:var(--slide-muted);z-index:2;white-space:nowrap}
+.slide-frame.portrait .slide-footer{left:2.2em;right:2.2em}
 .slide-frame .slide-footer span:first-child{overflow:hidden;text-overflow:ellipsis}
-.slide-frame .slide-progress{position:absolute;left:0;bottom:0;height:.22em;background:var(--slide-accent);z-index:2}
+.slide-frame .slide-footer span:last-child{font-family:${SLIDE_NUM_FONT};font-variant-numeric:tabular-nums}
 .slide-frame.layout-title .slide-footer,.slide-frame.layout-section .slide-footer,.slide-frame.layout-image-text .slide-footer,.slide-frame.layout-blank .slide-footer{display:none}
-.slide-frame .slide-title{margin:0 0 .5em;font-size:2.15em;line-height:1.22;font-weight:700;letter-spacing:-.012em;color:var(--slide-heading);flex-shrink:0}
-.slide-frame .slide-title::after{content:'';display:block;width:2em;height:.14em;border-radius:.1em;background:var(--slide-accent);margin-top:.4em}
-.slide-frame .md{font-size:1.4em;line-height:1.55;min-width:0}
+.slide-frame .slide-title{margin:0 0 .6em;padding-bottom:.45em;border-bottom:1px solid var(--slide-border);font-size:2.1em;line-height:1.3;font-weight:700;letter-spacing:0;color:var(--slide-heading);flex-shrink:0}
+.slide-frame.portrait .slide-title{font-size:1.9em}
+.slide-frame .md{font-size:1.4em;line-height:1.7;min-width:0}
 .slide-frame .md[data-fit]{flex:1;min-height:0;overflow:hidden}
 .slide-frame .md>*:first-child{margin-top:0}
 .slide-frame .md>*:last-child{margin-bottom:0}
 .slide-frame .md p{margin:0 0 .7em}
-.slide-frame .md h1,.slide-frame .md h2{margin:.9em 0 .4em;font-size:1.25em;line-height:1.3;color:var(--slide-heading);font-weight:700}
-.slide-frame .md h3,.slide-frame .md h4{margin:.8em 0 .35em;font-size:.95em;line-height:1.3;color:var(--slide-accent);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.slide-frame .md h1,.slide-frame .md h2{margin:.9em 0 .4em;font-size:1.2em;line-height:1.35;color:var(--slide-heading);font-weight:700}
+.slide-frame .md h3,.slide-frame .md h4{margin:.9em 0 .35em;font-size:1em;line-height:1.4;color:var(--slide-accent);font-weight:700}
 .slide-frame .md strong{color:var(--slide-heading);font-weight:700}
-.slide-frame .md em{font-style:italic}
+.slide-frame .md em{font-style:normal;text-decoration:underline;text-decoration-color:var(--slide-accent);text-underline-offset:.2em;text-decoration-thickness:.08em}
 .slide-frame .md a{color:var(--slide-accent);text-decoration:underline;text-underline-offset:.15em}
 .slide-frame .md ul,.slide-frame .md ol{list-style:none;margin:0 0 .7em;padding:0}
-.slide-frame .md li{position:relative;padding-left:1.3em;margin:0 0 .42em}
-.slide-frame .md ul>li::before{content:'';position:absolute;left:.12em;top:.62em;width:.36em;height:.36em;border-radius:50%;background:var(--slide-accent)}
-.slide-frame .md li ul>li::before{background:transparent;border:.09em solid var(--slide-accent)}
+.slide-frame .md li{position:relative;padding-left:1.25em;margin:0 0 .35em}
+.slide-frame .md ul>li::before{content:'';position:absolute;left:.1em;top:.78em;width:.3em;height:.3em;background:var(--slide-accent)}
+.slide-frame .md li ul>li::before{background:transparent;border:.07em solid var(--slide-accent)}
 .slide-frame .md ol{counter-reset:mdn}
-.slide-frame .md ol>li{counter-increment:mdn;padding-left:1.7em}
-.slide-frame .md ol>li::before{content:counter(mdn);position:absolute;left:0;top:.17em;width:1.25em;height:1.25em;border-radius:50%;background:var(--slide-accent);color:var(--slide-bg);font-size:.68em;font-weight:700;display:flex;align-items:center;justify-content:center;line-height:1}
-.slide-frame .md li>ul,.slide-frame .md li>ol{margin:.35em 0 0;font-size:.9em}
-.slide-frame .md code{font-family:"SFMono-Regular",Consolas,"Liberation Mono",monospace;font-size:.84em;background:var(--slide-code-bg);padding:.12em .4em;border-radius:.3em}
-.slide-frame .md pre{margin:0 0 .7em;padding:.8em 1em;background:var(--slide-code-bg);border-radius:.6em;overflow:hidden;font-size:.8em;line-height:1.5}
+.slide-frame .md ol>li{counter-increment:mdn;padding-left:1.8em}
+.slide-frame .md ol>li::before{content:counter(mdn) '.';position:absolute;left:0;top:0;width:1.4em;text-align:right;color:var(--slide-accent);font-family:${SLIDE_NUM_FONT};font-variant-numeric:tabular-nums;font-weight:700}
+.slide-frame .md li>ul,.slide-frame .md li>ol{margin:.3em 0 0;font-size:.9em}
+.slide-frame .md code{font-family:${SLIDE_MONO};font-size:.84em;background:var(--slide-code-bg);padding:.1em .35em;border-radius:.2em}
+.slide-frame .md pre{margin:0 0 .7em;padding:.8em 1em;background:var(--slide-code-bg);border-radius:.25em;overflow:hidden;font-size:.8em;line-height:1.55}
 .slide-frame .md pre code{background:none;padding:0;font-size:1em}
-.slide-frame .md blockquote{margin:0 0 .7em;padding:.5em 1em;border-left:.2em solid var(--slide-accent);background:var(--slide-bg2);border-radius:0 .5em .5em 0;color:var(--slide-text)}
+.slide-frame .md blockquote{margin:0 0 .7em;padding:0 0 0 1em;border-left:.1em solid var(--slide-border);color:var(--slide-muted)}
 .slide-frame .md blockquote p{margin:0}
 .slide-frame .md hr{border:0;border-top:1px solid var(--slide-border);margin:.9em 0}
-.slide-frame .md img{max-width:100%;border-radius:.5em}
+.slide-frame .md img{max-width:100%;border-radius:.15em}
 .slide-frame .md table{width:100%;border-collapse:collapse;font-size:.85em;margin:0 0 .7em}
 .slide-frame .md th,.slide-frame .md td{padding:.4em .7em;border-bottom:1px solid var(--slide-border);text-align:left}
-.slide-frame .md th{color:var(--slide-muted);font-weight:600;border-bottom:2px solid var(--slide-accent)}
-.slide-frame .deco{position:absolute;border-radius:50%;pointer-events:none}
-.slide-frame .deco-a{width:27em;height:27em;right:-8em;top:-7em;background:var(--slide-accent);opacity:.13}
-.slide-frame .deco-b{width:13em;height:13em;right:7em;bottom:-5.5em;background:var(--slide-accent2);opacity:.16}
-.slide-frame .rule{width:3.4em;height:.3em;border-radius:.15em;background:var(--slide-accent);margin-bottom:1.1em}
-.slide-frame.layout-title,.slide-frame.layout-section{background:var(--slide-title-bg)}
-.slide-frame.layout-title .slide-inner,.slide-frame.layout-section .slide-inner{justify-content:center;padding:3em 4.2em}
-.slide-frame.layout-title h1{margin:0 0 .3em;font-size:3.4em;line-height:1.1;font-weight:800;letter-spacing:-.025em;color:var(--slide-heading);max-width:15em}
-.slide-frame .subtitle{font-size:1.45em;line-height:1.4;font-weight:400;color:var(--slide-muted);max-width:26em}
+.slide-frame .md th{color:var(--slide-heading);font-weight:700;border-bottom:.1em solid var(--slide-heading)}
+.slide-frame .rule{width:2.6em;height:0;border-top:.14em solid var(--slide-accent);margin:0 0 1.2em}
+.slide-frame.layout-title .slide-inner{justify-content:flex-end;padding:0 4.2em 4.4em}
+.slide-frame.layout-section .slide-inner{justify-content:center;padding:3em 4.2em 3.4em}
+.slide-frame.portrait.layout-title .slide-inner,.slide-frame.portrait.layout-section .slide-inner{padding-left:2.2em;padding-right:2.2em}
+.slide-frame.layout-title h1{margin:0 0 .35em;font-size:3.3em;line-height:1.2;font-weight:700;letter-spacing:0;color:var(--slide-heading);max-width:14em}
+.slide-frame.portrait.layout-title h1{font-size:2.8em}
+.slide-frame .subtitle{font-size:1.3em;line-height:1.6;font-weight:400;color:var(--slide-muted);max-width:30em}
 .slide-frame .subtitle strong{color:var(--slide-text)}
-.slide-frame .eyebrow{font-size:.85em;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--slide-accent);margin-bottom:1em}
-.slide-frame.layout-section h1{margin:0 0 .35em;font-size:3em;line-height:1.12;font-weight:800;letter-spacing:-.02em;color:var(--slide-heading);max-width:16em}
-.slide-frame .big-num{position:absolute;right:.12em;bottom:-.2em;font-size:15em;font-weight:800;line-height:1;color:var(--slide-accent);opacity:.1;letter-spacing:-.04em;pointer-events:none}
-.slide-frame .cols{display:flex;gap:1.3em;flex:1;min-height:0}
-.slide-frame .col{flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--slide-bg2);border:1px solid var(--slide-border);border-radius:.9em;padding:1.1em 1.4em}
+.slide-frame .eyebrow{font-family:${SLIDE_NUM_FONT};font-variant-numeric:tabular-nums;font-size:1.5em;font-weight:700;color:var(--slide-accent);margin-bottom:.7em}
+.slide-frame.layout-section h1{margin:0 0 .35em;font-size:2.9em;line-height:1.2;font-weight:700;letter-spacing:0;color:var(--slide-heading);max-width:16em}
+.slide-frame.portrait.layout-section h1{font-size:2.5em}
+.slide-frame .cols{display:flex;gap:0;flex:1;min-height:0}
+.slide-frame .col{flex:1;min-width:0;min-height:0;overflow:hidden;padding:0 1.6em 0 0}
+.slide-frame .col+.col{padding:0 0 0 1.6em;border-left:1px solid var(--slide-border)}
 .slide-frame .col.md{font-size:1.2em}
 .slide-frame.portrait .cols{flex-direction:column}
+.slide-frame.portrait .col{padding:0 0 .8em}
+.slide-frame.portrait .col+.col{padding:.8em 0 0;border-left:0;border-top:1px solid var(--slide-border)}
 .slide-frame .image-stage{flex:1;min-height:0;margin:0;display:flex;align-items:center;justify-content:center}
-.slide-frame .image-stage img{max-width:100%;max-height:100%;border-radius:.8em;box-shadow:0 .4em 1.6em rgba(0,0,0,.2);object-fit:contain}
-.slide-frame .caption{margin-top:.7em;text-align:center;color:var(--slide-muted);font-size:.9em;flex-shrink:0}
-.slide-frame .img-ph{flex:1;align-self:stretch;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5em;color:var(--slide-muted);font-size:.9em;background:var(--slide-bg2);border:.12em dashed var(--slide-border);border-radius:.8em}
+.slide-frame .image-stage img{max-width:100%;max-height:100%;border-radius:.15em;object-fit:contain}
+.slide-frame .caption{margin-top:.7em;text-align:left;color:var(--slide-muted);font-size:.9em;flex-shrink:0}
+.slide-frame .img-ph{flex:1;align-self:stretch;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.5em;color:var(--slide-muted);font-size:.9em;background:var(--slide-bg2)}
 .slide-frame.layout-image-text .slide-inner{padding:0;flex-direction:row}
 .slide-frame .it{flex:1;min-height:0;min-width:0;display:flex;width:100%}
 .slide-frame .it.it-v{flex-direction:column}
@@ -587,35 +603,35 @@ const SLIDE_CSS = `
 .slide-frame .it.it-v .it-media{flex:0 0 42%}
 .slide-frame.portrait .it.it-h{flex-direction:column}
 .slide-frame.portrait .it.it-h .it-media{flex:0 0 36%}
-.slide-frame.portrait .it-text{padding:1.5em 2em 2.2em}
+.slide-frame.portrait .it-text{padding:1.5em 2.2em 2.2em}
 .slide-frame .it-media img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
 .slide-frame .it-media.fit-contain img{object-fit:contain;padding:1.2em}
-.slide-frame .it-text{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:2.2em 3em 2.4em}
+.slide-frame .it-text{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:2.2em 3.4em 2.4em}
 .slide-frame .it-text .md{font-size:1.3em;flex:0 1 auto}
 .slide-frame .it-text .md[data-fit]{flex:0 1 auto;max-height:100%}
-.slide-frame .it-text .slide-title{font-size:2em}
+.slide-frame .it-text .slide-title{font-size:1.95em}
 .slide-frame .embed-container{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
 .slide-frame .embed-container>svg{max-width:100%;max-height:100%}
 .slide-frame .embed-container>img{max-width:100%;max-height:100%;object-fit:contain}
-.slide-frame .embed-container>iframe{width:100%;height:100%;border:0;border-radius:.5em}
+.slide-frame .embed-container>iframe{width:100%;height:100%;border:0}
 .slide-frame.layout-blank .slide-inner{padding:0}
 .slide-frame .blank-html{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .slide-frame .tbl-layout{width:100%;display:flex;flex-direction:column;gap:1em;align-self:center}
-.slide-frame .tbl-layout.tbl-side{flex-direction:row;align-items:center;gap:1.8em}
+.slide-frame .tbl-layout.tbl-side{flex-direction:row;align-items:center;gap:2em}
 .slide-frame.portrait .tbl-layout.tbl-side{flex-direction:column}
 .slide-frame .tbl-body{flex:1;min-width:0;font-size:1.15em}
 .slide-frame .tbl-wrap{flex:1.5;min-width:0}
 .slide-frame .tbl-layout:not(.tbl-side) .tbl-wrap{flex:none;width:100%}
-.slide-frame table.mup-table{width:100%;border-collapse:separate;border-spacing:0;font-size:var(--tfs,16px);line-height:1.35;border:1px solid var(--slide-border);border-radius:.8em;overflow:hidden;background:var(--slide-bg)}
-.slide-frame .mup-table th,.slide-frame .mup-table td{padding:var(--tpad,8px) .9em;text-align:center;border-bottom:1px solid var(--slide-border);font-weight:400;color:var(--slide-text);font-variant-numeric:tabular-nums}
-.slide-frame .mup-table thead th{background:var(--slide-bg2);color:var(--slide-muted);font-weight:700;border-bottom:.14em solid var(--slide-accent);font-size:.9em;letter-spacing:.03em}
-.slide-frame .mup-table th:first-child,.slide-frame .mup-table td:first-child{text-align:left}
-.slide-frame .mup-table .tbl-rowhead{font-weight:650;color:var(--slide-heading)}
-.slide-frame .mup-table tbody tr:nth-child(even)>*{background:var(--slide-bg2)}
-.slide-frame .mup-table tbody tr:last-child>*{border-bottom:0}
-.slide-frame .mup-table strong{color:var(--slide-heading)}
-.slide-frame .tbl-yes{color:#16a34a;font-weight:700}.slide-frame .tbl-no{color:#dc2626;font-weight:700}
-.slide-frame.is-dark .tbl-yes{color:#4ade80}.slide-frame.is-dark .tbl-no{color:#f87171}
+.slide-frame table.mup-table{width:100%;border-collapse:collapse;font-size:var(--tfs,16px);line-height:1.4;background:transparent}
+.slide-frame .mup-table th,.slide-frame .mup-table td{padding:var(--tpad,8px) .9em;text-align:left;border-bottom:1px solid var(--slide-border);font-weight:400;color:var(--slide-text);font-variant-numeric:tabular-nums}
+.slide-frame .mup-table thead th{color:var(--slide-heading);font-weight:700;border-bottom:.12em solid var(--slide-heading);font-size:.92em}
+.slide-frame .mup-table .tbl-num{text-align:right;font-family:${SLIDE_NUM_FONT}}
+.slide-frame .mup-table thead th.tbl-num{font-family:${SLIDE_FONT}}
+.slide-frame .mup-table .tbl-rowhead{font-weight:700;color:var(--slide-heading)}
+.slide-frame .mup-table tbody tr:last-child>*{border-bottom-color:var(--slide-heading)}
+.slide-frame .mup-table strong{color:var(--slide-accent);font-weight:700}
+.slide-frame .tbl-yes{color:#2f7d5c;font-weight:700}.slide-frame .tbl-no{color:#b0392e;font-weight:700}
+.slide-frame.is-dark .tbl-yes{color:#6cc79f}.slide-frame.is-dark .tbl-no{color:#ee8579}
 `;
 (function injectSlideCss() {
   const st = document.createElement('style');
@@ -625,7 +641,7 @@ const SLIDE_CSS = `
 })();
 
 function themeVarsCss(th) {
-  return `--slide-bg:${th.bg};--slide-bg2:${th.bg2};--slide-text:${th.text};--slide-heading:${th.heading};--slide-accent:${th.accent};--slide-accent2:${th.accent2};--slide-muted:${th.muted};--slide-border:${th.border};--slide-code-bg:${th.codeBg};--slide-title-bg:${th.titleBg};`;
+  return `--slide-bg:${th.bg};--slide-bg2:${th.bg2};--slide-text:${th.text};--slide-heading:${th.heading};--slide-accent:${th.accent};--slide-accent2:${th.accent2};--slide-muted:${th.muted};--slide-border:${th.border};--slide-code-bg:${th.codeBg};`;
 }
 const kindOf = (s) => (s._chart ? 'chart' : s._table ? 'table' : 'text');
 function kindLabel(s) { return s._chart ? `chart:${s._chart.type}` : s._table ? 'table' : s.layout; }
@@ -645,10 +661,11 @@ function imgSrc(u) {
 // Size (design px) of the area an embed/chart/table gets inside a slide.
 function embedBox(c) {
   const [W, H] = designSize(), b = baseOf();
-  let h = H - 2.5 * b - 3.1 * b;
-  if (c.title) h -= 5.0 * b;
+  const portrait = aspectRatio === "9:16";
+  let h = H - (portrait ? 2.6 : 3.0) * b - (portrait ? 3.0 : 3.4) * b;
+  if (c.title) h -= (portrait ? 4.4 : 4.6) * b;
   if (c.caption) h -= 2.2 * b;
-  return { w: W - 7 * b, h: Math.max(80, h), k: b / 16 };
+  return { w: W - (portrait ? 4.4 : 8.4) * b, h: Math.max(80, h), k: b / 16 };
 }
 function sectionNumber(i) { let n = 0; for (let j = 0; j <= i; j++) if (slides[j] && slides[j].layout === 'section') n++; return n; }
 const IMG_ICON = '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>';
@@ -659,10 +676,10 @@ function slideInnerHTML(slide, i, total) {
   const th = themes[theme] || themes.light;
   switch (slide.layout) {
     case 'title':
-      return `<div class="deco deco-a"></div><div class="deco deco-b"></div><div class="slide-inner"><div class="rule"></div><h1>${renderInline(c.title || '')}</h1>${c.subtitle ? `<div class="subtitle">${renderInline(c.subtitle)}</div>` : ''}</div>`;
+      return `<div class="slide-inner"><h1>${renderInline(c.title || '')}</h1><div class="rule"></div>${c.subtitle ? `<div class="subtitle">${renderInline(c.subtitle)}</div>` : ''}</div>`;
     case 'section': {
       const n = sectionNumber(i);
-      return `<div class="deco deco-a"></div><div class="big-num">${String(n).padStart(2, '0')}</div><div class="slide-inner"><div class="eyebrow">${String(n).padStart(2, '0')}</div><h1>${renderInline(c.title || '')}</h1>${c.subtitle ? `<div class="subtitle">${renderInline(c.subtitle)}</div>` : ''}</div>`;
+      return `<div class="slide-inner"><div class="eyebrow">${String(n).padStart(2, '0')}</div><h1>${renderInline(c.title || '')}</h1>${c.subtitle ? `<div class="subtitle">${renderInline(c.subtitle)}</div>` : ''}</div>`;
     }
     case 'content':
       return `<div class="slide-inner">${title}<div class="md" data-fit="grow">${renderMd(c.body)}</div></div>`;
@@ -670,13 +687,13 @@ function slideInnerHTML(slide, i, total) {
       return `<div class="slide-inner">${title}<div class="cols"><div class="col md" data-fit="grow">${renderMd(c.left)}</div><div class="col md" data-fit="grow">${renderMd(c.right)}</div></div></div>`;
     case 'image': {
       const src = imgSrc(c.imageUrl);
-      return `<div class="slide-inner">${title}${src ? `<figure class="image-stage"><img src="${esc(src)}" alt="${esc(plain(c.caption || c.title))}"></figure>` : `<div class="img-ph">${IMG_ICON}<span>No image yet</span></div>`}${c.caption ? `<div class="caption">${renderInline(c.caption)}</div>` : ''}</div>`;
+      return `<div class="slide-inner">${title}${src ? `<figure class="image-stage"><img src="${esc(src)}" alt="${esc(plain(c.caption || c.title))}"></figure>` : `<div class="img-ph">${IMG_ICON}<span>尚未加入圖片</span></div>`}${c.caption ? `<div class="caption">${renderInline(c.caption)}</div>` : ''}</div>`;
     }
     case 'image-text': {
       const pos = ['left', 'right', 'top', 'bottom'].includes(c.imagePosition) ? c.imagePosition : 'left';
       const vert = pos === 'top' || pos === 'bottom';
       const src = imgSrc(c.imageUrl);
-      const media = `<div class="it-media${c.imageFit === 'contain' ? ' fit-contain' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(plain(c.title))}">` : `<div class="img-ph" style="border:0;border-radius:0">${IMG_ICON}<span>No image yet</span></div>`}</div>`;
+      const media = `<div class="it-media${c.imageFit === 'contain' ? ' fit-contain' : ''}">${src ? `<img src="${esc(src)}" alt="${esc(plain(c.title))}">` : `<div class="img-ph" style="border:0;border-radius:0">${IMG_ICON}<span>尚未加入圖片</span></div>`}</div>`;
       const text = `<div class="it-text">${title}<div class="md" data-fit>${renderMd(c.body)}</div></div>`;
       return `<div class="slide-inner"><div class="it ${vert ? 'it-v' : 'it-h'}">${pos === 'left' || pos === 'top' ? media + text : text + media}</div></div>`;
     }
@@ -690,15 +707,14 @@ function slideInnerHTML(slide, i, total) {
     case 'blank':
       return `<div class="slide-inner"><div class="blank-html">${sanitize(c.html || '')}</div></div>`;
     default:
-      return `<div class="slide-inner"><h2 class="slide-title">Unknown layout</h2></div>`;
+      return `<div class="slide-inner"><h2 class="slide-title">不明的版面</h2></div>`;
   }
 }
 function frameHTML(slide, i, total, extraClass, extraStyle) {
   const th = themes[theme] || themes.light;
   const [W, H] = designSize();
   const cls = ['slide-frame', 'layout-' + slide.layout, slide._chart ? 'kind-chart' : '', slide._table ? 'kind-table' : '', aspectRatio === '9:16' ? 'portrait' : '', th.dark ? 'is-dark' : '', extraClass || ''].filter(Boolean).join(' ');
-  const progress = total > 1 ? ((i + 1) / total) * 100 : 100;
-  return `<div class="${cls}" style="width:${W}px;height:${H}px;font-size:${baseOf()}px;${themeVarsCss(th)}${extraStyle || ''}">${slideInnerHTML(slide, i, total)}<div class="slide-footer"><span>${esc(presentationTitle)}</span><span>${i + 1} / ${total}</span></div><div class="slide-progress" style="width:${progress}%"></div></div>`;
+  return `<div class="${cls}" style="width:${W}px;height:${H}px;font-size:${baseOf()}px;${themeVarsCss(th)}${extraStyle || ''}">${slideInnerHTML(slide, i, total)}<div class="slide-footer"><span>${esc(presentationTitle)}</span><span>${i + 1} / ${total}</span></div></div>`;
 }
 // Shrink overflowing text blocks until they fit. Must stay self-contained: it is also embedded in exported HTML.
 function fitContent(root) {
@@ -745,51 +761,73 @@ function measureSlide(i) {
 // =====================================================================
 const $ = (id) => document.getElementById(id);
 const ICONS = {
-  up: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 15l-6-6-6 6"/></svg>',
-  down: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>',
-  copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
-  trash: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
-  x: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-  deck: '<svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3.5" width="19" height="13" rx="2"/><path d="M8 21h8M12 16.5V21"/><path d="M7 8.5h6M7 12h10"/></svg>',
+  x: '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
 };
+// Starter text for a slide the person adds (shown on the slide, so it is Traditional Chinese).
 const LAYOUT_DEFAULTS = {
-  title: { title: 'Presentation title', subtitle: 'Subtitle or author' },
-  section: { title: 'Section title', subtitle: '' },
-  content: { title: 'Slide title', body: '- First point\n- Second point\n- Third point' },
-  'two-column': { title: 'Slide title', left: '### Left\n- First point\n- Second point', right: '### Right\n- First point\n- Second point' },
-  image: { title: 'Slide title', imageUrl: '', caption: '' },
-  'image-text': { title: 'Slide title', imageUrl: '', body: '- First point\n- Second point', imagePosition: 'left' },
-  embed: { title: 'Slide title', html: '', caption: '' },
+  title: { title: '簡報標題', subtitle: '副標題或作者' },
+  section: { title: '章節標題', subtitle: '' },
+  content: { title: '投影片標題', body: '- 第一點\n- 第二點\n- 第三點' },
+  'two-column': { title: '投影片標題', left: '### 左欄\n- 第一點\n- 第二點', right: '### 右欄\n- 第一點\n- 第二點' },
+  image: { title: '投影片標題', imageUrl: '', caption: '' },
+  'image-text': { title: '投影片標題', imageUrl: '', body: '- 第一點\n- 第二點', imagePosition: 'left' },
+  embed: { title: '投影片標題', html: '', caption: '' },
   blank: { html: '' },
 };
+const kindZh = (s) => (s._chart ? CHART_ZH[s._chart.type] || '圖表' : s._table ? '表格' : LAYOUT_ZH[s.layout] || s.layout);
 
 let saveTimer = null, stateTimer = null, toastTimer = null, undoSnapshot = null;
 
 function slideRef(i) { return `slide index ${i} (${i + 1} of ${slides.length})`; }
 function notify(action, summary, data) { try { mup.notifyInteraction(action, summary, data); } catch (e) { /* host not connected */ } }
 
-// ---- flash (model-driven change highlight) ----
+// ---- the AI's mark: a highlighter stroke on what the model changed, a static outline on where it pointed ----
+const MARK_MS = 2800;
+let aiPoint = -1;         // slide the model last pointed at; cleared by the person's next action
 function flashActive(i) { return flash && flash.index === i && Date.now() < flash.until; }
-function flashDelay(i) { return flashActive(i) ? `animation-delay:-${Math.max(0, Date.now() - flash.start)}ms;` : ''; }
+function flashOffset() { return flash ? '-' + Math.max(0, Date.now() - flash.start) + 'ms' : '0ms'; }
 let flashTimer = null;
+function clearFlashClasses() {
+  document.querySelectorAll('.ai-flash').forEach((e) => { e.classList.remove('ai-flash'); e.style.removeProperty('--fo'); });
+}
+function clearAiPoint() {
+  if (aiPoint < 0) return;
+  aiPoint = -1;
+  document.querySelectorAll('.ai-point').forEach((e) => e.classList.remove('ai-point'));
+}
 function startFlash(i) {
-  document.querySelectorAll('.ai-flash').forEach((e) => { e.classList.remove('ai-flash'); e.style.animationDelay = ''; });
-  flash = { index: i, start: Date.now(), until: Date.now() + 2400 };
-  const flashThumb = $('slideList').children[i];
-  if (flashThumb) flashThumb.classList.add('ai-flash');
+  clearFlashClasses();
+  flash = { index: i, start: Date.now(), until: Date.now() + MARK_MS };
+  aiPoint = i;
+  document.querySelectorAll('.ai-point').forEach((e) => e.classList.remove('ai-point'));
+  const t = $('slideList').children[i];
+  if (t) { t.classList.add('ai-flash', 'ai-point'); }
+  const w = $('canvasArea').querySelector('.slide-scale-wrapper');
+  if (w) { w.classList.add('ai-flash', 'ai-point'); }
   clearTimeout(flashTimer);
-  flashTimer = setTimeout(() => document.querySelectorAll('.ai-flash').forEach((e) => { e.classList.remove('ai-flash'); e.style.animationDelay = ''; }), 2450);
+  flashTimer = setTimeout(clearFlashClasses, MARK_MS + 50);
 }
 
-function showToast(text, opts) {
+// ---- status line (24px): where the view is, and a note of what the AI just did. No floating toasts. ----
+let statusTimer = null, statusHold = false;
+const numify = (html) => html.replace(/\d+(?:[:.\/]\d+)*/g, '<span class="num">$&</span>');
+function renderStatus() {
+  if (statusHold) return;
+  const el = $('statusLine');
+  if (!el) return;
+  if (!slides.length) { el.innerHTML = '<span class="sl-text">尚無投影片</span>'; return; }
+  const th = themes[theme] || themes.light;
+  el.innerHTML = numify('<span class="sl-text">第 ' + (currentIndex + 1) + ' 頁，共 ' + slides.length + ' 頁</span>') + '<span class="sl-text num">' + esc(aspectRatio) + '</span><span class="sl-text">' + esc(th.label) + '</span>';
+}
+function setStatus(text, opts) {
   opts = opts || {};
-  const el = $('toast');
-  el.innerHTML = (opts.ai ? '<span class="toast-tag"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z"/></svg>AI</span>' : '') + `<span class="toast-text">${esc(text)}</span>` + (opts.undo ? '<button class="toast-undo">Undo</button>' : '');
-  el.classList.add('show');
-  const u = el.querySelector('.toast-undo');
-  if (u) u.addEventListener('click', () => { el.classList.remove('show'); opts.undo(); });
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), opts.undo ? 6000 : 2600);
+  const el = $('statusLine');
+  statusHold = true;
+  el.innerHTML = '<span class="sl-note' + (opts.bad ? ' sl-bad' : '') + '">' + (opts.ai ? '<i class="sl-sq"></i>' : '') + '<span class="sl-text">' + numify(esc(text)) + '</span></span>' + (opts.undo ? '<button class="btn btn-bare" id="statusUndo">復原</button>' : '');
+  const u = el.querySelector('#statusUndo');
+  if (u) u.addEventListener('click', () => { statusHold = false; clearTimeout(statusTimer); renderStatus(); opts.undo(); });
+  clearTimeout(statusTimer);
+  statusTimer = setTimeout(() => { statusHold = false; renderStatus(); }, opts.undo ? 6000 : 4000);
 }
 
 // ---- thumbnails ----
@@ -801,20 +839,20 @@ function scaleThumbs() {
   });
 }
 function thumbHTML(s, i) {
-  return `<span class="slide-thumb-num">${i + 1}</span><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div></div><button class="slide-thumb-delete" title="Delete slide" aria-label="Delete slide ${i + 1}">${ICONS.x}</button>`;
+  return `<span class="slide-thumb-num mark-hl">${i + 1}</span><div class="slide-thumb-preview"><div class="slide-thumb-inner">${frameHTML(s, i, slides.length)}</div><button class="slide-thumb-delete" title="刪除這一頁" aria-label="刪除第 ${i + 1} 頁">${ICONS.x}</button></div>`;
 }
 function renderThumbnails() {
   const listEl = $('slideList');
   listEl.innerHTML = '';
   slides.forEach((s, i) => {
     const thumb = document.createElement('div');
-    thumb.className = 'slide-thumb' + (i === currentIndex ? ' active' : '') + (flashActive(i) ? ' ai-flash' : '');
-    if (flashActive(i)) thumb.style.animationDelay = `-${Math.max(0, Date.now() - flash.start)}ms`;
+    thumb.className = 'slide-thumb' + (i === currentIndex ? ' active' : '') + (flashActive(i) ? ' ai-flash' : '') + (aiPoint === i ? ' ai-point' : '');
+    if (flashActive(i)) thumb.style.setProperty('--fo', flashOffset());
     thumb.setAttribute('role', 'option');
     thumb.setAttribute('tabindex', '0');
     thumb.setAttribute('draggable', 'true');
     thumb.setAttribute('aria-selected', i === currentIndex ? 'true' : 'false');
-    thumb.setAttribute('aria-label', `Slide ${i + 1}: ${slideTitle(s)}`);
+    thumb.setAttribute('aria-label', `第 ${i + 1} 頁：${slideTitle(s)}`);
     thumb.dataset.index = String(i);
     thumb.innerHTML = thumbHTML(s, i);
     listEl.appendChild(thumb);
@@ -825,7 +863,7 @@ function updateThumb(i) {
   const t = $('slideList').children[i];
   if (!t || !slides[i]) return;
   t.innerHTML = thumbHTML(slides[i], i);
-  t.setAttribute('aria-label', `Slide ${i + 1}: ${slideTitle(slides[i])}`);
+  t.setAttribute('aria-label', `第 ${i + 1} 頁：${slideTitle(slides[i])}`);
   scaleThumbs();
   fitContent(t.querySelector('.slide-thumb-inner'));
 }
@@ -871,22 +909,22 @@ function renderCanvas() {
     wrap.className = 'slide-scale-wrapper';
     area.appendChild(wrap);
   }
-  wrap.innerHTML = frameHTML(slide, currentIndex, slides.length, 'canvas-frame' + (flashActive(currentIndex) ? ' ai-flash' : ''), flashDelay(currentIndex));
+  wrap.innerHTML = frameHTML(slide, currentIndex, slides.length, 'canvas-frame');
+  wrap.classList.toggle('ai-flash', flashActive(currentIndex));
+  wrap.classList.toggle('ai-point', aiPoint === currentIndex);
+  if (flashActive(currentIndex)) wrap.style.setProperty('--fo', flashOffset()); else wrap.style.removeProperty('--fo');
   scaleCanvas();
   fitContent(wrap);
 }
 function emptyStateHTML() {
-  return `<div class="empty-icon">${ICONS.deck}</div>
-    <div class="empty-title">No slides yet</div>
-    <div class="empty-text">Click <b>+ Slide</b> or let the agent create a presentation.</div>
-    <div class="empty-prompt"><span>Ask the AI</span>&ldquo;Make an 8-slide deck about my research paper, then show it in reading mode.&rdquo;</div>
-    <button class="btn btn-primary" id="emptyAddBtn">+ Add first slide</button>`;
+  return '<p>在這裡和 AI 一起做簡報：可以自己動手編輯，也可以請 AI 排版。</p>' +
+    '<p class="ex">「幫我把這篇論文做成八頁簡報」</p>' +
+    '<p class="ex">「做一份產品發表的簡報，用深色主題」</p>';
 }
 function render() {
   applyAspectCss();
   $('themeSelect').value = theme;
   $('ratioSelect').value = aspectRatio;
-  $('slideInfo').textContent = `${slides.length} slide${slides.length !== 1 ? 's' : ''}`;
   const empty = slides.length === 0;
   document.body.classList.toggle('is-empty', empty);
   renderThumbnails();
@@ -894,6 +932,7 @@ function render() {
     const area = $('canvasArea');
     area.innerHTML = `<div class="empty-state" id="emptyState">${emptyStateHTML()}</div>`;
     $('editPanel').style.display = 'none';
+    renderStatus();
     return;
   }
   if (currentIndex >= slides.length) currentIndex = slides.length - 1;
@@ -902,6 +941,7 @@ function render() {
   renderCanvas();
   renderEditPanel();
   scrollThumbIntoView(currentIndex);
+  renderStatus();
 }
 function applyAspectCss() { document.documentElement.style.setProperty('--slide-ratio', RATIOS[aspectRatio] || '16/9'); document.body.classList.toggle('ratio-portrait', aspectRatio === '9:16'); }
 
@@ -909,11 +949,13 @@ function selectSlide(i, opts) {
   opts = opts || {};
   if (i < 0 || i >= slides.length) return;
   flushUserEdit();
+  if (opts.user) clearAiPoint();
   currentIndex = i;
   markActiveThumb();
   renderCanvas();
   renderEditPanel();
   scrollThumbIntoView(i);
+  renderStatus();
   scheduleState();
   if (opts.user) notifySelectDebounced(i);
 }
@@ -929,6 +971,7 @@ function notifySelectDebounced(i) {
 // ---- user edit notifications (batched so typing does not flood the model) ----
 const pendingEdit = { index: -1, fields: {}, timer: null };
 function noteUserEdit(index, field, value) {
+  clearAiPoint();
   if (pendingEdit.index !== index) flushUserEdit();
   pendingEdit.index = index;
   pendingEdit.fields[field] = value;
@@ -954,7 +997,7 @@ function flushUserEdit() {
 // ---- side editor ----
 function field(label, inner) { return `<div class="edit-group"><label class="edit-label">${label}</label>${inner}</div>`; }
 function inputField(label, id, value, ph) { return field(label, `<input class="edit-input" id="${id}" value="${esc(value)}" placeholder="${esc(ph || '')}">`); }
-function areaField(label, id, value, rows, ph) { return field(label, `<textarea class="edit-textarea" id="${id}" rows="${rows}" placeholder="${esc(ph || '')}">${esc(value)}</textarea>`); }
+function areaField(label, id, value, rows, ph, mono) { return field(label, `<textarea class="edit-textarea${mono ? ' mono' : ''}" id="${id}" rows="${rows}" placeholder="${esc(ph || '')}">${esc(value)}</textarea>`); }
 function csvLine(cells) { return cells.map((c) => { c = String(c == null ? '' : c); return /[",\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(','); }
 function parseCsv(text) {
   const rows = []; let row = [], cur = '', q = false;
@@ -978,34 +1021,35 @@ function renderEditPanel() {
   if (!slide) { panel.innerHTML = ''; return; }
   const c = slide.content || {};
   const special = slide._chart || slide._table;
-  let html = `<div class="edit-head"><div class="edit-head-title">Slide ${currentIndex + 1}<small>${esc(kindLabel(slide))}</small></div><div class="edit-actions">
-    <button class="icon-btn" id="editUp" title="Move up" aria-label="Move slide up"${currentIndex === 0 ? ' disabled' : ''}>${ICONS.up}</button>
-    <button class="icon-btn" id="editDown" title="Move down" aria-label="Move slide down"${currentIndex === slides.length - 1 ? ' disabled' : ''}>${ICONS.down}</button>
-    <button class="icon-btn" id="editDup" title="Duplicate slide" aria-label="Duplicate slide">${ICONS.copy}</button>
-    <button class="icon-btn danger" id="editDel" title="Delete slide" aria-label="Delete slide">${ICONS.trash}</button></div></div>`;
-  html += field('LAYOUT', `<select class="edit-input" id="editLayout"${special ? ' disabled' : ''}>${LAYOUTS.map((l) => `<option value="${l}"${l === slide.layout ? ' selected' : ''}>${l}</option>`).join('')}</select>`);
-  if (slide.layout !== 'blank') html += inputField('TITLE', 'editTitle', c.title || '', 'Slide title...');
+  const opt = (map, cur) => Object.keys(map).map((k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + map[k] + '</option>').join('');
+  let html = '<div class="edit-head"><div class="edit-head-title">第 <span class="num">' + (currentIndex + 1) + '</span> 頁</div><span class="tag">' + esc(kindZh(slide)) + '</span></div><div class="edit-actions">' +
+    '<button class="btn btn-bare" id="editUp" title="往前移一頁"' + (currentIndex === 0 ? ' disabled' : '') + '>上移</button>' +
+    '<button class="btn btn-bare" id="editDown" title="往後移一頁"' + (currentIndex === slides.length - 1 ? ' disabled' : '') + '>下移</button>' +
+    '<button class="btn btn-bare" id="editDup" title="複製這一頁">複製</button>' +
+    '<button class="btn btn-bare danger" id="editDel" title="刪除這一頁">刪除</button></div>';
+  html += field('版面', '<select class="edit-input" id="editLayout"' + (special ? ' disabled' : '') + '>' + (special ? '<option>' + (slide._chart ? '圖表' : '表格') + '</option>' : opt(LAYOUT_ZH, slide.layout)) + '</select>');
+  if (slide.layout !== 'blank') html += inputField('標題', 'editTitle', c.title || '', '投影片標題');
   if (slide._chart) {
-    html += field('CHART TYPE', `<select class="edit-input" id="editChartType">${['line', 'bar', 'pie'].map((t) => `<option value="${t}"${t === slide._chart.type ? ' selected' : ''}>${t}</option>`).join('')}</select>`);
-    html += areaField('CHART DATA (CSV)', 'editChartCsv', chartToCsv(slide._chart), 6) + '<div class="edit-hint" id="csvHint">First row: label, then one column per series.</div>';
-    html += inputField('CAPTION', 'editCaption', c.caption || '', 'Caption...');
+    html += field('圖表類型', '<select class="edit-input" id="editChartType">' + opt(CHART_ZH, slide._chart.type) + '</select>');
+    html += areaField('圖表資料（CSV）', 'editChartCsv', chartToCsv(slide._chart), 6, '', true) + '<div class="edit-hint" id="csvHint">第一列是標籤，其後每欄是一個數列。</div>';
+    html += inputField('說明文字', 'editCaption', c.caption || '', '資料來源或補充說明');
   } else if (slide._table) {
-    html += areaField('TABLE DATA (CSV)', 'editTableCsv', tableToCsv(slide._table), 6) + '<div class="edit-hint" id="csvHint">First row: headers. First column: row labels.</div>';
-    html += inputField('CAPTION', 'editCaption', c.caption || '', 'Caption...');
+    html += areaField('表格資料（CSV）', 'editTableCsv', tableToCsv(slide._table), 6, '', true) + '<div class="edit-hint" id="csvHint">第一列是表頭，第一欄是列標題。</div>';
+    html += inputField('說明文字', 'editCaption', c.caption || '', '資料來源或補充說明');
   } else {
-    if (slide.layout === 'title' || slide.layout === 'section') html += inputField('SUBTITLE', 'editSubtitle', c.subtitle || '', 'Subtitle...');
-    if (slide.layout === 'content') html += areaField('BODY (markdown)', 'editBody', c.body || '', 8, 'Slide content...');
-    if (slide.layout === 'two-column') html += areaField('LEFT (markdown)', 'editLeft', c.left || '', 5) + areaField('RIGHT (markdown)', 'editRight', c.right || '', 5);
-    if (slide.layout === 'image') html += inputField('IMAGE URL', 'editImageUrl', c.imageUrl || '', 'https://...') + inputField('CAPTION', 'editCaption', c.caption || '', 'Image caption...');
+    if (slide.layout === 'title' || slide.layout === 'section') html += inputField('副標題', 'editSubtitle', c.subtitle || '', '副標題');
+    if (slide.layout === 'content') html += areaField('內容（Markdown）', 'editBody', c.body || '', 8, '投影片內容');
+    if (slide.layout === 'two-column') html += areaField('左欄（Markdown）', 'editLeft', c.left || '', 5) + areaField('右欄（Markdown）', 'editRight', c.right || '', 5);
+    if (slide.layout === 'image') html += inputField('圖片網址', 'editImageUrl', c.imageUrl || '', 'https://...') + inputField('圖說', 'editCaption', c.caption || '', '圖片說明');
     if (slide.layout === 'image-text') {
-      html += inputField('IMAGE URL', 'editImageUrl', c.imageUrl || '', 'https://...') + areaField('BODY (markdown)', 'editBody', c.body || '', 6, 'Text content...');
-      html += field('IMAGE POSITION', `<select class="edit-input" id="editImagePosition">${['left', 'right', 'top', 'bottom'].map((p) => `<option value="${p}"${p === (c.imagePosition || 'left') ? ' selected' : ''}>${p}</option>`).join('')}</select>`);
-      html += field('IMAGE FIT', `<select class="edit-input" id="editImageFit">${['cover', 'contain'].map((p) => `<option value="${p}"${p === (c.imageFit || 'cover') ? ' selected' : ''}>${p}</option>`).join('')}</select>`);
+      html += inputField('圖片網址', 'editImageUrl', c.imageUrl || '', 'https://...') + areaField('內容（Markdown）', 'editBody', c.body || '', 6, '文字內容');
+      html += field('圖片位置', '<select class="edit-input" id="editImagePosition">' + opt(POS_ZH, c.imagePosition || 'left') + '</select>');
+      html += field('圖片顯示', '<select class="edit-input" id="editImageFit">' + opt(FIT_ZH, c.imageFit || 'cover') + '</select>');
     }
-    if (slide.layout === 'embed') html += areaField('HTML / SVG', 'editHtml', c.html || '', 8, 'Paste HTML or SVG...') + inputField('CAPTION', 'editCaption', c.caption || '', 'Caption...');
-    if (slide.layout === 'blank') html += areaField('HTML', 'editHtml', c.html || '', 8);
+    if (slide.layout === 'embed') html += areaField('HTML / SVG', 'editHtml', c.html || '', 8, '貼上 HTML 或 SVG', true) + inputField('說明文字', 'editCaption', c.caption || '', '補充說明');
+    if (slide.layout === 'blank') html += areaField('HTML', 'editHtml', c.html || '', 8, '', true);
   }
-  html += areaField('NOTES (speaker)', 'editNotes', slide.notes || '', 3, 'Speaker notes, not shown on the slide...');
+  html += areaField('講者備註', 'editNotes', slide.notes || '', 3, '不會顯示在投影片上');
   panel.innerHTML = html;
   bindEditPanel(panel, slide);
 }
@@ -1042,7 +1086,7 @@ function csvEdit(el, slide, idx, isChart) {
   const hint = $('csvHint');
   try {
     const rows = parseCsv(el.value);
-    if (rows.length < 2) throw new UserError('Need a header row and at least one data row.');
+    if (rows.length < 2) throw new UserError('需要一列表頭，以及至少一列資料。');
     if (isChart) {
       const norm = normChart({ type: slide._chart.type, options: slide._chart.options, data: { labels: rows.slice(1).map((r) => r[0]), datasets: rows[0].slice(1).map((h, ci) => ({ label: h, values: rows.slice(1).map((r) => r[ci + 1]) })) } });
       slide._chart.data = norm.data;
@@ -1050,12 +1094,12 @@ function csvEdit(el, slide, idx, isChart) {
       const norm = normTable({ headers: rows[0], rows: rows.slice(1) });
       slide._table.headers = norm.headers; slide._table.rows = norm.rows;
     }
-    hint.textContent = isChart ? 'First row: label, then one column per series.' : 'First row: headers. First column: row labels.';
+    hint.textContent = isChart ? '第一列是標籤，其後每欄是一個數列。' : '第一列是表頭，第一欄是列標題。';
     hint.classList.remove('error');
     renderCanvas(); updateThumb(idx); scheduleSave();
     noteUserEdit(idx, isChart ? 'chartData' : 'tableData', el.value);
   } catch (e) {
-    hint.textContent = e instanceof UserError ? e.message : 'Could not read this data.';
+    hint.textContent = e instanceof UserError && /[\u4e00-\u9fff]/.test(e.message) ? e.message : '讀不懂這份資料，請檢查格式與數字。';
     hint.classList.add('error');
   }
 }
@@ -1063,6 +1107,7 @@ function csvEdit(el, slide, idx, isChart) {
 // ---- user operations (each one notifies the model) ----
 function userAdd(layout) {
   flushUserEdit();
+  clearAiPoint();
   const content = Object.assign({}, LAYOUT_DEFAULTS[layout] || {});
   slides.push({ layout, content });
   currentIndex = slides.length - 1;
@@ -1071,6 +1116,7 @@ function userAdd(layout) {
 }
 function userDelete(i) {
   flushUserEdit();
+  clearAiPoint();
   const s = slides[i];
   if (!s) return;
   const title = slideTitle(s);
@@ -1080,7 +1126,7 @@ function userDelete(i) {
   else if (i < currentIndex) currentIndex--;
   render(); scheduleSave();
   notify('removeSlide', `User deleted slide index ${i} "${title}" (${kindLabel(s)}). ${slides.length} slide(s) remain.`, { index: i, title, remaining: slides.length });
-  showToast(`Deleted slide ${i + 1}`, { undo: () => {
+  setStatus(`已刪除第 ${i + 1} 頁`, { undo: () => {
     if (!undoSnapshot) return;
     const at = Math.min(undoSnapshot.index, slides.length);
     slides.splice(at, 0, undoSnapshot.slide);
@@ -1091,6 +1137,7 @@ function userDelete(i) {
 }
 function userMove(from, to) {
   flushUserEdit();
+  clearAiPoint();
   if (from === to || from < 0 || to < 0 || from >= slides.length || to >= slides.length) return;
   const [s] = slides.splice(from, 1);
   slides.splice(to, 0, s);
@@ -1100,6 +1147,7 @@ function userMove(from, to) {
 }
 function userDuplicate(i) {
   flushUserEdit();
+  clearAiPoint();
   const s = slides[i];
   if (!s) return;
   slides.splice(i + 1, 0, JSON.parse(JSON.stringify(s)));
@@ -1188,11 +1236,12 @@ function newPresentation() {
 }
 $('newBtn').addEventListener('click', () => {
   if (slides.length === 0) return;
-  showConfirm('New Presentation', 'Current slides will be discarded. Make sure to save first if needed.', newPresentation);
+  showConfirm('新簡報', '目前的投影片會被捨棄，需要的話請先儲存。', newPresentation);
 });
 $('addSlideBtn').addEventListener('click', () => userAdd($('layoutSelect').value));
 $('themeSelect').addEventListener('change', (e) => {
   const from = theme; theme = e.target.value;
+  clearAiPoint();
   render(); scheduleSave();
   notify('setTheme', `User changed the theme from ${from} to ${theme}.`, { from, to: theme });
 });
@@ -1205,19 +1254,19 @@ $('editToggleBtn').addEventListener('click', () => {
   const open = document.body.classList.toggle('edit-open');
   $('editToggleBtn').setAttribute('aria-pressed', open ? 'true' : 'false');
 });
-$('readingBtn').addEventListener('click', () => { if (slides.length) userEnterReading(); else showToast('Add a slide first'); });
+$('readingBtn').addEventListener('click', () => { if (slides.length) userEnterReading(); else setStatus('請先新增一頁投影片', { bad: true }); });
 $('presentBtn').addEventListener('click', startPresentation);
 $('pdfBtn').addEventListener('click', exportPDF);
 $('htmlBtn').addEventListener('click', downloadHTML);
 $('saveBtn').addEventListener('click', () => {
   const entry = librarySave();
-  if (!entry) { showToast('Nothing to save yet'); return; }
-  showToast(`Saved "${entry.name}" to the library`);
+  if (!entry) { setStatus('目前沒有可儲存的內容', { bad: true }); return; }
+  setStatus(`已儲存「${entry.name}」到簡報庫`);
   notify('saveToLibrary', `User saved the deck "${entry.name}" (${entry.slideCount} slides) to the library, id ${entry.id}.`, { id: entry.id });
 });
 $('libraryBtn').addEventListener('click', () => { const p = $('libraryPanel'); p.classList.toggle('open'); if (p.classList.contains('open')) renderLibraryPanel(); });
 $('libraryCloseBtn').addEventListener('click', () => $('libraryPanel').classList.remove('open'));
-$('librarySaveBtn').addEventListener('click', () => { const e = librarySave(); if (e) { renderLibraryPanel(); notify('saveToLibrary', `User saved the deck "${e.name}" to the library, id ${e.id}.`, { id: e.id }); } else showToast('Nothing to save yet'); });
+$('librarySaveBtn').addEventListener('click', () => { const e = librarySave(); if (e) { renderLibraryPanel(); notify('saveToLibrary', `User saved the deck "${e.name}" to the library, id ${e.id}.`, { id: e.id }); } else setStatus('目前沒有可儲存的內容', { bad: true }); });
 document.addEventListener('click', (e) => {
   if (e.target.closest('#emptyState') && e.target.closest('#emptyAddBtn')) userAdd($('layoutSelect').value);
 });
@@ -1225,8 +1274,8 @@ document.addEventListener('click', (e) => {
 // ---- overflow menu (small panel sizes) ----
 (function wireMore() {
   const btn = $('moreBtn'), menu = $('moreMenu');
-  const items = [['presentBtn', 'Present'], ['saveBtn', 'Save'], ['pdfBtn', 'PDF'], ['htmlBtn', 'HTML'], ['libraryBtn', 'Library']];
-  menu.innerHTML = items.map(([id, label]) => `<button class="menu-item" role="menuitem" data-target="${id}">${$(id).querySelector('svg').outerHTML}<span>${label}</span></button>`).join('');
+  const items = [['presentBtn', '播放'], ['saveBtn', '儲存'], ['pdfBtn', '列印'], ['htmlBtn', '匯出'], ['libraryBtn', '簡報庫'], ['newBtn', '新簡報']];
+  menu.innerHTML = items.map(([id, label]) => '<button class="menu-item" role="menuitem" data-target="' + id + '">' + label + '</button>').join('');
   const close = () => { menu.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', (e) => { e.stopPropagation(); const open = menu.classList.toggle('open'); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); });
   menu.addEventListener('click', (e) => { const it = e.target.closest('.menu-item'); if (!it) return; close(); $(it.dataset.target).click(); });
@@ -1267,22 +1316,21 @@ addEventListener('resize',scale);
 addEventListener('keydown',function(e){if(e.key==='ArrowRight'||e.key===' '||e.key==='PageDown'||e.key==='ArrowDown'){e.preventDefault();show(idx+1)}else if(e.key==='ArrowLeft'||e.key==='PageUp'||e.key==='ArrowUp'){e.preventDefault();show(idx-1)}else if(e.key==='Home')show(0);else if(e.key==='End')show(ss.length-1)});
 addEventListener('click',function(e){show(e.clientX<innerWidth/3?idx-1:idx+1)});
 var start=parseInt((location.hash||'').slice(1),10)||1;show(start-1);if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){fit(ss[idx])});`;
-  return `<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(presentationTitle || 'Presentation')}</title>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(presentationTitle || '簡報')}</title>
 <style>${SLIDE_CSS}${css}</style></head><body>${frames}${isPdf ? '' : '<div class="deck-hud" id="hud"></div>'}<script>${script}<\/script></body></html>`;
 }
 function startPresentation() {
-  if (!slides.length) { showToast('Add a slide first'); return; }
+  if (!slides.length) { setStatus('請先新增一頁投影片', { bad: true }); return; }
   const win = window.open('', '_blank');
-  if (!win) { showToast('The browser blocked the presentation window'); return; }
+  if (!win) { setStatus('瀏覽器擋下了播放視窗，請允許彈出視窗。', { bad: true }); return; }
   win.document.write(buildDeckHTML('present'));
   win.document.close();
   notify('present', 'User opened the presentation in a new window.', {});
 }
 function exportPDF() {
-  if (!slides.length) { showToast('Add a slide first'); return; }
+  if (!slides.length) { setStatus('請先新增一頁投影片', { bad: true }); return; }
   const win = window.open('', '_blank');
-  if (!win) { showToast('The browser blocked the print window'); return; }
+  if (!win) { setStatus('瀏覽器擋下了列印視窗，請允許彈出視窗。', { bad: true }); return; }
   win.document.write(buildDeckHTML('pdf'));
   win.document.close();
   notify('exportPDF', 'User opened the print dialog to save the deck as PDF.', {});
@@ -1292,7 +1340,7 @@ function deckFileName() {
   return (base || 'presentation') + '.html';
 }
 function downloadHTML() {
-  if (!slides.length) { showToast('Add a slide first'); return; }
+  if (!slides.length) { setStatus('請先新增一頁投影片', { bad: true }); return; }
   const blob = new Blob([buildDeckHTML('present')], { type: 'text/html' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -1301,6 +1349,7 @@ function downloadHTML() {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setStatus(`已匯出 ${a.download}`);
   notify('exportHTML', `User downloaded the deck as ${a.download}.`, { file: a.download });
 }
 
@@ -1376,17 +1425,22 @@ function applyLibraryEntry(entry) {
   presentationTitle = entry.presentationTitle || entry.name || '';
   currentIndex = 0;
 }
+function fmtDate(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const z = (n) => String(n).padStart(2, '0');
+  return d.getFullYear() + '/' + z(d.getMonth() + 1) + '/' + z(d.getDate()) + ' ' + z(d.getHours()) + ':' + z(d.getMinutes());
+}
 function renderLibraryPanel() {
   const list = $('libraryList');
   const lib = loadLibrary();
-  if (!lib.length) { list.innerHTML = '<div class="library-empty">No saved presentations</div>'; return; }
+  if (!lib.length) { list.innerHTML = '<div class="library-empty">還沒有儲存的簡報。</div>'; return; }
   list.innerHTML = '';
   lib.forEach((entry) => {
     const item = document.createElement('div');
     item.className = 'library-item';
-    const date = new Date(entry.date);
-    const dateStr = isNaN(date) ? '' : date.toLocaleString([], { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-    item.innerHTML = `<div class="library-item-info" tabindex="0" role="button"><div class="library-item-title">${esc(entry.name)}</div><div class="library-item-meta">${esc(dateStr)} &middot; ${Number(entry.slideCount) || 0} slides &middot; ${esc(entry.theme)} &middot; ${esc(entry.aspectRatio)}</div></div><button class="icon-btn danger library-item-delete" title="Delete" aria-label="Delete ${esc(entry.name)}">${ICONS.trash}</button>`;
+    const th = themes[entry.theme];
+    item.innerHTML = '<div class="library-item-info" tabindex="0" role="button"><div class="library-item-title">' + esc(entry.name === 'Untitled' ? '未命名簡報' : entry.name) + '</div><div class="library-item-meta"><span class="num">' + esc(fmtDate(entry.date)) + '</span><span><span class="num">' + (Number(entry.slideCount) || 0) + '</span> 頁</span><span>' + esc(th ? th.label : entry.theme) + '</span><span class="num">' + esc(entry.aspectRatio) + '</span></div></div><button class="btn btn-bare library-item-open" aria-label="開啟 ' + esc(entry.name) + '">開啟</button><button class="btn btn-bare danger library-item-delete" aria-label="刪除 ' + esc(entry.name) + '">刪除</button>';
     const open = () => {
       applyLibraryEntry(entry);
       render(); saveNow();
@@ -1396,6 +1450,7 @@ function renderLibraryPanel() {
     const info = item.querySelector('.library-item-info');
     info.addEventListener('click', open);
     info.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
+    item.querySelector('.library-item-open').addEventListener('click', open);
     item.querySelector('.library-item-delete').addEventListener('click', (e) => {
       e.stopPropagation();
       libraryDelete(entry.id); renderLibraryPanel();
@@ -1792,7 +1847,7 @@ function aiCommit(ai, select, label) {
   render();
   if (readingMode) renderReadingSlide();
   scheduleSave();
-  if (ai && label) showToast(label, { ai: true });
+  if (ai && label) setStatus(label, { ai: true });
 }
 function slideText(s) {
   if (s._chart) return `${s._chart.type} chart; labels: ${s._chart.data.labels.join(', ')}; ` + s._chart.data.datasets.map((d) => `${d.label || 'values'}: ${d.values.join(', ')}`).join('; ');
@@ -1834,7 +1889,7 @@ reg('createPresentation', '{"title":"My paper","subtitle":"Authors, 2026","theme
   const first = { layout: 'title', content: { title: title.trim(), subtitle } };
   const nt = notesOf(a); if (nt) first.notes = nt;
   slides = [first].concat(built);
-  aiCommit(ai, 0, `Created "${clip(title, 30)}"`);
+  aiCommit(ai, 0, `建立了簡報「${clip(title, 30)}」`);
   const over = slides.map((_, i) => i).filter((i) => measureSlide(i).clipped);
   return ok(`Created presentation "${presentationTitle}" with ${plural(slides.length, 'slide')} (theme ${theme}, ${aspectRatio}). Slides: ${order()}.${over.length ? ` WARNING: text is clipped on slide index ${over.join(', ')}; shorten it.` : ''}${warnTail(warnings)}`, { slideCount: slides.length, theme, aspectRatio });
 });
@@ -1844,7 +1899,7 @@ reg('addSlide', '{"layout":"content","content":{"title":"Key results","body":"- 
   const at = toInsertIndex(a.index);
   flushUserEdit();
   slides.splice(at, 0, slide);
-  aiCommit(ai, at, `Added ${slide._chart ? 'chart' : slide._table ? 'table' : slide.layout} slide ${at + 1}`);
+  aiCommit(ai, at, `新增了第 ${at + 1} 頁（${kindZh(slide)}）`);
   const o = overflowNote(at);
   return ok(`Added ${kindLabel(slide)} slide at index ${at}${at === slides.length - 1 ? ' (end)' : ''}. Deck: ${plural(slides.length, 'slide')}, now showing index ${currentIndex}.${o ? ' ' + o : ''}${warnTail(warnings)}`, { index: at, slideCount: slides.length });
 });
@@ -1876,7 +1931,7 @@ reg('updateSlide', '{"index":2,"content":{"body":"- New point"}}', (a, ai) => {
     const allowed = LAYOUT_FIELDS[s.layout];
     Object.keys(fields).forEach((f) => { if (!allowed.includes(f) && fields[f] !== '') warnings.push(`'${f}' is stored but not shown by layout '${s.layout}' (it uses: ${allowed.join(', ')})`); });
   }
-  aiCommit(ai, i, `Edited slide ${i + 1}`);
+  aiCommit(ai, i, `修改了第 ${i + 1} 頁`);
   const o = overflowNote(i);
   return ok(`Updated ${slideSummary(i)}: ${changed.join(', ')}.${o ? ' ' + o : ''}${warnTail(warnings)}`, { index: i, changed });
 });
@@ -1887,7 +1942,7 @@ reg('removeSlide', '{"index":3}', (a, ai) => {
   flushUserEdit();
   slides.splice(i, 1);
   const sel = slides.length ? Math.min(i, slides.length - 1) : 0;
-  aiCommit(ai, sel, `Removed slide ${i + 1}`);
+  aiCommit(ai, sel, `刪除了第 ${i + 1} 頁`);
   return ok(`Removed slide index ${i} "${title}" (${kindLabel(s)}). ${slides.length ? `${plural(slides.length, 'slide')} remain; later slides shifted down by one. Now showing index ${currentIndex}.` : 'The deck is now empty.'}`, { slideCount: slides.length, currentIndex });
 });
 
@@ -1898,7 +1953,7 @@ reg('moveSlide', '{"from":4,"to":1}', (a, ai) => {
   flushUserEdit();
   const [s] = slides.splice(from, 1);
   slides.splice(to, 0, s);
-  aiCommit(ai, to, `Moved slide ${from + 1} to position ${to + 1}`);
+  aiCommit(ai, to, `把第 ${from + 1} 頁移到第 ${to + 1} 頁`);
   return ok(`Moved "${slideTitle(s)}" from index ${from} to index ${to}. New order: ${order()}.`, { from, to });
 });
 
@@ -1922,7 +1977,8 @@ reg('goToSlide', '{"index":2}', (a, ai) => {
   currentIndex = i;
   if (ai) startFlash(i);
   markActiveThumb(); renderCanvas(); renderEditPanel(); scrollThumbIntoView(i); scheduleState();
-  if (ai) showToast(`Showing slide ${i + 1}`, { ai: true });
+  renderStatus();
+  if (ai) setStatus(`帶你看第 ${i + 1} 頁`, { ai: true });
   return ok(`Showing ${slideSummary(i)}.`, { index: i });
 });
 
@@ -1930,7 +1986,7 @@ reg('duplicateSlide', '{"index":2}', (a, ai) => {
   const i = toIndex(pick(a, ['index', 'slide', 'slideIndex']), 'index', '{"index":2}');
   flushUserEdit();
   slides.splice(i + 1, 0, JSON.parse(JSON.stringify(slides[i])));
-  aiCommit(ai, i + 1, `Duplicated slide ${i + 1}`);
+  aiCommit(ai, i + 1, `複製了第 ${i + 1} 頁`);
   return ok(`Copied slide index ${i} to a new slide at index ${i + 1}. Deck: ${plural(slides.length, 'slide')}; the copy is selected.`, { index: i + 1, slideCount: slides.length });
 });
 
@@ -1940,7 +1996,7 @@ reg('setSpeakerNotes', '{"index":0,"notes":"Welcome everyone; introduce the pape
   if (raw === undefined) bad('notes is required: the speaker notes text (an empty string clears them).');
   const notes = asText(raw, 'notes');
   slides[i].notes = notes;
-  aiCommit(ai, i, `Notes on slide ${i + 1}`);
+  aiCommit(ai, i, `更新了第 ${i + 1} 頁的講者備註`);
   return ok(notes ? `Set speaker notes (${notes.length} chars) on ${slideSummary(i)}.` : `Cleared the speaker notes of ${slideSummary(i)}.`, { index: i });
 });
 
@@ -1950,7 +2006,7 @@ reg('setTheme', '{"theme":"midnight"}', (a, ai) => {
   const t = normTheme(raw);
   if (t === theme) return ok(`The theme is already "${t}"; nothing changed.`);
   const from = theme; theme = t;
-  aiCommit(ai, slides.length ? currentIndex : null, `Theme: ${t}`);
+  aiCommit(ai, slides.length ? currentIndex : null, `主題改為${(themes[t] || {}).label || t}`);
   return ok(`Theme changed from "${from}" to "${t}" for all ${plural(slides.length, 'slide')}${slides.some((s) => s._chart || s._table) ? '; charts and tables were recoloured' : ''}.`, { theme: t });
 });
 
@@ -1960,7 +2016,7 @@ reg('setAspectRatio', '{"aspectRatio":"4:3"}', (a, ai) => {
   const r = normRatio(raw);
   if (r === aspectRatio) return ok(`The aspect ratio is already ${r}; nothing changed.`);
   const from = aspectRatio; aspectRatio = r;
-  aiCommit(ai, slides.length ? currentIndex : null, `Aspect ratio: ${r}`);
+  aiCommit(ai, slides.length ? currentIndex : null, `比例改為 ${r}`);
   return ok(`Aspect ratio changed from ${from} to ${r} for all ${plural(slides.length, 'slide')}.`, { aspectRatio: r });
 });
 
@@ -1973,7 +2029,7 @@ reg('embedContent', '{"title":"Pipeline","html":"<svg viewBox=\'0 0 800 400\'>..
   const nt = notesOf(a); if (nt) slide.notes = nt;
   flushUserEdit();
   slides.push(slide);
-  aiCommit(ai, slides.length - 1, `Added embed slide ${slides.length}`);
+  aiCommit(ai, slides.length - 1, `新增了第 ${slides.length} 頁（嵌入）`);
   return ok(`Added embed slide at index ${slides.length - 1}. Deck: ${plural(slides.length, 'slide')}.${warnTail(warnings)}`, { index: slides.length - 1, slideCount: slides.length });
 });
 
@@ -1983,7 +2039,7 @@ reg('addTable', '{"title":"Results","headers":["Model","BLEU","Cost"],"rows":[["
   const nt = notesOf(a); if (nt) slide.notes = nt;
   flushUserEdit();
   slides.push(slide);
-  aiCommit(ai, slides.length - 1, `Added table slide ${slides.length}`);
+  aiCommit(ai, slides.length - 1, `新增了第 ${slides.length} 頁（表格）`);
   const o = overflowNote(slides.length - 1);
   return ok(`Added table slide at index ${slides.length - 1} (${t.rows.length} rows x ${t.headers.length} columns). Deck: ${plural(slides.length, 'slide')}. Change it later with updateTable.${o ? ' ' + o : ''}${warnTail(t.warnings)}`, { index: slides.length - 1, slideCount: slides.length });
 });
@@ -2010,7 +2066,7 @@ reg('updateTable', '{"index":4,"rows":[["Base","27.3"],["Big","28.4"]]}', (a, ai
   const title = pick(a, ['title']); if (title !== undefined) { s.content.title = asText(title, 'title'); changed.push('title'); }
   const caption = pick(a, ['caption']); if (caption !== undefined) { s.content.caption = asText(caption, 'caption'); changed.push('caption'); }
   if (!changed.length) bad('nothing to change: pass headers, rows, title, caption, body or bodyPosition.');
-  aiCommit(ai, i, `Updated table on slide ${i + 1}`);
+  aiCommit(ai, i, `更新了第 ${i + 1} 頁的表格`);
   const o = overflowNote(i);
   return ok(`Updated the table at ${slideSummary(i)}: ${changed.join(', ')}.${o ? ' ' + o : ''}${warnTail(warnings)}`, { index: i });
 });
@@ -2021,7 +2077,7 @@ reg('addChart', '{"type":"bar","title":"BLEU score","data":{"labels":["Base","Bi
   const nt = notesOf(a); if (nt) slide.notes = nt;
   flushUserEdit();
   slides.push(slide);
-  aiCommit(ai, slides.length - 1, `Added ${ch.type} chart ${slides.length}`);
+  aiCommit(ai, slides.length - 1, `新增了第 ${slides.length} 頁（${CHART_ZH[ch.type] || '圖表'}）`);
   return ok(`Added ${ch.type} chart at index ${slides.length - 1} (${plural(ch.data.labels.length, 'label')} x ${plural(ch.data.datasets.length, 'series')}). Deck: ${plural(slides.length, 'slide')}. Change it later with updateChart.${warnTail(ch.warnings)}`, { index: slides.length - 1, slideCount: slides.length });
 });
 
@@ -2064,7 +2120,7 @@ reg('updateChart', '{"index":3,"data":{"labels":["A","B"],"datasets":[{"label":"
   const caption = pick(a, ['caption']); if (caption !== undefined) { s.content.caption = asText(caption, 'caption'); changed.push('caption'); }
   if (!changed.length) bad('nothing to change: pass data, options, type, title or caption.');
   if (cur.type === 'pie' && cur.data.datasets[0].values.every((v) => !(v > 0))) bad(chartHelp('pie values are all zero or negative'));
-  aiCommit(ai, i, `Updated chart on slide ${i + 1}`);
+  aiCommit(ai, i, `更新了第 ${i + 1} 頁的圖表`);
   return ok(`Updated the ${cur.type} chart at ${slideSummary(i)}: ${changed.join(', ')}.${warnTail(warnings)}`, { index: i });
 });
 
@@ -2119,7 +2175,7 @@ reg('loadFromLibrary', '{"id":"1700000000000"}', (a, ai) => {
   if (!entry) { const lib = loadLibrary(); badState(`no saved presentation "${id}". ${lib.length ? 'Available: ' + libraryChoices() + '.' : 'The library is empty.'}`); }
   flushUserEdit();
   applyLibraryEntry(entry);
-  aiCommit(ai, 0, `Loaded "${clip(entry.name, 28)}"`);
+  aiCommit(ai, 0, `載入了「${clip(entry.name, 28)}」`);
   return ok(`Loaded "${entry.name}": ${plural(slides.length, 'slide')}, theme ${theme}, ${aspectRatio}. Slides: ${order()}.`, { slideCount: slides.length });
 });
 reg('deleteFromLibrary', '{"id":"1700000000000"}', (a) => {

@@ -7,7 +7,8 @@ const MAX_DOC_BYTES = 1000000;            // the host refuses to read files over
 const DATA_BUDGET = 7400;                  // hosts may drop data items whose JSON exceeds ~8000 chars
 const EXTS = /\.(md|markdown|mdx|txt)$/i;
 const TYPES = ['highlight', 'note', 'todo', 'question', 'important'];
-const TYPE_LABEL = { highlight: 'Highlight', note: 'Note', todo: 'TODO', question: 'Question', important: 'Important' };
+const TYPE_LABEL = { highlight: 'Highlight', note: 'Note', todo: 'TODO', question: 'Question', important: 'Important' };   // read by the model
+const TYPE_ZH = { highlight: '標示', note: '註記', todo: '待辦', question: '疑問', important: '重要' };                 // shown to the person
 
 // ---- State ----
 let store = { _v: 4, annotations: [] };
@@ -66,18 +67,28 @@ function loadStore() {
   nextAnnId = store.annotations.reduce((m, a) => Math.max(m, parseInt(String(a.id || '').replace('ann_', ''), 10) || 0), 0) + 1;
 }
 
-// ---- Feedback (visible AI activity) ----
-let toastTimer = null;
+// ---- Feedback: one note in the status line (the AI's mark is a small yellow square) ----
+let noteTimer = null;
+function zhError(t) {
+  t = String(t); let m;
+  if ((m = /^"(.+)" was not found\.$/.exec(t))) return `找不到「${m[1]}」，請確認檔名。`;
+  if (/^Access to/.test(t)) return '沒有權限存取這個檔案，檔案必須放在工作區資料夾內。';
+  if (/larger than the 1 MB limit|larger than 1 MB|would be larger than 1 MB/.test(t)) return '檔案超過 1 MB，請拆成較小的檔案。';
+  if (/rate-limiting/.test(t)) return '檔案存取太頻繁，請稍候一秒再試。';
+  if (/Subdirectories|workspace is flat/.test(t)) return '工作區不能有子資料夾，請使用單純的檔名。';
+  if ((m = /^"(.+)" could not be written\.$/.exec(t))) return `無法寫入「${m[1]}」，請稍後再試。`;
+  if ((m = /^"(.+)" could not be accessed\.$/.exec(t))) return `無法讀取「${m[1]}」，請稍後再試。`;
+  return t;
+}
 function showToast(text, kind) {
-  const el = $('aiToast');
+  const el = $('statusNote'), info = $('statusInfo');
   el.replaceChildren();
-  if (kind !== 'error') { const b = document.createElement('span'); b.className = 'badge'; b.textContent = 'AI'; el.appendChild(b); }
-  el.appendChild(document.createTextNode(text));
-  el.style.background = kind === 'error' ? 'var(--danger)' : '';
-  el.style.color = kind === 'error' ? '#fff' : '';
-  el.style.display = '';
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { el.style.display = 'none'; }, kind === 'error' ? 4000 : 2800);
+  el.className = kind === 'error' ? 'error' : '';
+  if (kind !== 'error') { const m = document.createElement('i'); m.className = 'mk'; el.appendChild(m); }
+  el.appendChild(document.createTextNode(kind === 'error' ? zhError(text) : text));
+  el.style.display = ''; info.style.display = 'none';
+  clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { el.style.display = 'none'; info.style.display = ''; }, kind === 'error' ? 5000 : 4000);
 }
 function notify(action, summary, data) { try { mup.notifyInteraction(action, summary, data); } catch {} }
 
@@ -288,7 +299,7 @@ function markText(blocks, a) {
       if (e <= s || !node.nodeValue.slice(s, e).trim()) continue;
       const r = document.createRange(); r.setStart(node, s); r.setEnd(node, e);
       const m = document.createElement('span');
-      m.className = 'annotation-mark'; m.dataset.type = a.type; m.dataset.ann = a.id; m.title = a.note ? `${TYPE_LABEL[a.type]}: ${a.note}` : TYPE_LABEL[a.type];
+      m.className = 'annotation-mark'; m.dataset.type = a.type; m.dataset.ann = a.id; m.title = a.note ? `${TYPE_ZH[a.type]}：${a.note}` : TYPE_ZH[a.type];
       try { r.surroundContents(m); marks.push(m); } catch {}
     }
     if (marks.length) return marks;
@@ -306,10 +317,10 @@ function applyAnnotations(root) {
       for (const b of hit) { b.classList.add('ann-block'); b.dataset.annType = a.type; b.dataset.annIds = ((b.dataset.annIds || '') + ' ' + a.id).trim(); }
       if (hit.length) anchor = hit[0].lastElementChild || hit[0];
     }
-    const label = a.note ? `${TYPE_LABEL[a.type]} · ${a.note.slice(0, 40)}${a.note.length > 40 ? '…' : ''}` : (a.type === 'highlight' || a.type === 'note' ? '' : TYPE_LABEL[a.type]);
+    const label = a.note ? `${TYPE_ZH[a.type]}：${a.note.slice(0, 40)}${a.note.length > 40 ? '…' : ''}` : (a.type === 'highlight' || a.type === 'note' ? '' : TYPE_ZH[a.type]);
     if (anchor && label) {
       const badge = document.createElement('span');
-      badge.className = 'ann-badge'; badge.dataset.type = a.type; badge.dataset.annRef = a.id; badge.textContent = label; badge.title = a.note || TYPE_LABEL[a.type];
+      badge.className = 'ann-badge'; badge.dataset.type = a.type; badge.dataset.annRef = a.id; badge.textContent = label; badge.title = a.note || TYPE_ZH[a.type];
       if (anchor.classList && anchor.classList.contains('annotation-mark')) anchor.after(badge); else anchor.appendChild(badge);
     }
   }
@@ -319,33 +330,53 @@ function scrollViewerTo(el, frac = 0.18) {
   const vr = viewer.getBoundingClientRect(), er = el.getBoundingClientRect();
   viewer.scrollTop += er.top - vr.top - viewer.clientHeight * frac;
 }
-function flashEls(els) { for (const e of els) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 2200); } }
-function flashAnnotation(id) {
+// The person's own navigation: a brief ink outline.
+function flashEls(els) { for (const e of els) { e.classList.remove('nav-flash'); void e.offsetWidth; e.classList.add('nav-flash'); setTimeout(() => e.classList.remove('nav-flash'), 1500); } }
+// The AI's mark. 'write': highlighter stroke that sweeps in and fades (2.8s). 'point': static outline until the next action.
+let aiTimer = null;
+function dropAiWrite() { document.querySelectorAll('.ai-write').forEach((e) => { if (e.classList.contains('editor-band')) e.remove(); else e.classList.remove('ai-write'); }); }
+function aiClear(onlyPoint) {
+  document.querySelectorAll(onlyPoint ? '.ai-point' : '.ai-point,.ai-write').forEach((e) => { if (e.classList.contains('editor-band')) e.remove(); else e.classList.remove('ai-point', 'ai-write'); });
+  if (!onlyPoint) clearTimeout(aiTimer);
+}
+function aiTimeout() { clearTimeout(aiTimer); aiTimer = setTimeout(dropAiWrite, 2800); }
+function aiMark(els, mode, keep) {
+  if (!keep) aiClear();
+  for (const e of els) { e.classList.remove('ai-write', 'ai-point'); void e.offsetWidth; e.classList.add(mode === 'point' ? 'ai-point' : 'ai-write'); }
+  if (mode === 'write') aiTimeout();
+}
+for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => aiClear(true), true);
+function flashAnnotation(id, ai) {
   const els = annElements(id);
-  if (els.length && effectiveMode() !== 'edit') { scrollViewerTo(els[0], 0.35); flashEls(els); }
+  if (ai) aiClear();
+  if (els.length && effectiveMode() !== 'edit') { scrollViewerTo(els[0], 0.35); if (ai) aiMark(els, 'write', true); else flashEls(els); }
   const li = document.querySelector(`.ann-item[data-id="${id}"]`);
-  if (li) { li.scrollIntoView({ block: 'nearest' }); flashEls([li]); }
+  if (li) { li.scrollIntoView({ block: 'nearest' }); if (ai) aiMark([li], 'write', true); else flashEls([li]); }
   const a = store.annotations.find((x) => x.id === id);
-  if (a && a.lineStart) editorBand(a.lineStart, a.lineEnd || a.lineStart, true);
+  if (a && a.lineStart) editorBand(a.lineStart, a.lineEnd || a.lineStart, true, ai ? 'write' : null);
 }
 
-// ---- Highlight a line range (preview blocks + editor band) ----
+// ---- Mark a line range (preview blocks + editor band) ----
 function blocksInRange(l1, l2) { return [...viewer.querySelectorAll('.md-block')].filter((b) => +b.dataset.l1 <= l2 && +b.dataset.l2 >= l1); }
-function flashRange(l1, l2) {
+function flashRange(l1, l2, mode) {
   if (!currentFile) return;
   l2 = Math.max(l1, l2);
   const bl = blocksInRange(l1, l2);
-  if (bl.length && effectiveMode() !== 'edit') { scrollViewerTo(bl[0]); flashEls(bl.slice(0, 40)); }
-  editorBand(l1, l2, effectiveMode() === 'edit' || effectiveMode() === 'split');
+  aiClear();
+  if (bl.length && effectiveMode() !== 'edit') { scrollViewerTo(bl[0]); aiMark(bl.slice(0, 40), mode || 'write', true); }
+  editorBand(l1, l2, effectiveMode() === 'edit' || effectiveMode() === 'split', mode || 'write');
 }
-function editorBand(l1, l2, scroll) {
+function editorBand(l1, l2, scroll, mode) {
   const wrap = $('editorWrap'), nums = $('lineNumbers').children;
   if (!nums.length || wrap.offsetParent === null) return;
   const a = nums[clamp(l1 - 1, 0, nums.length - 1)], b = nums[clamp(l2 - 1, 0, nums.length - 1)];
-  wrap.querySelectorAll('.editor-band').forEach((x) => x.remove());
-  const band = document.createElement('div'); band.className = 'editor-band';
-  band.style.top = a.offsetTop + 'px'; band.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop) + 'px';
-  wrap.appendChild(band); setTimeout(() => band.remove(), 2300);
+  if (mode) {
+    wrap.querySelectorAll('.editor-band').forEach((x) => x.remove());
+    const band = document.createElement('div'); band.className = 'editor-band ' + (mode === 'point' ? 'ai-point' : 'ai-write');
+    band.style.top = a.offsetTop + 'px'; band.style.height = (b.offsetTop + b.offsetHeight - a.offsetTop) + 'px';
+    wrap.appendChild(band);
+    if (mode === 'write') aiTimeout();
+  }
   if (scroll) wrap.scrollTop = Math.max(0, a.offsetTop - wrap.clientHeight * 0.3);
 }
 
@@ -416,13 +447,12 @@ resizer.addEventListener('mousedown', (e) => { e.preventDefault(); resizing = tr
 document.addEventListener('mousemove', (e) => { if (resizing) { $('sidebar').style.width = clamp(e.clientX - $('mainLayout').getBoundingClientRect().left, 150, 420) + 'px'; $('sidebar').classList.remove('collapsed'); } });
 document.addEventListener('mouseup', () => { if (!resizing) return; resizing = false; resizer.classList.remove('active'); document.body.style.cursor = ''; document.body.style.userSelect = ''; });
 
-const DOC_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/></svg>';
 function sortedFiles() { return [...files].sort((a, b) => base(a).toLowerCase().localeCompare(base(b).toLowerCase())); }
 function renderFileList() {
   const tree = $('fileTree');
-  if (!files.length) { tree.innerHTML = '<div class="side-empty">No files yet. Click New to create one, or ask the AI to write notes.</div>'; return; }
+  if (!files.length) { tree.innerHTML = '<div class="side-empty">還沒有檔案。按「新增」建立一個，或請 AI 寫一份筆記。<q>幫我新增 notes.md，寫一份摘要</q></div>'; return; }
   tree.innerHTML = sortedFiles().map((f) =>
-    `<div class="file-item${currentFile && samePath(currentFile.path, f) ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}">${DOC_ICON}<span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="Delete file" aria-label="Delete ${esc(base(f))}">&times;</button></div>`
+    `<div class="file-item${currentFile && samePath(currentFile.path, f) ? ' active' : ''}" data-path="${esc(f)}" title="${esc(base(f))}"><span class="file-name">${esc(base(f))}</span><button class="file-delete" data-del="${esc(f)}" title="刪除檔案" aria-label="刪除 ${esc(base(f))}">刪除</button></div>`
   ).join('');
 }
 function renderOutline() {
@@ -437,7 +467,7 @@ function renderAnnList() {
   wrap.style.display = list.length ? '' : 'none';
   $('annCount').textContent = String(list.filter((a) => !a.resolved).length);
   $('annList').innerHTML = list.map((a) =>
-    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}"><span class="dot"></span><div class="ann-body"><div class="ann-meta">${esc(TYPE_LABEL[a.type] || a.type)}${a.lineStart ? ' · line ' + a.lineStart + (a.lineEnd && a.lineEnd !== a.lineStart ? '-' + a.lineEnd : '') : ''}</div>${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? 'Reopen' : 'Mark done'}" aria-label="${a.resolved ? 'Reopen' : 'Mark done'}">${a.resolved ? '↺' : '✓'}</button><button data-act="delete" title="Delete annotation" aria-label="Delete annotation">&times;</button></div></div>`
+    `<div class="ann-item${a.resolved ? ' resolved' : ''}" data-id="${esc(a.id)}" data-type="${esc(a.type)}"><div class="ann-body"><div class="ann-meta"><b>${esc(TYPE_ZH[a.type] || a.type)}</b>${a.lineStart ? `第 <span class="num">${a.lineStart}${a.lineEnd && a.lineEnd !== a.lineStart ? '–' + a.lineEnd : ''}</span> 行` : ''}</div>${a.selectedText ? `<div class="ann-quote">${esc(a.selectedText.slice(0, 80))}</div>` : ''}${a.note ? `<div class="ann-note">${esc(a.note)}</div>` : ''}</div><div class="ann-actions"><button data-act="resolve" title="${a.resolved ? '重新開啟' : '標為完成'}" aria-label="${a.resolved ? '重新開啟' : '標為完成'}">${a.resolved ? '重開' : '完成'}</button><button data-act="delete" title="刪除註解" aria-label="刪除註解">刪除</button></div></div>`
   ).join('');
 }
 function renderSidebar() { renderFileList(); renderOutline(); renderAnnList(); }
@@ -447,7 +477,7 @@ $('outlineTree').addEventListener('click', (e) => {
   const line = parseInt(it.dataset.line, 10);
   const bl = blocksInRange(line, line);
   if (bl.length && effectiveMode() !== 'edit') { scrollViewerTo(bl[0], 0.08); flashEls([bl[0]]); }
-  if (effectiveMode() !== 'preview') editorBand(line, line, true);
+  if (effectiveMode() !== 'preview') editorBand(line, line, true, null);
   if (document.body.classList.contains('narrow')) setSidebar(false);
 });
 $('annList').addEventListener('click', (e) => {
@@ -461,7 +491,7 @@ $('annList').addEventListener('click', (e) => {
   } else if (act && act.dataset.act === 'delete') {
     store.annotations = store.annotations.filter((x) => x.id !== id); save(); renderViewer(); renderAnnList(); broadcastState();
     notify('annotation-deleted', `User deleted the ${a.type} annotation ${a.id} on "${a.file}".`, { annotation: annCompact(a) });
-  } else { flashAnnotation(id); if (document.body.classList.contains('narrow')) setSidebar(false); }
+  } else { flashAnnotation(id, false); if (document.body.classList.contains('narrow')) setSidebar(false); }
 });
 
 $('fileTree').addEventListener('click', async (e) => {
@@ -491,8 +521,8 @@ $('newFileInput').addEventListener('keydown', async (e) => {
 });
 async function createNewDoc(name) {
   const fname = cleanFileName(name);
-  if (!fname) { showToast('That file name is not valid.', 'error'); return; }
-  if (!workspacePath) { showToast('The workspace is not ready yet.', 'error'); return; }
+  if (!fname) { showToast('檔名不合法，請換一個名稱。', 'error'); return; }
+  if (!workspacePath) { showToast('工作區還沒準備好，請稍候再試。', 'error'); return; }
   const existing = files.find((f) => base(f).toLowerCase() === fname.toLowerCase());
   if (existing) { await openFile(existing, { user: true }); return; }
   await flushSave();
@@ -512,10 +542,10 @@ $('fileInput').addEventListener('change', async (e) => {
   const file = e.target.files[0];
   e.target.value = '';
   if (!file) return;
-  if (!workspacePath) { showToast('The workspace is not ready yet.', 'error'); return; }
-  if (file.size > MAX_DOC_BYTES) { showToast('That file is larger than 1 MB.', 'error'); return; }
+  if (!workspacePath) { showToast('工作區還沒準備好，請稍候再試。', 'error'); return; }
+  if (file.size > MAX_DOC_BYTES) { showToast('檔案超過 1 MB，請拆成較小的檔案。', 'error'); return; }
   const fname = cleanFileName(file.name);
-  if (!fname) { showToast('That file name is not valid.', 'error'); return; }
+  if (!fname) { showToast('檔名不合法，請換一個名稱。', 'error'); return; }
   const content = norm(await file.text());
   await flushSave();
   const w = await writeText(workspacePath + fname, content);
@@ -623,9 +653,10 @@ async function openFile(path, opts = {}) {
   return { ok: true };
 }
 function updateStatus() {
-  if (!currentFile) { $('statusInfo').textContent = 'No file loaded'; $('topTitle').textContent = 'Markdown'; $('topTitle').title = ''; return; }
+  if (!currentFile) { $('statusInfo').textContent = '尚未開啟檔案'; $('topTitle').textContent = ''; $('topTitle').title = ''; return; }
   const text = currentText(), n = store.annotations.filter((a) => a.file === currentFile.name && !a.resolved).length;
-  $('statusInfo').textContent = [`${countLines(text)} lines`, `${text.length.toLocaleString()} chars`, n ? `${n} annotation${n === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
+  const part = (v, unit) => `<span><span class="num">${v}</span> ${unit}</span>`;
+  $('statusInfo').innerHTML = part(countLines(text), '行') + part(text.length.toLocaleString(), '字元') + (n ? part(n, '則註解') : '');
 }
 
 // ==== EDITOR ====
@@ -653,7 +684,7 @@ function autoResizeEditor() {
 let saveTimer = null;
 function setSaveState(s) {
   const el = $('saveState');
-  el.className = s; el.textContent = s === 'dirty' ? 'Unsaved' : s === 'saved' ? 'Saved' : s === 'failed' ? 'Save failed' : '';
+  el.className = s; el.textContent = s === 'dirty' ? '未儲存' : s === 'saved' ? '已儲存' : s === 'failed' ? '儲存失敗' : '';
 }
 function markDirty() {
   dirty = true; setSaveState('dirty');
@@ -758,7 +789,7 @@ viewer.addEventListener('click', (e) => {
   if (EXTS.test(href.split('#')[0])) {
     const r = resolveDoc(decodeURIComponent(href.split('#')[0]));
     if (r.known) openFile(r.path, { user: true }).then((x) => { if (x.error) showToast(x.error, 'error'); });
-    else showToast(`"${r.name}" is not in the workspace.`, 'error');
+    else showToast(`工作區裡沒有「${r.name}」，請確認檔名。`, 'error');
   }
 });
 
@@ -807,7 +838,7 @@ $('annotationToolbar').addEventListener('click', (e) => {
   modal.style.left = clamp(parseInt(tb.style.left, 10) || 8, 4, window.innerWidth - w - 4) + 'px';
   modal.style.top = clamp((parseInt(tb.style.top, 10) || 40) - 44, 4, window.innerHeight - 56) + 'px';
   tb.style.display = 'none';
-  $('noteInput').value = ''; $('noteInput').placeholder = `${TYPE_LABEL[type]} note...`; safeFocus($('noteInput'));
+  $('noteInput').value = ''; $('noteInput').placeholder = `寫下${TYPE_ZH[type]}的內容…`; safeFocus($('noteInput'));
 });
 function saveNote() { if (pendingAnnType && selection) addAnnotation(pendingAnnType, $('noteInput').value.trim()); $('noteModal').style.display = 'none'; pendingAnnType = null; }
 $('noteSave').addEventListener('click', saveNote);
@@ -820,7 +851,7 @@ function addAnnotation(type, note) {
   store.annotations.push(ann); save();
   window.getSelection().removeAllRanges(); selection = null;
   renderViewer(); renderAnnList(); updateStatus(); broadcastState();
-  notify('annotation-created', `User added a ${TYPE_LABEL[type]} annotation (${ann.id}) on "${ann.file}" line${ann.lineEnd !== ann.lineStart ? 's ' + ann.lineStart + '-' + ann.lineEnd : ' ' + ann.lineStart}: "${ann.selectedText.slice(0, 80).replace(/\s+/g, ' ')}"${note ? ' — ' + note : ''}`, { annotation: annCompact(ann) });
+  notify('annotation-created', `User added a ${TYPE_LABEL[type]} annotation (${ann.id}) on "${ann.file}" line${ann.lineEnd !== ann.lineStart ? 's ' + ann.lineStart + '-' + ann.lineEnd : ' ' + ann.lineStart}: "${ann.selectedText.slice(0, 80).replace(/\s+/g, ' ')}"${note ? `, note: "${note.slice(0, 300)}"` : ', no note'}. The user just made this annotation.`, { annotation: annCompact(ann) });
 }
 
 // ==== WORKSPACE ====
@@ -886,7 +917,7 @@ reg('loadFile', async (p, source) => {
   const r = await loadDocFor(raw);
   if (r.error) return bad(r.error);
   if (!(currentFile && samePath(currentFile.path, r.doc.path) && !dirty)) { await openFile(r.doc.path); }
-  if (fromModel(source)) showToast(`opened ${r.doc.name}`);
+  if (fromModel(source)) showToast(`開啟了 ${r.doc.name}`);
   const t = currentText(), hs = parseHeadings(t);
   return ok(`Opened "${r.doc.name}" (${nLines(countLines(t))}, ${hs.length} heading${hs.length === 1 ? '' : 's'}). ${outlineText(hs, 8)}`, docSummary(r.doc.name, t));
 });
@@ -958,7 +989,7 @@ reg('search', async (p, source) => {
   }
   const results = [];
   for (const h of hits) { if (results.length >= max) break; results.push(h); if (JSON.stringify(results).length > DATA_BUDGET - 500) { results.pop(); break; } }
-  if (fromModel(source)) showToast(`searched "${raw.trim().slice(0, 24)}" (${total})`);
+  if (fromModel(source)) showToast(`搜尋了「${raw.trim().slice(0, 24)}」，共 ${total} 筆`);
   const note = (results.length < total ? ` Showing the first ${results.length}; narrow the query or raise maxResults (max 50).` : '') + (unread ? ` ${unread} file(s) were not searched (read limit); call search again with path set to that file.` : '');
   return ok(`${total} hit${total === 1 ? '' : 's'} for "${raw.trim()}"${total ? ' in ' + [...new Set(hits.map((h) => h.file))].slice(0, 8).join(', ') : ''}.${note}${total === 0 ? ' Try a shorter query, or importFolder if files were added outside the panel.' : ''}`, { query: raw.trim(), total, shown: results.length, results });
 });
@@ -1011,7 +1042,7 @@ reg('annotate', async (p, source) => {
       store.annotations.push(ann); save();
       await ensureShown(r.doc, r.text);
       renderViewer(); renderAnnList(); updateStatus(); broadcastState();
-      if (fromModel(source)) { showToast(`added ${TYPE_LABEL[type]} on line ${ls}`); flashAnnotation(ann.id); flashRange(ls, le); }
+      if (fromModel(source)) { showToast(`在第 ${ls} 行加了${TYPE_ZH[type]}註解`); flashAnnotation(ann.id, true); }
       return ok(`Created ${ann.id} (${type}) on "${r.doc.name}" line${le !== ls ? 's ' + ls + '-' + le : ' ' + ls}${ann.note ? ': ' + ann.note.slice(0, 80) : ''}.`, { annotation: annCompact(ann) });
     });
   }
@@ -1026,14 +1057,14 @@ reg('annotate', async (p, source) => {
       store.annotations = store.annotations.filter((x) => x.id !== id); save();
       if (currentFile && currentFile.name === a.file) renderViewer();
       renderAnnList(); updateStatus(); broadcastState();
-      if (fromModel(source)) showToast(`deleted annotation ${id}`);
+      if (fromModel(source)) showToast(`刪除了註解 ${id}`);
       return ok(`Deleted ${id}.`);
     }
     if (sub === 'resolve') {
       a.resolved = true; a.updatedAt = Date.now(); save();
       if (currentFile && currentFile.name === a.file) renderViewer();
       renderAnnList(); updateStatus(); broadcastState();
-      if (fromModel(source)) showToast(`resolved ${id}`);
+      if (fromModel(source)) showToast(`完成了註解 ${id}`);
       return ok(`Resolved ${id} on "${a.file}".`, { annotation: annCompact(a) });
     }
     // update
@@ -1047,7 +1078,7 @@ reg('annotate', async (p, source) => {
     a.updatedAt = Date.now(); save();
     if (doc.known) { const t = currentFile && currentFile.name === a.file ? currentText() : (docCache.get(doc.path) ?? ''); await ensureShown(doc, t); }
     renderViewer(); renderAnnList(); broadcastState();
-    if (fromModel(source)) { showToast(`updated ${id}`); flashAnnotation(id); }
+    if (fromModel(source)) { showToast(`更新了註解 ${id}`); flashAnnotation(id, true); }
     return ok(`Updated ${id}: ${a.type}${a.note ? ', note "' + a.note.slice(0, 60) + '"' : ''}.`, { annotation: annCompact(a) });
   });
 });
@@ -1106,8 +1137,8 @@ reg('getSection', async (p, source) => {
   // Show what the model is reading
   if (fromModel(source) && (!dirty || (currentFile && samePath(currentFile.path, r.doc.path)))) {
     await ensureShown(r.doc, r.text);
-    showToast(label ? `reading "${label.slice(0, 40)}"` : `reading lines ${s}-${e}`);
-    flashRange(s, Math.min(e, s + 12));
+    showToast(label ? `正在讀「${label.slice(0, 40)}」` : `正在讀第 ${s}–${e} 行`);
+    flashRange(s, Math.min(e, s + 12), 'point');
   }
   return ok(`${r.doc.name} ${label ? '"' + label.slice(0, 50) + '" ' : ''}lines ${s}-${e}: showing lines ${data.firstLine}-${data.lastLine} (characters ${data.offset}-${data.offset + data.returned} of ${data.totalChars}).${data.hasMore ? ` More remains: call getSection again with the same arguments plus "offset":${data.nextOffset}.` : ' End of section.'}${alsoMatches ? ' Other matching headings: ' + alsoMatches.join('; ') + '.' : ''}`, data);
 });
@@ -1120,7 +1151,7 @@ reg('readDoc', async (p, source) => {
   if (total === 0) return ok(`"${r.doc.name}" is empty.`, { file: r.doc.name, content: '', totalChars: 0, totalLines: 1, hasMore: false, nextOffset: null });
   if (rp.offset >= total) return bad(`offset ${rp.offset} is past the end of "${r.doc.name}" (${total} characters). Example: {"path":"${r.doc.name}","offset":0}`);
   const data = chunkData(r.text, rp.offset, rp.maxChars, { file: r.doc.name, totalLines: countLines(r.text) }, 1);
-  if (fromModel(source) && rp.offset === 0 && (!dirty || (currentFile && samePath(currentFile.path, r.doc.path)))) { await ensureShown(r.doc, r.text); showToast(`reading ${r.doc.name}`); }
+  if (fromModel(source) && rp.offset === 0 && (!dirty || (currentFile && samePath(currentFile.path, r.doc.path)))) { await ensureShown(r.doc, r.text); showToast(`正在讀 ${r.doc.name}`); }
   return ok(`${r.doc.name}: lines ${data.firstLine}-${data.lastLine} of ${data.totalLines} (characters ${data.offset}-${data.offset + data.returned} of ${data.totalChars}).${data.hasMore ? ` More remains: call readDoc again with {"path":"${r.doc.name}","offset":${data.nextOffset}}.` : ' End of document.'}`, data);
 });
 
@@ -1157,7 +1188,7 @@ reg('createDoc', async (p, source) => {
     let shown = false;
     if (open) { shown = await ensureShown({ path: target, name: fname }, cc.text); if (currentFile && samePath(currentFile.path, target) && currentFile.content !== cc.text) await showDoc(target, fname, cc.text); }
     renderSidebar(); broadcastState();
-    if (open && shown && fromModel(source)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`created ${fname}`); flashRange(1, Math.min(countLines(cc.text), 14)); }
+    if (open && shown && fromModel(source)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`新增了 ${fname}`); flashRange(1, Math.min(countLines(cc.text), 14)); }
     const hs = parseHeadings(cc.text);
     try { mup.emitEvent('doc-created', { path: target }); } catch {}
     return ok(`${exists ? 'Replaced existing' : 'Created'} "${fname}"${exists && oldText !== undefined ? ` (was ${nLines(countLines(oldText))})` : ''} (${nLines(countLines(cc.text))}, ${hs.length} heading${hs.length === 1 ? '' : 's'})${open ? (shown ? ' and opened it for the user' : ' (not shown: the user has unsaved edits in another file)') : ''}.${cc.fixed ? ' Literal \\n sequences in content were converted to real newlines.' : ''} Next: appendToDoc {"path":"${fname}","content":"..."} or getOutline {"path":"${fname}"}.`, docSummary(fname, cc.text));
@@ -1187,7 +1218,7 @@ reg('updateDoc', async (p, source) => {
     const a = prev.split('\n'), b = cc.text.split('\n');
     let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
     const first = Math.min(i + 1, countLines(cc.text));
-    if (fromModel(source) && currentFile && samePath(currentFile.path, d.path)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`updated ${d.name}`); flashRange(first, Math.min(countLines(cc.text), first + 10)); }
+    if (fromModel(source) && currentFile && samePath(currentFile.path, d.path)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`更新了 ${d.name}`); flashRange(first, Math.min(countLines(cc.text), first + 10)); }
     broadcastState();
     const hs = parseHeadings(cc.text);
     return ok(`${created ? 'The file did not exist, so it was created: ' : 'Updated '}"${d.name}": now ${nLines(countLines(cc.text))}, ${hs.length} heading${hs.length === 1 ? '' : 's'}; first changed line ${first}.${wasDirty ? ' The user had unsaved edits in this file; they were replaced.' : ''}${cc.fixed ? ' Literal \\n sequences were converted to real newlines.' : ''}`, docSummary(d.name, cc.text));
@@ -1218,7 +1249,7 @@ reg('appendToDoc', async (p, source) => {
     const total = countLines(next), endLine = total;
     if (currentFile && samePath(currentFile.path, d.path)) { dirty = false; await showDoc(d.path, d.name, next); }
     else await ensureShown({ path: d.path, name: d.name }, next);
-    if (fromModel(source) && currentFile && samePath(currentFile.path, d.path)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`added to ${d.name}`); flashRange(first, endLine); }
+    if (fromModel(source) && currentFile && samePath(currentFile.path, d.path)) { if (effectiveMode() === 'edit') setViewMode('split'); showToast(`在 ${d.name} 後面加了內容`); flashRange(first, endLine); }
     broadcastState();
     return ok(`${created ? 'The file did not exist, so it was created. ' : ''}Appended ${endLine - first + 1} line${endLine - first === 0 ? '' : 's'} to "${d.name}": the new content starts at line ${first}; the document now has ${nLines(total)}.${cc.fixed ? ' Literal \\n sequences were converted to real newlines.' : ''}`, { name: d.name, startLine: first, endLine, totalLines: total });
   });

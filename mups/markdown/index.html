@@ -1,16 +1,16 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Markdown</title>
+  <title>筆記</title>
   <script type="application/mup-manifest">
   {
-    "name": "Markdown",
+    "name": "筆記",
     "description": "Markdown notes workspace: a file list, an editor and a rendered preview with annotations. The user types, selects text and annotates in the UI; you work through this panel's own functions, which keep the screen in sync. Files live in the workspace folder .mup/mup-markdown/ (flat, no subfolders; .md .markdown .mdx .txt, up to 1 MB each). To WRITE, use createDoc (new file), updateDoc (replace the whole file) and appendToDoc (add at the end): the panel opens the result, scrolls to what changed and highlights it for the user; there is no other way to write files. To READ, use getOutline (headings with line numbers), getSection (one section by heading text or line range) and readDoc (a whole file, in parts). loadFile only changes which existing file the user is looking at (createDoc/updateDoc/appendToDoc already open their file); importFolder rescans after files were added outside the panel. annotate adds highlight, note, todo, question or important marks on lines or quoted text; search finds text in all documents and annotations; getContext tells you what is open, selected, visible and annotated. Refer to a file by its name (\"notes.md\") or full path. Long results come in parts: when hasMore is true call again with offset set to nextOffset. The panel reports user edits, file switches, text selections and annotations to you, and keeps a state summary. Typical flow: createDoc {\"name\":\"notes\",\"content\":\"# Notes\\n\\n## Summary\\n...\"} -> appendToDoc {\"path\":\"notes.md\",\"content\":\"## Next steps\\n- ...\"} -> getOutline {\"path\":\"notes.md\"} -> getSection {\"path\":\"notes.md\",\"heading\":\"Summary\"} -> annotate {\"subAction\":\"create\",\"type\":\"todo\",\"lineStart\":3,\"note\":\"verify\"}.",
     "grid": { "minWidth": 2, "minHeight": 2, "preferredWidth": 3, "preferredHeight": 3 },
     "darkMode": true,
-    "notifications": { "level": "notify", "overridable": true },
+    "notifications": { "level": "notify", "overridable": true, "immediate": ["annotation-created"] },
     "functions": [
       {
         "name": "loadFile",
@@ -115,54 +115,34 @@
 </head>
 <body class="mode-split">
   <div id="topBar">
-    <button id="sidebarToggleTop" class="btn icon" title="Show or hide the file list" aria-label="Toggle sidebar">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>
-    </button>
-    <span id="topTitle">Markdown</span>
+    <button id="sidebarToggleTop" class="btn bare" title="顯示或隱藏檔案列表" aria-label="顯示或隱藏檔案列表">檔案</button>
+    <span id="topTitle">筆記</span>
     <div class="top-spacer"></div>
     <span id="saveState" aria-live="polite"></span>
     <div class="view-toggle" id="viewToggle" style="display:none">
-      <button class="vt-btn" data-mode="edit" title="Edit only">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-        <span class="lbl">Edit</span>
-      </button>
-      <button class="vt-btn" data-mode="split" title="Split view">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
-        <span class="lbl">Split</span>
-      </button>
-      <button class="vt-btn" data-mode="preview" title="Preview only">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-        <span class="lbl">Preview</span>
-      </button>
+      <button class="vt-btn" data-mode="edit" title="只顯示編輯區">編輯</button>
+      <button class="vt-btn" data-mode="split" title="編輯與預覽並排">分割</button>
+      <button class="vt-btn" data-mode="preview" title="只顯示預覽">預覽</button>
     </div>
-    <button id="saveBtn" class="btn" style="display:none" title="Save (Ctrl+S)">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17,21 17,13 7,13 7,21"/><polyline points="7,3 7,8 15,8"/></svg>
-      <span class="lbl">Save</span>
-    </button>
+    <button id="saveBtn" class="btn" style="display:none" title="儲存 (Ctrl+S)">儲存</button>
   </div>
 
   <div id="mainLayout">
     <aside id="sidebar">
       <div class="sidebar-header">
-        <span class="sidebar-title">Files</span>
-        <button id="uploadBtn" class="btn" title="Upload file">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          <span class="lbl">Upload</span>
-        </button>
-        <button id="newFileBtn" class="btn" title="New file">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-          <span class="lbl">New</span>
-        </button>
+        <span class="sidebar-title">檔案</span>
+        <button id="uploadBtn" class="btn bare" title="上傳檔案">上傳</button>
+        <button id="newFileBtn" class="btn" title="新增檔案">新增</button>
         <input type="file" id="fileInput" accept=".md,.mdx,.txt,.markdown" style="display:none">
       </div>
-      <div id="newFileRow" style="display:none"><input type="text" id="newFileInput" placeholder="File name, e.g. notes" aria-label="New file name" maxlength="80"></div>
+      <div id="newFileRow" style="display:none"><input type="text" id="newFileInput" placeholder="檔名，例如 notes" aria-label="新檔案的名稱" maxlength="80"></div>
       <div id="fileTree" class="file-tree"></div>
       <div id="outlineWrap" class="side-section" style="display:none">
-        <div class="sidebar-header"><span class="sidebar-title">Outline</span></div>
+        <div class="sidebar-header"><span class="sidebar-title">大綱</span></div>
         <div id="outlineTree" class="side-list"></div>
       </div>
       <div id="annWrap" class="side-section" style="display:none">
-        <div class="sidebar-header"><span class="sidebar-title">Annotations</span><span id="annCount" class="count"></span></div>
+        <div class="sidebar-header"><span class="sidebar-title">註解</span><span id="annCount" class="count"></span></div>
         <div id="annList" class="side-list"></div>
       </div>
     </aside>
@@ -173,45 +153,42 @@
       <div id="editorContainer">
         <div id="editorWrap">
           <div id="lineNumbers"></div>
-          <textarea id="editor" spellcheck="false" placeholder="Start writing markdown..."></textarea>
+          <textarea id="editor" spellcheck="false" placeholder="開始寫 Markdown…"></textarea>
           <div id="editorMirror"></div>
         </div>
         <div id="divider"></div>
         <div id="viewer">
           <div id="emptyState">
-            <div class="empty-icon">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14,2 14,8 20,8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-            </div>
-            <div class="empty-text">Select a file or create a new one</div>
-            <div class="empty-example">Try: &ldquo;Create notes.md with a summary and next steps&rdquo;</div>
+            <p>在這裡寫 Markdown，閱讀排版後的筆記，並在段落上加註解。</p>
+            <p class="ex">「幫我新增 notes.md，寫一份摘要和下一步」</p>
+            <p class="ex">「把第二段改寫得更簡單」</p>
           </div>
         </div>
       </div>
-      <div id="statusBar"><span id="statusInfo">No file loaded</span></div>
-      <div id="aiToast" style="display:none"></div>
+      <div id="statusBar"><span id="statusInfo">尚未開啟檔案</span><span id="statusNote" style="display:none"></span></div>
     </div>
   </div>
 
-  <!-- Floating annotation toolbar -->
+  <!-- Floating annotation menu -->
   <div id="annotationToolbar" style="display:none">
-    <button data-type="highlight" title="Highlight"><i></i>H</button>
-    <button data-type="note" title="Note"><i></i>N</button>
-    <button data-type="todo" title="TODO"><i></i>T</button>
-    <button data-type="question" title="Question"><i></i>?</button>
-    <button data-type="important" title="Important"><i></i>!</button>
+    <button data-type="highlight" title="標示這段文字">標示</button>
+    <button data-type="note" title="加上註記">註記</button>
+    <button data-type="todo" title="加上待辦">待辦</button>
+    <button data-type="question" title="提出疑問">疑問</button>
+    <button data-type="important" title="標為重要">重要</button>
   </div>
   <div id="noteModal" style="display:none">
-    <input type="text" id="noteInput" placeholder="Add a note..." maxlength="500">
-    <button id="noteSave" class="btn primary">Save</button>
-    <button id="noteCancel" class="btn">Cancel</button>
+    <input type="text" id="noteInput" placeholder="寫下註解…" maxlength="500">
+    <button id="noteSave" class="btn primary">儲存</button>
+    <button id="noteCancel" class="btn">取消</button>
   </div>
   <!-- Delete confirm -->
   <div id="deleteModal" style="display:none" role="dialog" aria-modal="true">
-    <div class="modal-title">Delete file?</div>
-    <p class="modal-desc">Delete <strong id="deleteFileName"></strong> from the workspace? This removes the file from disk and its annotations.</p>
+    <div class="modal-title">刪除檔案？</div>
+    <p class="modal-desc">要從工作區刪除 <strong id="deleteFileName"></strong> 嗎？檔案和它的註解都會一併移除。</p>
     <div class="modal-actions">
-      <button id="deleteCancel" class="btn">Cancel</button>
-      <button id="deleteConfirm" class="btn danger">Delete</button>
+      <button id="deleteCancel" class="btn">取消</button>
+      <button id="deleteConfirm" class="btn primary">刪除</button>
     </div>
   </div>
 
