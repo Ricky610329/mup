@@ -82,6 +82,7 @@ export interface OpenAIResponseLike {
   output: unknown[];
   status?: string | null;
   incomplete_details?: { reason?: string } | null;
+  usage?: { input_tokens?: number | null; output_tokens?: number | null } | null;
 }
 
 export function fromOpenAIResponse(resp: OpenAIResponseLike): ProviderResponse {
@@ -104,7 +105,8 @@ export function fromOpenAIResponse(resp: OpenAIResponseLike): ProviderResponse {
   if (resp.status === "incomplete") stopReason = reason === "content_filter" ? "refusal" : reason === "max_output_tokens" ? "max_tokens" : "other";
   else if (refused && toolCalls.length === 0) stopReason = "refusal";
   else if (toolCalls.length > 0) stopReason = "tool_use";
-  return { text: texts.join("\n").trim(), toolCalls, stopReason, raw: resp.output };
+  const usage = resp.usage ? { inputTokens: resp.usage.input_tokens ?? 0, outputTokens: resp.usage.output_tokens ?? 0 } : undefined;
+  return { text: texts.join("\n").trim(), toolCalls, stopReason, raw: resp.output, ...(usage ? { usage } : {}) };
 }
 
 export class OpenAIProvider implements Provider {
@@ -124,7 +126,7 @@ export class OpenAIProvider implements Provider {
       // Stateless: nothing is stored server-side; reasoning items are replayed via their encrypted content.
       store: false,
       include: ["reasoning.encrypted_content"],
-    });
+    }, request.signal ? { signal: request.signal } : undefined);
     return fromOpenAIResponse(response);
   }
 }

@@ -137,6 +137,15 @@ export class PanelAuthoring {
   get generatedDir(): string { return this.deps.generatedDir; }
   get guideWasRead(): boolean { return this.guideRead; }
 
+  /**
+   * What belongs to one conversation: whether the guide was read (a conversation that never saw it must read it before create_panel).
+   * Panels that exist stay; they belong to the workspace.
+   */
+  saveSession(): { guideRead: boolean } { return { guideRead: this.guideRead }; }
+  restoreSession(state: unknown): void {
+    this.guideRead = !!(state as { guideRead?: unknown } | null | undefined)?.guideRead;
+  }
+
   toolDefs(): ToolDef[] {
     return [
       {

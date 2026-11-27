@@ -446,6 +446,10 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); }
 .chat-trigger .trg-name { font-weight: 600; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chat-trigger .trg-what { display: inline-flex; align-items: center; gap: 6px; flex: none; color: var(--ink-3); }
 
+/* A line that is not a message: the person stopped the AI, or a limit ended its work. */
+.chat-msg-row.notice { align-self: stretch; align-items: flex-start; }
+.chat-notice { font-size: 12px; color: var(--ink-3); min-height: 20px; display: flex; align-items: center; }
+
 /* Build: a MUP written on the spot, as stages. */
 .chat-build { align-self: stretch; }
 .build-head { display: flex; align-items: center; gap: 8px; min-height: 26px; font-size: 13px; font-weight: 600; margin-bottom: 2px; }
@@ -482,6 +486,9 @@ input::placeholder, textarea::placeholder { color: var(--ink-3); }
 .chat-input-row .icon-btn { margin-left: -6px; color: var(--ink-3); }
 .chat-input-row .icon-btn:hover { color: var(--ink); background: var(--surface-3); }
 .chat-send { width: 30px; padding: 0; }
+/* While the AI is working and nothing is typed, the send button is the stop control (a filled square). */
+.chat-send.stop .ic { width: 12px; height: 12px; }
+.chat-send.stop .ic rect { fill: currentColor; }
 .chat-img-preview { padding: 8px 12px 0; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .chat-img-preview img { max-height: 44px; max-width: 72px; border-radius: var(--radius); object-fit: cover; }
 .chat-img-preview-name { flex: 1; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

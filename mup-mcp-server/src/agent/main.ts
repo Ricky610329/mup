@@ -17,7 +17,7 @@ import type { FolderTreeNode, FunctionResult, SendLoadMupFn, ServerMessage } fro
 import { Agent, type TurnInput } from "./agent.js";
 import { PanelAuthoring, adoptGeneratedPanels } from "./authoring.js";
 import { ToolHost, DEFAULT_MAX_RESULT_CHARS } from "./tools.js";
-import { buildSystemPrompt } from "./prompt.js";
+import { buildSystemPrompt, workspaceView } from "./prompt.js";
 import { defaultEnvFiles, loadEnvFiles } from "./env.js";
 import { createProvider, resolveProviderName, StartupError } from "./providers/index.js";
 import { runChunks, splitForSpeech } from "./speech.js";
@@ -88,6 +88,7 @@ Options:
   -h, --help           Show this help
 
 Environment (also read from .env): ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENAI_API_KEY, OPENAI_MODEL, MUP_AGENT_PROVIDER
+Limits of one run (the agent decides when it is done; these only stop one that goes on too long): MUP_AGENT_MAX_STEPS (default 100), MUP_AGENT_MAX_RUN_SECONDS (default 1200), MUP_AGENT_MAX_RUN_TOKENS (default 5000000)
 Voice (when OPENAI_API_KEY is set): OPENAI_TRANSCRIBE_MODEL, OPENAI_TTS_MODEL, OPENAI_TTS_VOICE, MUP_VOICE_LANGUAGE
 `;
 
@@ -222,7 +223,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     version: "1.0.0",
     description: "Chat with the LLM. User types messages, LLM responds via sendMessage. Supports markdown rendering in assistant messages.",
     functions: [
-      { name: "sendMessage", description: "Send a message to display in the chat as the assistant. Supports markdown formatting.", inputSchema: { type: "object", properties: { text: { type: "string", description: "Message text to display (supports markdown)" } }, required: ["text"] } },
+      { name: "sendMessage", description: "Send a message to display in the chat as the assistant. Supports markdown formatting.", inputSchema: { type: "object", properties: { text: { type: "string", description: "Message text to display (supports markdown)" }, notice: { type: "boolean", description: "Show it as a quiet notice line instead of a message from the assistant (host use)." } }, required: ["text"] } },
       { name: "getHistory", description: "Get the full chat message history for the current session", inputSchema: { type: "object", properties: {} } },
       { name: "clearHistory", description: "Archive current messages and clear the chat", inputSchema: { type: "object", properties: {} } },
       { name: "resume", description: "Resume the most recent archived chat session, restoring its messages to the display", inputSchema: { type: "object", properties: {} } },
@@ -319,13 +320,38 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   // notifications.immediate: actions a panel lists start a turn on their own, whatever the panel's level is.
   const immediate = new ImmediateActions(manager);
   const echoGrace = Number(process.env.MUP_AGENT_ECHO_GRACE_MS);
-  const agent = new Agent({ provider, tools, manager, immediate, echoGraceMs: process.env.MUP_AGENT_ECHO_GRACE_MS?.trim() && Number.isFinite(echoGrace) && echoGrace >= 0 ? echoGrace : undefined, systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log });
+  // Safety limits of one run (the agent decides when it is done; these only stop one that goes on far too long). Defaults in agent.ts.
+  const limit = (name: string, scale = 1): number | undefined => {
+    const n = Number(process.env[name]);
+    return process.env[name]?.trim() && Number.isFinite(n) && n > 0 ? n * scale : undefined;
+  };
+  // What the model keeps per conversation outside the agent: what the authoring tools showed it, and the per-MUP record of calls.
+  // (batcher is created below; the callbacks only run later.)
+  const session = {
+    save: () => ({ authoring: authoring?.saveSession(), callHistory: ws.callHistory }),
+    restore: (state: unknown) => {
+      const s = state as { authoring?: unknown; callHistory?: typeof ws.callHistory } | undefined;
+      authoring?.restoreSession(s?.authoring);
+      ws.callHistory = s?.callHistory ?? Object.create(null);
+      batcher.clear();
+    },
+  };
+  const agent = new Agent({
+    provider, tools, manager, immediate, session,
+    workspace: () => workspaceView(manager),
+    echoGraceMs: process.env.MUP_AGENT_ECHO_GRACE_MS?.trim() && Number.isFinite(echoGrace) && echoGrace >= 0 ? echoGrace : undefined,
+    maxIterations: limit("MUP_AGENT_MAX_STEPS"),
+    maxRunMs: limit("MUP_AGENT_MAX_RUN_SECONDS", 1000),
+    maxRunTokens: limit("MUP_AGENT_MAX_RUN_TOKENS"),
+    systemPrompt: () => buildSystemPrompt(manager, { authoring: !!authoring }), log,
+  });
 
   // While the host speaks, the microphone may hear it: the Voice panel's interactions must not start a new turn.
   // (sendMessage causes no chat interaction, and a user message typed meanwhile must never be dropped.)
   let hostCallMupId: string | null = null;
-  const toChat = async (text: string) => {
-    const r = await bridge.callFunction("mup-chat", "sendMessage", { text });
+  // `notice`: a quiet line in the chat (the person stopped the run, a limit was reached), not the model speaking.
+  const toChat = async (text: string, notice = false) => {
+    const r = await bridge.callFunction("mup-chat", "sendMessage", notice ? { text, notice: true } : { text });
     if (r.isError) log(`Could not deliver chat message: ${r.content.map((c) => c.text ?? "").join(" ")}`);
   };
   // One reply is split into short chunks. The next chunk is requested while the current one plays (the panel prepares and queues it),
@@ -363,12 +389,19 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       else if (!final) bridge.sendRaw({ type: "thinking", active: true }); // sendMessage renders below the indicator; put it back at the bottom
     },
     onTurnEnd: (_input, outcome) => {
-      trace({ type: "turn-end", iterations: outcome.iterations, hitCap: outcome.hitCap, error: outcome.error ?? null, texts: outcome.texts.length });
+      trace({ type: "turn-end", iterations: outcome.iterations, hitCap: outcome.hitCap, limit: outcome.limit ?? null, stopped: outcome.stopped ?? false, tokens: outcome.tokens ?? 0, error: outcome.error ?? null, texts: outcome.texts.length, notices: outcome.notices?.length ?? 0 });
       if (agent.queued === 0) bridge.sendRaw({ type: "thinking", active: false });
+    },
+    onNotice: async (text) => { trace({ type: "notice", text }); await toChat(text, true); },
+    // Something the person did on a MUP reached a run that is going on: say so in the chat as for a turn that it started.
+    onInjected: (input) => {
+      trace({ type: "injected", panel: input.trigger?.mupId ?? null, actions: input.trigger?.events.map((e) => e.action) ?? [] });
+      if (input.trigger) bridge.sendRaw({ type: "agent-trigger", ...input.trigger });
     },
     // What the AI is doing: tool calls, the long stretch where it writes a new panel, and the reply as it is typed.
     onToolActivity: (activity) => {
-      if (activity.phase === "end") trace({ type: "tool", tool: activity.tool, mupId: activity.mupId ?? null, fn: activity.fn ?? null, ok: activity.ok ?? null, ms: activity.ms ?? null });
+      if (activity.phase === "start" && activity.tool === "wait") trace({ type: "wait-start", seconds: activity.seconds ?? null });
+      if (activity.phase === "end") trace({ type: "tool", tool: activity.tool, mupId: activity.mupId ?? null, fn: activity.fn ?? null, ok: activity.ok ?? null, ms: activity.ms ?? null, ...(activity.seconds !== undefined ? { seconds: activity.seconds } : {}) });
       bridge.sendRaw({ type: "agent-activity", ...activity });
     },
     onToolInput: ({ name, chars }) => { bridge.sendRaw({ type: "agent-compose", tool: name, chars }); },
@@ -396,9 +429,21 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       immediateActions: immediate.of(mupId),
       recentCall: agent.echo.isEcho(mupId),
     });
+    if (mupId !== "mup-chat") trace({ type: "interaction", mupId, action, route: route.type, level: manager.getNotificationLevel(mupId), echo: agent.echo.isEcho(mupId), running: agent.active });
     switch (route.type) {
       case "ignore": return;
       case "notice": void toChat(route.text); return;
+      case "stop":
+        if (agent.stop()) log("Run stopped by the person");
+        return;
+      case "session":
+        // A new conversation, or another one from the history: the agent's context for the old one must not reach it.
+        if (agent.switchConversation(route.id, route.messages)) {
+          batcher.clear();
+          log(`Conversation: ${route.id}`);
+          if (!agent.busy) bridge.sendRaw({ type: "thinking", active: false });
+        }
+        return;
       case "turn":
         if (route.thinking) bridge.sendRaw({ type: "thinking", active: true });
         submit(route.input);

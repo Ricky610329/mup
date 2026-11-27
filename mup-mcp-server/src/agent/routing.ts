@@ -21,9 +21,29 @@ export type Route =
   /** Real-time panel interaction; the caller batches rapid ones before starting a turn. */
   | { type: "panel"; action: string; summary: string }
   /** Tell the user something in chat without involving the model. */
-  | { type: "notice"; text: string };
+  | { type: "notice"; text: string }
+  /** The stop control in the chat: end the run that is going. */
+  | { type: "stop" }
+  /** The chat moved to another conversation (a new one, or one from the history). `messages` is its text log, for a conversation the host has no context for. */
+  | { type: "session"; id: string; messages: Array<{ role: "user" | "assistant"; text: string }> };
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v ? v : undefined);
+
+const MAX_LOG_MESSAGES = 40;
+const MAX_LOG_CHARS = 2000;
+
+/** The user and assistant texts of a chat log sent by the browser: the newest MAX_LOG_MESSAGES, each cut to a sane length. */
+export function chatLogOf(value: unknown): Array<{ role: "user" | "assistant"; text: string }> {
+  if (!Array.isArray(value)) return [];
+  const out: Array<{ role: "user" | "assistant"; text: string }> = [];
+  for (const m of value) {
+    const role = (m as { role?: unknown } | null)?.role;
+    const text = (m as { text?: unknown } | null)?.text;
+    if ((role !== "user" && role !== "assistant") || typeof text !== "string" || !text.trim()) continue;
+    out.push({ role, text: text.length > MAX_LOG_CHARS ? text.slice(0, MAX_LOG_CHARS - 3) + "..." : text });
+  }
+  return out.slice(-MAX_LOG_MESSAGES);
+}
 
 /**
  * Decide what a browser interaction means for the agent.
@@ -39,6 +59,12 @@ export function routeInteraction(ev: InteractionEvent, ctx: RouteContext): Route
       return { type: "turn", input: { text, source: "chat" }, thinking: true };
     }
     if (ev.action === "image") return { type: "notice", text: "這個版本還不支援圖片，請改用文字描述。" };
+    if (ev.action === "stop") return { type: "stop" };
+    if (ev.action === "session") {
+      const data = ev.data as { id?: unknown; messages?: unknown } | undefined;
+      const id = str(data?.id);
+      return id ? { type: "session", id, messages: chatLogOf(data?.messages) } : { type: "ignore" };
+    }
     return { type: "ignore" };
   }
 
@@ -78,6 +104,9 @@ export class EchoGuard {
     list.push({ from, to });
     this.windows.set(mupId, list);
   }
+
+  /** Forget every call (the conversation changed). */
+  clear(): void { this.windows.clear(); }
 
   /** True when an interaction of `mupId` at time `at` falls inside a call or its grace period. */
   isEcho(mupId: string, at: number = this.now()): boolean {
@@ -135,6 +164,12 @@ export class InteractionBatcher {
   }
 
   get size(): number { return this.pending.size; }
+
+  /** Forget everything that was waiting to become a turn (the conversation changed). */
+  clear(): void {
+    for (const entry of this.pending.values()) if (entry.timer !== undefined) this.clearTimer(entry.timer);
+    this.pending.clear();
+  }
 
   add(mupId: string, ev: PanelEvent): void {
     const entry = this.pending.get(mupId) ?? { timer: undefined, events: [], since: this.now() };

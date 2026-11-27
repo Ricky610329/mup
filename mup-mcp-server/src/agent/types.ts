@@ -67,13 +67,19 @@ export interface ProviderRequest {
    * (for create_panel that is the whole HTML file). Called when the call starts (chars 0) and as the arguments grow.
    */
   onToolInput?: (info: { name: string; chars: number }) => void;
+  /** Aborting it cancels the request in flight (the person pressed stop, or started another conversation). complete() then rejects. */
+  signal?: AbortSignal;
 }
+
+/** Tokens one request used, when the vendor reports it. `inputTokens` counts everything the model read, cached or not. */
+export interface TokenUsage { inputTokens: number; outputTokens: number }
 
 export interface ProviderResponse {
   text: string;
   toolCalls: ToolCall[];
   stopReason: StopReason;
   raw?: unknown;
+  usage?: TokenUsage;
 }
 
 export interface Provider {

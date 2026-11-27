@@ -109,12 +109,13 @@ describe("agent loop with the fake provider", () => {
 
     // the tool list is rebuilt before each model call: addTask only exists from the second call on
     const names = provider.requests.map((r) => r.tools.map((t) => t.name));
-    assert.deepEqual(names[0], ["open_panel"]);
+    assert.deepEqual(names[0], ["open_panel", "wait"]);
     assert.ok(names[1].includes("mup-progress__addTask"));
     assert.ok(!names[1].some((n) => n.startsWith("mup-chat")));
-    // the system prompt lists the catalog and open state
-    assert.match(provider.requests[0].system, /mup-progress \(Progress\) \[closed\]: Task progress\./);
-    assert.match(provider.requests[1].system, /mup-progress \(Progress\) \[open\]/);
+    // the system prompt lists the catalog, and then which MUPs are open (refreshed at every request)
+    assert.match(provider.requests[0].system, /mup-progress \(Progress\): Task progress\./);
+    assert.match(provider.requests[0].system, /Open now: \(none\)\nClosed: .*mup-progress/);
+    assert.match(provider.requests[1].system, /Open now: mup-progress\nClosed: /);
     assert.doesNotMatch(provider.requests[0].system, /mup-chat/);
   });
 
@@ -142,9 +143,10 @@ describe("agent loop with the fake provider", () => {
     const outcome = await agent.submit(chat("loop forever"));
     assert.equal(outcome.hitCap, true);
     assert.equal(outcome.iterations, 4);
-    assert.equal(texts.length, 1);
-    assert.equal(texts[0].final, true);
-    assert.match(texts[0].text, /4/);
+    assert.equal(outcome.limit, "steps");
+    assert.equal(texts.length, 0, "the limit is a notice, not something the model said");
+    assert.equal(outcome.notices?.length, 1);
+    assert.match(outcome.notices![0], /步數上限（4 步）/);
     assert.equal(bridge.calls.length, 0);
     assertToolPairing(agent.history);
     assert.equal(agent.history.at(-1)?.role, "tool");
@@ -153,21 +155,21 @@ describe("agent loop with the fake provider", () => {
     assertToolPairing(agent.history);
   });
 
-  it("defaults the cap to 25 iterations", async () => {
+  it("defaults the cap to 100 steps", async () => {
     const { agent } = setup(() => call(`c${Math.random()}`, "open_panel", { panelId: "mup-board" }));
     const outcome = await agent.submit(chat("x"));
-    assert.equal(outcome.iterations, 25);
+    assert.equal(outcome.iterations, 100);
     assert.equal(outcome.hitCap, true);
   });
 
-  it("queues inputs that arrive mid-turn and runs them afterwards, in order", async () => {
+  it("a message that arrives mid-run stops that run and is answered next; later ones queue behind it, in order", async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
     let first = true;
     const { agent, events, provider } = setup(async (req) => {
       if (first) { first = false; await gate; }
       const last = req.messages.filter((m) => m.role === "user").at(-1) as { text: string };
-      return say(`reply to ${last.text}`);
+      return say(`reply to ${last.text.split("\n").at(-1)}`);
     });
     const a = agent.submit(chat("A"));
     await new Promise((r) => setImmediate(r));
@@ -175,14 +177,18 @@ describe("agent loop with the fake provider", () => {
     const b = agent.submit(chat("B"));
     const c = agent.submit({ text: "C", source: "voice" });
     assert.equal(agent.queued, 2);
-    assert.deepEqual(events, ["start:A"]); // B and C have not started
     release();
     const outcomes = await Promise.all([a, b, c]);
     assert.deepEqual(events, ["start:A", "end:A", "start:B", "end:B", "start:C", "end:C"]);
-    assert.deepEqual(outcomes.map((o) => o.texts[0]), ["reply to A", "reply to B", "reply to C"]);
-    assert.deepEqual(agent.history.filter((m) => m.role === "user").map((m) => (m as { text: string }).text), ["A", "B", "C"]);
-    // B's model call saw A's finished turn in its history
-    assert.equal(provider.requests[1].messages.length, 3);
+    assert.equal(outcomes[0].stopped, true);
+    assert.deepEqual(outcomes.map((o) => o.texts[0]), [undefined, "reply to B", "reply to C"]);
+    // A's message stays in the history, B says that the previous run was stopped
+    const users = agent.history.filter((m) => m.role === "user").map((m) => (m as { text: string }).text);
+    assert.equal(users.length, 3);
+    assert.equal(users[0], "A");
+    assert.match(users[1], /stopped your previous run[\s\S]*B$/);
+    assert.equal(users[2], "C");
+    assert.equal(provider.requests.length, 3);
     assert.equal(agent.busy, false);
   });
 

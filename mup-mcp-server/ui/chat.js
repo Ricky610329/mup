@@ -3,6 +3,10 @@
 const CHAT_MAX_HISTORY = 20;
 let chatMessages = [];
 let chatHistory = [];
+// Every conversation has an id. The host keeps what the AI knows of each one under it, so a new conversation starts clean
+// and an earlier one gets its own context back.
+function chatNewId() { return 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+let chatCurrentId = chatNewId();
 let chatRenderedCount = 0;
 let chatWidget = null;        // the dock element (#chatDock) once rendered
 let _chatDataLoaded = false;
@@ -103,8 +107,9 @@ function chatMarkdownInto(el, text) {
 function chatArchiveCurrent() {
   if (chatMessages.length === 0) return;
   const first = chatMessages[0];
+  chatHistory = chatHistory.filter((h) => h.id !== chatCurrentId);
   chatHistory.unshift({
-    id: String(first.timestamp),
+    id: chatCurrentId,
     date: new Date(first.timestamp).toISOString(),
     preview: first.text.slice(0, 50),
     messageCount: chatMessages.length,
@@ -115,7 +120,7 @@ function chatArchiveCurrent() {
 
 const CHAT_STORAGE_KEY = 'mup-chat-data';
 function chatSyncState() {
-  try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify({ _v: 1, messages: chatMessages, history: chatHistory })); } catch {}
+  try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify({ _v: 1, currentId: chatCurrentId, messages: chatMessages, history: chatHistory })); } catch {}
   const last = chatMessages[chatMessages.length - 1];
   const summary = chatMessages.length === 0
     ? 'Chat: empty'
@@ -153,6 +158,16 @@ function chatMetaEl(ts) {
 }
 
 function chatCreateMsgEl(m) {
+  if (m.role === 'notice') {
+    // A quiet line that is not a message: the person stopped the AI, or a limit ended its work.
+    const note = document.createElement('div');
+    note.className = 'chat-msg-row notice';
+    const text = document.createElement('div');
+    text.className = 'chat-notice';
+    text.textContent = m.text;
+    note.appendChild(text);
+    return note;
+  }
   const row = document.createElement('div');
   row.className = `chat-msg-row ${m.role}`;
   const bubble = document.createElement('div');
@@ -262,6 +277,49 @@ function chatRenderFull() {
   chatRefreshLive();
 }
 
+// ---- Conversations ----
+// Starting a new conversation or opening one from the history is a clean start for the AI too: the host swaps what it holds
+// (messages, what it was told of the MUPs, queued reports) for that conversation's own. Only the agent host is told; the MCP
+// entry has no such thing and must not receive these messages.
+
+function chatAgentHost() { return typeof shellHost !== 'undefined' && !!shellHost && shellHost.mode === 'agent'; }
+
+// Tell the host which conversation is on screen. The text log goes along so that a host that has lost its context for this
+// conversation (it was restarted) can rebuild it from what was said.
+function chatAnnounceSession() {
+  if (!chatAgentHost() || !ws || ws.readyState !== WebSocket.OPEN) return;
+  const log = chatMessages.filter((m) => m.role === 'user' || m.role === 'assistant').slice(-40).map((m) => ({ role: m.role, text: String(m.text).slice(0, 2000) }));
+  ws.send(JSON.stringify({ type: 'interaction', mupId: 'mup-chat', action: 'session', summary: 'conversation', data: { id: chatCurrentId, messages: log } }));
+}
+
+function chatStopRun() {
+  if (!chatAgentHost() || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'interaction', mupId: 'mup-chat', action: 'stop', summary: 'stop' }));
+}
+
+function chatSwitchTo(id, messages) {
+  chatArchiveCurrent();
+  chatCurrentId = id;
+  chatMessages = messages;
+  chatStagedImage = null;
+  setThinkingIndicator(false); // the run of the conversation that was left is over
+  chatRenderFull();
+  chatSyncState();
+  chatAnnounceSession();
+}
+
+function chatStartNew() {
+  if (chatMessages.length === 0) return false;
+  chatSwitchTo(chatNewId(), []);
+  return true;
+}
+
+function chatOpenSession(session) {
+  if (session.id === chatCurrentId) return;
+  chatHistory = chatHistory.filter((h) => h.id !== session.id); // it is the current one now, not an archived one
+  chatSwitchTo(session.id, [...session.messages]);
+}
+
 function chatRenderHistoryPanel() {
   if (!chatWidget) return;
   const listEl = chatWidget.querySelector('#chatHistoryList');
@@ -283,9 +341,7 @@ function chatRenderHistoryPanel() {
       <button class="icon-btn chat-history-delete" title="刪除這段對話" aria-label="刪除這段對話">${chatIcon('trash-2')}</button>
     `;
     item.querySelector('.chat-history-item-info').addEventListener('click', () => {
-      chatMessages = [...session.messages];
-      chatRenderFull();
-      chatSyncState();
+      chatOpenSession(session);
       chatWidget.querySelector('#chatHistoryPanel').classList.remove('open');
     });
     item.querySelector('.chat-history-delete').addEventListener('click', (e) => {
@@ -328,6 +384,7 @@ function chatRenderStream() {
 
 function chatHandleDelta(text) {
   if (!chatWidget || typeof text !== 'string' || !text) return;
+  chatTouchThinking();
   if (!chatStream) {
     if (!text.trim()) return;
     chatStreamStart(text.replace(/^\s+/, ''));
@@ -387,7 +444,9 @@ function chatRefreshLive() {
 }
 
 let _thinkingTimer = null;
-const THINKING_TIMEOUT_MS = 120_000; // auto-hide after 2 minutes
+// A run can go on for many minutes, so this is not the length of a run: the indicator goes only after this long without a
+// word from the host (every step, text and call counts as one; a pause the AI chose is at most a minute).
+const THINKING_TIMEOUT_MS = 180_000;
 
 function setThinkingIndicator(active) {
   if (!chatWidget) initChatWidget();
@@ -402,6 +461,14 @@ function setThinkingIndicator(active) {
     _thinkingTimer = setTimeout(() => setThinkingIndicator(false), THINKING_TIMEOUT_MS);
   }
   chatRefreshLive();
+  chatUpdateSendState();
+}
+
+// The host spoke: the run is alive, so the silence timer starts again.
+function chatTouchThinking() {
+  if (!chatThinking) return;
+  if (_thinkingTimer) clearTimeout(_thinkingTimer);
+  _thinkingTimer = setTimeout(() => setThinkingIndicator(false), THINKING_TIMEOUT_MS);
 }
 
 // ---- Tool activity ----
@@ -415,6 +482,7 @@ function chatPanelName(mupId) {
 // mark and name, and the function being called; once nothing runs it names the MUPs that were touched. A click opens the
 // log (.act-log): one row per call with the MUP, the real function name, the duration and the result.
 function chatActParts(m) {
+  if (m.tool === 'wait') return { name: '等待', fn: typeof m.seconds === 'number' ? `${Math.round(m.seconds)} 秒` : '' };
   if (m.tool === 'open_panel') return { name: chatPanelName(m.mupId) || 'MUP', fn: '開啟' };
   if (m.tool === 'read_panel_source') return { name: chatPanelName(m.mupId) || 'MUP', fn: '讀取原始碼' };
   if (m.mupId && m.fn) return { name: chatPanelName(m.mupId), fn: m.fn };
@@ -634,6 +702,7 @@ function chatBuildStop(silent) {
 // agent-compose: the model is writing the arguments of create_panel (the long wait); chars is how much it has written.
 function chatHandleCompose(m) {
   if (!chatWidget || m.tool !== CHAT_CREATE_TOOL) return;
+  chatTouchThinking(); // while a MUP is written these are the only messages that come
   const b = chatBuildEnsure();
   let w = chatBuildLast('running');
   if (!w || (w.key !== 'write' && w.key !== 'fix')) {
@@ -701,6 +770,7 @@ function chatBuildEvent(m) {
 
 function chatHandleActivity(m) {
   if (!chatWidget) return;
+  chatTouchThinking();
   if (m.tool === CHAT_GUIDE_TOOL || m.tool === CHAT_CREATE_TOOL) chatBuildEvent(m);
   else if (m.phase === 'start') chatActStart(m);
   else if (m.phase === 'end') chatActEnd(m);
@@ -740,18 +810,31 @@ function chatRenderImagePreview() {
   chatUpdateSendState();
 }
 
+// While the AI is working (a run can be long), the send button becomes the stop control when there is nothing typed to send.
+// Typing something and sending it also stops the run: the new message is what the AI does next.
+function chatCanStop() { return chatThinking && chatAgentHost(); }
+
 function chatUpdateSendState() {
   if (!chatWidget) return;
   const input = chatWidget.querySelector('#chatInput');
   const btn = chatWidget.querySelector('#chatSendBtn');
-  if (input && btn) btn.disabled = !input.value.trim() && !chatStagedImage;
+  if (!input || !btn) return;
+  const empty = !input.value.trim() && !chatStagedImage;
+  const stop = empty && chatCanStop();
+  btn.classList.toggle('stop', stop);
+  btn.disabled = empty && !stop;
+  const label = stop ? '停止' : '送出';
+  btn.title = stop ? '停止 AI 正在做的事' : '送出（Enter）；換行請按 Shift+Enter';
+  btn.setAttribute('aria-label', label);
+  const icon = stop ? 'square' : 'send';
+  if (btn.dataset.icon !== icon) { btn.dataset.icon = icon; btn.innerHTML = chatIcon(icon); }
 }
 
 function chatSendUserMessage() {
   if (!chatWidget) return;
   const input = chatWidget.querySelector('#chatInput');
   const text = input.value.trim();
-  if (!text && !chatStagedImage) return;
+  if (!text && !chatStagedImage) { if (chatCanStop()) chatStopRun(); return; }
   input.value = '';
   chatAutoResize(input);
   chatStick = true;
@@ -795,18 +878,19 @@ function chatAutoResize(el) {
 }
 
 function chatClearConversation() {
-  if (chatMessages.length === 0) return false;
-  chatArchiveCurrent();
-  chatMessages = [];
-  chatRenderFull();
-  chatSyncState();
-  return true;
+  return chatStartNew();
 }
 
 // Chat function implementation — manifest defined in src/index.ts (registerSystemMup) and src/agent/main.ts.
 function handleChatFunctionCall(fn, args) {
   switch (fn) {
     case 'sendMessage': {
+      if (args.notice) {
+        chatMessages.push({ role: 'notice', text: String(args.text), timestamp: Date.now() });
+        chatRenderIncremental();
+        chatSyncState();
+        return { content: [{ type: 'text', text: 'Notice shown.' }], isError: false };
+      }
       if (chatStream && chatStream.committed) {
         chatStreamFinish(args.text);
       } else {
@@ -821,7 +905,7 @@ function handleChatFunctionCall(fn, args) {
       if (chatMessages.length === 0) {
         content.push({ type: 'text', text: 'No messages yet.' });
       } else {
-        content.push({ type: 'text', text: chatMessages.map(m => `[${m.role}] ${m.text}`).join('\n') });
+        content.push({ type: 'text', text: chatMessages.filter(m => m.role !== 'notice').map(m => `[${m.role}] ${m.text}`).join('\n') });
         for (const m of chatMessages) {
           if (m.image) {
             const match = m.image.match(/^data:(image\/[^;]+);base64,(.+)$/);
@@ -836,18 +920,13 @@ function handleChatFunctionCall(fn, args) {
     }
     case 'clearHistory': {
       const count = chatMessages.length;
-      chatArchiveCurrent();
-      chatMessages = [];
-      chatRenderFull();
-      chatSyncState();
+      chatStartNew();
       return { content: [{ type: 'text', text: count > 0 ? `Archived and cleared ${count} messages.` : 'Chat already empty.' }], isError: false };
     }
     case 'resume': {
       if (chatHistory.length === 0) return { content: [{ type: 'text', text: 'No archived sessions to resume.' }], isError: false };
       const session = chatHistory[0];
-      chatMessages = [...session.messages];
-      chatRenderFull();
-      chatSyncState();
+      chatOpenSession(session);
       return { content: [{ type: 'text', text: `Resumed session from ${chatFormatDate(new Date(session.date).getTime())} with ${session.messageCount} messages.` }], isError: false };
     }
     case 'listHistory': {
@@ -860,9 +939,7 @@ function handleChatFunctionCall(fn, args) {
     case 'loadSession': {
       const session = chatHistory.find(s => s.id === args.id);
       if (!session) return { content: [{ type: 'text', text: `Session ${args.id} not found.` }], isError: true };
-      chatMessages = [...session.messages];
-      chatRenderFull();
-      chatSyncState();
+      chatOpenSession(session);
       return { content: [{ type: 'text', text: `Loaded session from ${chatFormatDate(new Date(session.date).getTime())} with ${session.messageCount} messages.` }], isError: false };
     }
     default:
@@ -901,7 +978,7 @@ function chatDockHtml() {
       <div class="chat-input-row">
         <button class="icon-btn" id="chatImgBtn" title="傳送圖片" aria-label="傳送圖片" type="button">${chatIcon('image')}</button>
         <input type="file" id="chatImgInput" accept="image/*" style="display:none">
-        <button class="btn primary chat-send" id="chatSendBtn" title="送出（Enter）；換行請按 Shift+Enter" aria-label="送出" type="button" disabled>${chatIcon('send')}</button>
+        <button class="btn primary chat-send" id="chatSendBtn" data-icon="send" title="送出（Enter）；換行請按 Shift+Enter" aria-label="送出" type="button" disabled>${chatIcon('send')}</button>
       </div>
     </div>
   </div>`;
@@ -938,6 +1015,7 @@ function renderChatCard() {
 
   sendBtn.addEventListener('click', chatSendUserMessage);
   input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !input.value && chatCanStop()) { e.preventDefault(); chatStopRun(); return; }
     if (e.key === 'Enter' && !e.shiftKey && !composing && !e.isComposing) {
       e.preventDefault();
       chatSendUserMessage();
@@ -993,8 +1071,10 @@ function initChatWidget() {
           if (data.history) chatHistory = data.history;
           if (data.messages?.length > 0) {
             chatMessages = data.messages;
+            chatCurrentId = typeof data.currentId === 'string' && data.currentId ? data.currentId : String(data.messages[0].timestamp);
             chatArchiveCurrent();
             chatMessages = [];
+            chatCurrentId = chatNewId(); // a page that is opened again starts a new conversation
           }
         }
       }

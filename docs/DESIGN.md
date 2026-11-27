@@ -171,7 +171,8 @@ Hover-only controls also show on `:focus-within` and always under `@media (hover
 - **Chat column**, `--surface`, separated from the canvas by tone. Head 40px: 對話 in 13px 600 `--ink-2`, `square-pen` and `history`; the model name is the head's tooltip. The person's message: a `--surface-2` block, radius 10px, padding 8px 12px, right-aligned, at most 85% wide. The AI's reply: plain 14px text. 16px between messages.
 - **AI activity**: one 28px line per stretch of calls, 13px `--ink-2`. While a call runs: the blinking ■, the MUP's mark, its name in `--ink`, the function in `--ink-3`. Afterwards: the marks of the MUPs touched and their names joined by 、, `circle-alert` in `--bad` if a call failed, and `chevron-right`. A click opens the log: one row per call with mark, name, function, duration, result.
 - **MUP 回報** (a turn started on a MUP): one line, the MUP's mark and name and MUP 回報 in `--ink-3`; what was reported is the tooltip.
-- **Composer**: a `--surface-2` block, radius 10px, no border; the text field, a quiet `image` button, `send` as an icon on `--ink` (disabled: `--ink-3`, no fill).
+- **Notice** (the person stopped the AI, or a limit ended its work): one line of 12px `--ink-3` text, no bubble, kept in the conversation.
+- **Composer**: a `--surface-2` block, radius 10px, no border; the text field, a quiet `image` button, `send` as an icon on `--ink` (disabled: `--ink-3`, no fill). While the AI works and nothing is typed, the same button is the stop control: a filled `square` (12px) on `--ink`. It exists only then; typing turns it back into `send`, and sending stops the run and starts with the new message.
 
 ## The AI's mark
 

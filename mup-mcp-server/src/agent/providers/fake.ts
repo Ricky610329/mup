@@ -90,6 +90,26 @@ function genScript(variant: GenVariant, request: ProviderRequest, calls: Array<{
     : `Fake provider: built panel ${FAKE_GEN_ID}${retried} and called setCount. Result: ${resultText(last)}`);
 }
 
+const TOUR_STOPS = ["Orion", "Ursa Major", "Cassiopeia", "Scorpius", "Leo", "Cygnus"];
+export const FAKE_STAR_MAP = "mup-star-map";
+
+function tourScript(stops: number, request: ProviderRequest, calls: Array<{ name: string }>, id: string): ProviderResponse {
+  const call = (name: string, args: Record<string, unknown>, text = ""): ProviderResponse => ({ text, stopReason: "tool_use", toolCalls: [{ id, name, args }] });
+  const { messages, tools } = request;
+  const show = `${FAKE_STAR_MAP}__showConstellation`;
+  if (!tools.some((t) => t.name === show)) {
+    return calls.some((c) => c.name === "open_panel") ? { text: "Fake provider: the star map did not open.", toolCalls: [], stopReason: "end" } : call("open_panel", { panelId: FAKE_STAR_MAP });
+  }
+  const last = messages[messages.length - 1];
+  const reacted = last?.role === "tool" && !!last.note && /Real-time panel interaction/.test(last.note);
+  const lead = reacted ? "Fake provider: you tapped a star; carrying on. " : "";
+  const shown = calls.filter((c) => c.name === show).length;
+  const waits = calls.filter((c) => c.name === "wait").length;
+  if (shown > waits) return call("wait", { seconds: 2 }, lead.trim());
+  if (shown < stops) return call(show, { name: TOUR_STOPS[shown % TOUR_STOPS.length] }, `${lead}Fake provider: stop ${shown + 1}, ${TOUR_STOPS[shown % TOUR_STOPS.length]}.`);
+  return { text: `${lead}Fake provider: the tour of ${stops} constellations is done.`, toolCalls: [], stopReason: "end" };
+}
+
 /**
  * Deterministic round trip with no network: open the Progress panel, add a task to it,
  * then answer with text that includes the tool result. Messages starting with /gen, /genbad
@@ -124,6 +144,11 @@ export const defaultFakeScript: FakeScript = (request) => {
     const first = /^- ([^:\n]+): ([^\n]*)$/m.exec(userText);
     return { text: `Fake provider: reacted to ${first ? `${first[1]} (${first[2].slice(0, 60)})` : "the panel interaction"}.`, toolCalls: [], stopReason: "end" };
   }
+
+  // /tour [n]: a multi-step run for checking the loop without a model: open the star map, then n times (show a constellation, say a
+  // sentence, wait 2 s); an interaction that arrives mid-run (it is in the last tool message's note) is answered with one more sentence.
+  const tour = /^\/tour(?:\s+(\d+))?/.exec(userText);
+  if (tour) return tourScript(Number(tour[1] ?? 4), request, calls, id);
 
   const gen = /^\/(gen|genbad|genbroken)(?![A-Za-z])/.exec(userText);
   if (gen) return genScript(gen[1] === "gen" ? "good" : gen[1] === "genbad" ? "bad" : "broken", request, calls, results, id);
@@ -182,9 +207,20 @@ export class FakeProvider implements Provider {
 
   async complete(request: ProviderRequest): Promise<ProviderResponse> {
     this.requests.push({ ...request, messages: request.messages.slice() });
-    const response = await this.script(request);
-    await this.simulateStreaming(request, response);
-    return response;
+    const work = (async () => {
+      const response = await this.script(request);
+      await this.simulateStreaming(request, response);
+      return response;
+    })();
+    const { signal } = request;
+    if (!signal) return work;
+    // Like a real adapter, give up as soon as the request is aborted.
+    return new Promise<ProviderResponse>((resolve, reject) => {
+      const onAbort = () => reject(new Error("Request was aborted."));
+      if (signal.aborted) return onAbort();
+      signal.addEventListener("abort", onAbort, { once: true });
+      work.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+    });
   }
 
   /** Like a real adapter: report the tool arguments as they are "written", then the reply text in small chunks. */

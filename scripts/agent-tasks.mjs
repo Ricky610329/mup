@@ -11,6 +11,14 @@
 //   "fx": 0.5, "fy": 0.5 }, "waitMs": 800 }, { "waitMs": 2000 }] to act as the user on a panel between messages. A click is a real
 // mouse event at a fraction (fx, fy) of the selected element inside the panel, shown with a visible pointer in recordings.
 //
+// More step kinds, for work that goes on by itself or needs the dashboard itself (not a MUP) to be operated:
+//   { "prompt": "...", "wait": false }   send the message and go on at once (the turn is collected by a later { "await": true }).
+//   { "await": true }                    wait for the turns that were sent with "wait": false to end.
+//   { "waitTools": 3 }                   wait until the host has finished 3 tool calls (the wait tool and every MUP call count).
+//   { "waitTrace": { "type": "wait-start", "count": 2 } }   wait until the trace has that many records of a type (here: the agent has begun its second pause).
+//   { "eval": "js expression", "as": "name" }   run JavaScript in the dashboard page (press stop, start a new chat, close a MUP with
+//                                        its own button...); the value is stored in results.json under evals.<name>.
+//
 // Options:
 //   --tasks <file>     Task list (required).
 //   --out <dir>        Where results.json, screenshots and recordings go (required; keep it outside the repo).
@@ -101,7 +109,7 @@ async function runOnce(task, runIndex, opts) {
 
   const cdpPort = opts.port + 1;
   let chrome = null;
-  const result = { id: task.id, run: runIndex + 1, clean: false, turns: [], toolCalls: 0, toolErrors: [], panels: [], reply: "", expectMet: null, model: null, pageErrors: [] };
+  const result = { id: task.id, run: runIndex + 1, clean: false, turns: [], evals: {}, toolCalls: 0, toolErrors: [], panels: [], reply: "", expectMet: null, model: null, pageErrors: [] };
   const frames = [];
 
   try {
@@ -150,27 +158,49 @@ async function runOnce(task, runIndex, opts) {
     const steps = task.steps ?? task.prompts.map((prompt) => ({ prompt }));
     const promptCount = steps.filter((s) => s.prompt).length;
     let pi = -1;
-    for (const step of steps) {
-      if (step.click) await clickInPanel(step.click, { send, evaluate });
-      if (!step.prompt) { await sleep(step.waitMs ?? 600); continue; }
-      const prompt = step.prompt;
-      pi++;
-      const sentAt = Date.now();
-      await evaluate(`chatSendText(${JSON.stringify(prompt)})`);
+    const pendingTurns = [];
+    // Wait for the pi-th turn-end of the trace and record it as the result of the prompt that was sent at sentAt.
+    const collectTurn = async (turn) => {
       let ended = null;
-      while (Date.now() - sentAt < timeoutMs) {
+      while (Date.now() - turn.sentAt < timeoutMs) {
         await sleep(400);
         const ends = readTrace(traceFile).filter((r) => r.type === "turn-end");
-        if (ends.length > pi) { ended = ends[pi]; break; }
+        if (ends.length > turn.pi) { ended = ends[turn.pi]; break; }
         if (hostExit !== null) break;
       }
       const trace = readTrace(traceFile);
-      const firstTool = trace.find((r) => r.type === "tool" && r.t >= sentAt);
-      result.turns.push({ prompt, seconds: ended ? +((ended.t - sentAt) / 1000).toFixed(1) : null, firstToolSeconds: firstTool ? +((firstTool.t - firstTool.ms - sentAt) / 1000).toFixed(1) : null,
-        iterations: ended?.iterations ?? null, hitCap: ended?.hitCap ?? null, error: ended ? ended.error : "timed out waiting for the turn to end" });
-      if (!ended) break;
+      const firstTool = trace.find((r) => r.type === "tool" && r.t >= turn.sentAt);
+      result.turns.push({ prompt: turn.prompt, seconds: ended ? +((ended.t - turn.sentAt) / 1000).toFixed(1) : null, firstToolSeconds: firstTool ? +((firstTool.t - firstTool.ms - turn.sentAt) / 1000).toFixed(1) : null,
+        iterations: ended?.iterations ?? null, hitCap: ended?.hitCap ?? null, stopped: ended?.stopped ?? null, texts: ended?.texts ?? null, error: ended ? ended.error : "timed out waiting for the turn to end" });
+      return ended;
+    };
+    let evalCount = 0;
+    let failed = false;
+    for (const step of steps) {
+      if (step.click) await clickInPanel(step.click, { send, evaluate });
+      if (step.eval) result.evals[step.as ?? `eval${++evalCount}`] = await evaluate(step.eval);
+      if (step.waitTools) {
+        const since = Date.now();
+        while (Date.now() - since < (step.timeoutS ?? 120) * 1000 && readTrace(traceFile).filter((r) => r.type === "tool").length < step.waitTools && hostExit === null) await sleep(300);
+      }
+      if (step.waitTrace) {
+        const since = Date.now();
+        while (Date.now() - since < (step.timeoutS ?? 120) * 1000 && readTrace(traceFile).filter((r) => r.type === step.waitTrace.type).length < (step.waitTrace.count ?? 1) && hostExit === null) await sleep(200);
+      }
+      if (step.await) {
+        for (const turn of pendingTurns.splice(0)) { if (!(await collectTurn(turn))) { failed = true; break; } }
+        if (failed) break;
+      }
+      if (!step.prompt) { await sleep(step.waitMs ?? (step.eval || step.waitTools || step.waitTrace || step.await ? 300 : 600)); continue; }
+      const prompt = step.prompt;
+      pi++;
+      const turn = { pi, prompt, sentAt: Date.now() };
+      await evaluate(`chatSendText(${JSON.stringify(prompt)})`);
+      if (step.wait === false) { pendingTurns.push(turn); await sleep(step.waitMs ?? 300); continue; }
+      if (!(await collectTurn(turn))) break;
       await sleep(step.waitMs ?? 1200);
     }
+    for (const turn of pendingTurns.splice(0)) await collectTurn(turn); // a turn that was never awaited still counts
 
     await sleep(task.settleMs ?? 1500);
     const trace = readTrace(traceFile);

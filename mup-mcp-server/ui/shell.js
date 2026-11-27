@@ -113,6 +113,7 @@ const shellStatus = { notice: null, timer: null, conn: 'connecting' };
 
 function shellAiLabel(m) {
   const name = (id) => (typeof panelDisplayName === 'function' ? panelDisplayName(id) : id);
+  if (m.tool === 'wait') return '等待';
   if (m.tool === 'get_panel_authoring_guide') return '讀取 MUP 撰寫指南';
   if (m.tool === 'create_panel') return '建立新的 MUP';
   if (m.tool === 'open_panel') return m.mupId ? `開啟「${name(m.mupId)}」` : '開啟 MUP';

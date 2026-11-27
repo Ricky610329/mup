@@ -384,6 +384,7 @@ function connect() {
     setConnectionStatus("disconnected");
     aiResetAll();
     shellAiIdle();
+    setThinkingIndicator(false); // nothing more will come for a run that was going
     if (event.code !== 4001) setTimeout(connect, _reconnectDelay);
     _reconnectDelay = Math.min(_reconnectDelay * 2, _maxReconnectDelay);
   };
@@ -492,7 +493,7 @@ function handleServerMessage(msg) {
     case "chat-delta": chatHandleDelta(msg.text); break;
     case "chat-commit": chatHandleCommit(); break;
     case "chat-discard": chatHandleDiscard(); break;
-    case "host-info": shellHostInfo(msg); break;
+    case "host-info": shellHostInfo(msg); chatAnnounceSession(); break;
     case "system-response": {
       const req = systemRequestMap.get(msg.requestId);
       if (req) {

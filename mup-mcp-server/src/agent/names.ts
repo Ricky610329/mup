@@ -6,3 +6,6 @@ export const CREATE_PANEL_TOOL = "create_panel";
 export const READ_SOURCE_TOOL = "read_panel_source";
 
 export const AUTHORING_TOOL_NAMES: readonly string[] = [GUIDE_TOOL, CREATE_PANEL_TOOL, READ_SOURCE_TOOL];
+
+/** The host's own pause tool: it is handled by the agent loop (it can be cut short), not by a panel. */
+export const WAIT_TOOL = "wait";

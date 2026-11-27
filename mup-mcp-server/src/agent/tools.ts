@@ -6,7 +6,7 @@ import { CONFIG } from "../config.js";
 import type { FunctionResult, MupFunction } from "../types.js";
 import type { ImagePart, ToolCall, ToolDef, ToolResultPart } from "./types.js";
 import type { PanelAuthoring } from "./authoring.js";
-import { AUTHORING_TOOL_NAMES, CREATE_PANEL_TOOL, READ_SOURCE_TOOL } from "./names.js";
+import { AUTHORING_TOOL_NAMES, CREATE_PANEL_TOOL, READ_SOURCE_TOOL, WAIT_TOOL } from "./names.js";
 
 // ---- Limits ----
 
@@ -17,7 +17,7 @@ export const DEFAULT_MAX_IMAGE_BYTES = 4_500_000;
 
 export const OPEN_PANEL_TOOL = "open_panel";
 /** Tool names a panel function must never be given. */
-const RESERVED_TOOL_NAMES = new Set<string>([OPEN_PANEL_TOOL, ...AUTHORING_TOOL_NAMES]);
+const RESERVED_TOOL_NAMES = new Set<string>([OPEN_PANEL_TOOL, WAIT_TOOL, ...AUTHORING_TOOL_NAMES]);
 
 // ---- Tool name encoding ----
 

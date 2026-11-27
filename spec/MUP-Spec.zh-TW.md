@@ -433,7 +433,7 @@ MUP 可以在 manifest 中宣告通知層級，控制 host 如何將互動事件
 { "notifications": { "level": "notify", "overridable": true, "immediate": ["user-move"] } }
 ```
 
-當 MUP 回報的互動，其 `action` 在清單中，支援此欄位的 host 會把這一筆互動當作 `immediate`：立刻交給 LLM，LLM 應立即回應（同一個 MUP 短時間內連續的幾筆會合併成一個回合）。無論該 MUP 的層級是什麼都適用，唯一的例外是層級為 `silent`：靜音的 MUP 仍然保持靜音。其他動作照原本的層級傳遞。防止自我通知的規則仍然成立：LLM 呼叫該 MUP 期間及剛結束後，MUP 回報的互動不會被傳遞。請只用在需要立刻回應的少數動作（一步棋、計時結束、一次選取），不要用在一般編輯。不認得此欄位的 host 會直接忽略。Agent host（`mup-agent`）已實作；MCP 入口（`mup-mcp-server`）尚未實作，會依 MUP 的層級處理清單中的動作。
+當 MUP 回報的互動，其 `action` 在清單中，支援此欄位的 host 會把這一筆互動當作 `immediate`：立刻交給 LLM，LLM 應立即回應（同一個 MUP 短時間內連續的幾筆會合併成一個回合；如果 LLM 正在進行一段較長的工作，host 會把它交給那段工作，LLM 在下一步就會看到）。無論該 MUP 的層級是什麼都適用，唯一的例外是層級為 `silent`：靜音的 MUP 仍然保持靜音。其他動作照原本的層級傳遞。防止自我通知的規則仍然成立：LLM 呼叫該 MUP 期間及剛結束後，MUP 回報的互動不會被傳遞。請只用在需要立刻回應的少數動作（一步棋、計時結束、一次選取），不要用在一般編輯。不認得此欄位的 host 會直接忽略。Agent host（`mup-agent`）已實作；MCP 入口（`mup-mcp-server`）尚未實作，會依 MUP 的層級處理清單中的動作。
 
 ```javascript
 // 聊天 MUP：永遠 immediate，不可覆蓋

@@ -1,5 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
-import type { Message, Provider, ProviderRequest, ProviderResponse, StopReason, ToolCall, ToolDef, ToolResultPart } from "../types.js";
+import type { Message, Provider, ProviderRequest, ProviderResponse, StopReason, TokenUsage, ToolCall, ToolDef, ToolResultPart } from "../types.js";
 
 // Model and effort chosen by the project owner: Haiku 5.5 at high effort (Haiku's own default effort is medium).
 export const DEFAULT_ANTHROPIC_MODEL = "claude-haiku-5-5";
@@ -129,7 +129,21 @@ export function mapAnthropicStopReason(reason: string | null | undefined): StopR
   }
 }
 
-export function fromAnthropicMessage(msg: Pick<BetaMessage, "content" | "stop_reason">): ProviderResponse {
+/** The parts of a message's `usage` that are read (all of its input counters add up to what the model read). */
+export interface UsageLike {
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  cache_read_input_tokens?: number | null;
+  cache_creation_input_tokens?: number | null;
+}
+
+export function usageFromAnthropic(usage: UsageLike | null | undefined): TokenUsage | undefined {
+  if (!usage) return undefined;
+  const inputTokens = (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+  return { inputTokens, outputTokens: usage.output_tokens ?? 0 };
+}
+
+export function fromAnthropicMessage(msg: Pick<BetaMessage, "content" | "stop_reason"> & { usage?: UsageLike | null }): ProviderResponse {
   const texts: string[] = [];
   const toolCalls: ToolCall[] = [];
   for (const block of msg.content) {
@@ -140,7 +154,8 @@ export function fromAnthropicMessage(msg: Pick<BetaMessage, "content" | "stop_re
       toolCalls.push({ id: block.id, name: block.name, args: input });
     }
   }
-  return { text: texts.join("\n").trim(), toolCalls, stopReason: mapAnthropicStopReason(msg.stop_reason), raw: msg.content };
+  const usage = usageFromAnthropic(msg.usage);
+  return { text: texts.join("\n").trim(), toolCalls, stopReason: mapAnthropicStopReason(msg.stop_reason), raw: msg.content, ...(usage ? { usage } : {}) };
 }
 
 /** The parts of a raw stream event this adapter reads (the SDK's event union is much larger). */
@@ -210,7 +225,7 @@ export class AnthropicProvider implements Provider {
       messages: toAnthropicMessages(request.messages),
       cache_control: { type: "ephemeral" },
       ...anthropicRequestOptions(this.model, this.effort),
-    });
+    }, request.signal ? { signal: request.signal } : undefined);
     if (request.onTextDelta || request.onToolInput) {
       const forward = createStreamForwarder({ onTextDelta: request.onTextDelta, onToolInput: request.onToolInput });
       stream.on("streamEvent", (event) => forward(event as unknown as StreamEventLike));
