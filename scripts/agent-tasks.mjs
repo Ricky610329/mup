@@ -36,6 +36,7 @@
 //                      gives exactly 3840x2160. Chrome's screencast only delivers a frame when the page changes, and large frames
 //                      arrive slowly, so expect fewer distinct frames per second at 4K than at 1080p.
 //   --port <n>         First port to use (default 3520; the next one is used for Chrome).
+//   --mups-dir <dir>   Folder the host loads the MUPs from (default: the repo's mups/). For trying changed copies of MUPs without touching the repo.
 //
 // The host reads the repo's .env by itself, so real model calls cost money. Requires a built mup-mcp-server.
 // A run counts as clean when the turn ended without error or step cap and no tool call failed.
@@ -54,7 +55,7 @@ const WebSocket = require("ws");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function parseArgs(argv) {
-  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], scale: 1, quality: "normal", port: 3520 };
+  const o = { tasks: null, out: null, runs: 1, only: null, record: false, provider: null, builder: false, model: null, effort: null, viewport: [1600, 1000], scale: 1, quality: "normal", port: 3520, mupsDir: path.join(REPO, "mups") };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--tasks") o.tasks = path.resolve(argv[++i]);
@@ -70,6 +71,7 @@ function parseArgs(argv) {
     else if (a === "--scale") o.scale = Number(argv[++i]);
     else if (a === "--quality") { o.quality = argv[++i]; if (!["normal", "high"].includes(o.quality)) throw new Error("--quality must be normal or high"); }
     else if (a === "--port") o.port = Number(argv[++i]);
+    else if (a === "--mups-dir") o.mupsDir = path.resolve(argv[++i]);
     else throw new Error(`Unknown argument: ${a}`);
   }
   if (!o.tasks || !o.out) throw new Error("--tasks <file> and --out <dir> are required");
@@ -97,7 +99,7 @@ async function runOnce(task, runIndex, opts) {
     fs.copyFileSync(from, to);
   }
 
-  const hostArgs = [HOST, "--mups-dir", path.join(REPO, "mups"), "--no-open", "--port", String(opts.port)];
+  const hostArgs = [HOST, "--mups-dir", opts.mupsDir, "--no-open", "--port", String(opts.port)];
   if (opts.provider) hostArgs.push("--provider", opts.provider);
   if (opts.builder) hostArgs.push("--generated-dir", path.join(workdir, "generated"));
   const hostLog = [];
