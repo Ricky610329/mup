@@ -43,4 +43,4 @@ Respond in the user's language unless the context requires otherwise (e.g., code
 
 ## Project Context
 
-This is the MUP (Model UI Protocol) project — an interactive UI protocol for LLM conversations. The active codebase is `mup-mcp-server/`. MUP HTML files define UI panels that the LLM can control via function calls.
+This is the MUP (Model UI Protocol) project — an interactive UI protocol for LLM conversations. The active codebase is `mup-mcp-server/` (the MCP server, the dashboard and the standalone agent in `src/agent/`), with `mup-mini-mcp-server/` for developing a single MUP. A MUP is one HTML file with a manifest and a UI: the person uses it with the mouse, the LLM through function calls, and what the person does is reported back to the LLM. The maintained MUPs are in `mups/`; run `npm test` at the repository root after changing code.

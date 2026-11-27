@@ -89,7 +89,7 @@ All three notification methods share a per-MUP 500 ms debounce. If the manifest 
 | `mup.registerWorkspace` / `.mup/<mupId>/` dedicated dirs | Platform extension. |
 | HTTP `/ws-file?path=` endpoint for iframe-side asset loading | Platform extension. |
 | Multi-MUP catalog / grid / pipes / scheduler / multi-instance | Out of scope — mup-mini is single-MUP. |
-| System MUPs (mup-chat, mup-voice) | If you need a chat or voice UI, build it as your own MUP. |
+| The built-in system MUP (mup-chat) | If you need a chat UI, build it as your own MUP. The voice MUP in `mups/` (`voice.html`, 語音對話) is an ordinary MUP and can be loaded on its own. |
 | Permission relay (forwarding MCP tool prompts to the browser) | Browser handles its own permission prompts natively. |
 | Workspace persistence across sessions | No state to persist. |
 | Polling / `checkInteractions` tool | Channel push is the only event path (see flag requirement above). |
@@ -110,8 +110,12 @@ A MUP needs `mup-mcp-server` (the dashboard host) if it relies on:
 
 In this repo's `mups/` folder:
 
-- **mup-mini-friendly**: `notes`, `timer`, `pixel-art`, `chord-pad`, `sound-pad`, `progress`, `voice`, `diagram`, `star-map`, `chess`
-- **dashboard-only**: `pdf-reader`, `markdown`, `slides` (use `mup.system` for file I/O)
+- **mup-mini-friendly**: `notes` (便利貼), `timer` (計時器), `pixel-art` (像素畫板), `chord-pad` (和弦鍵盤), `sound-pad` (鼓機), `progress` (進度追蹤), `voice` (語音對話), `diagram` (流程圖), `star-map` (星圖), `chess` (西洋棋)
+- **dashboard-only**: `pdf-reader` (PDF 閱讀器), `markdown` (筆記), `slides` (簡報); they use `mup.system` for file I/O
+
+`voice` also calls `mup.system` to ask the host for an OpenAI speech service (only the standalone agent offers one); where the host has none, as on mup-mini, it falls back to the browser's built-in speech.
+
+A manifest's `notifications.immediate` makes no difference here: mup-mini delivers every reported interaction through the channel.
 
 ## Browser permissions
 
@@ -125,7 +129,7 @@ The browser itself shows the actual permission dialog the first time a MUP calls
 
 To restrict what the iframe can request, edit the `allow` attribute in `ui/index.html`. There is no CLI flag for this; mup-mini is a dev tool, not a runtime permission system.
 
-The HTTP/WebSocket listener binds to `127.0.0.1` and rejects unrelated browser origins. The iframe's same-origin setting means it is not a security boundary for untrusted HTML. Load panels you trust.
+The HTTP/WebSocket listener binds to `127.0.0.1` and rejects unrelated browser origins. The iframe's same-origin setting means it is not a security boundary for untrusted HTML. Load MUPs you trust.
 
 ## Development
 
@@ -139,7 +143,7 @@ From this package directory, run `npm ci` then `npm test`. Tests rebuild TypeScr
 | MUPs loaded | Many (catalog + grid + chat coexistence) | Exactly one |
 | Platform extensions (`mup.system(*)`, workspace, etc.) | Implemented | **Not implemented** |
 | Tools | `mup` with many actions | `mup` (call function) + `load` (switch target) |
-| UI | Dashboard with chat, voice, drawer, grid | Full-screen iframe, no chrome |
+| UI | Dashboard with chat, MUP library drawer, tiled MUPs | Full-screen iframe, no chrome |
 | Use case | Daily-driver assistant, multi-tool workflows | Build / iterate on one agentic app's UI |
 
 ## Workflow

@@ -10,7 +10,7 @@ Version: `mup/2026-03-17` (Draft)
 
 A **MUP** is an interactive UI component that lives inside an LLM chat interface. It bundles a visual interface with callable functions — the user operates it through the UI, the LLM operates it through function calls, and both sides see each other's actions.
 
-The simplest MUP is a single `.html` file — no build step, no framework, no SDK install. Larger MUPs can use a [directory format](#11-file-formats) for better maintainability.
+The simplest MUP is a single `.html` file — no build step, no framework, no SDK install. Larger MUPs can use a [directory format](#12-file-formats) for better maintainability.
 
 ```
           User
