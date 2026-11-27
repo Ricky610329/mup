@@ -22,7 +22,7 @@ import { defaultEnvFiles, loadEnvFiles } from "./env.js";
 import { createProvider, resolveProviderName, StartupError } from "./providers/index.js";
 import { runChunks, splitForSpeech } from "./speech.js";
 import { registerVoiceActions } from "./voice.js";
-import { routeInteraction, InteractionBatcher } from "./routing.js";
+import { routeInteraction, InteractionBatcher, userActionsEnabled } from "./routing.js";
 import { ImmediateActions } from "./immediate.js";
 
 const TAG = "[mup-agent]";
@@ -89,6 +89,7 @@ Options:
 
 Environment (also read from .env): ANTHROPIC_API_KEY, ANTHROPIC_MODEL, OPENAI_API_KEY, OPENAI_MODEL, MUP_AGENT_PROVIDER
 Limits of one run (the agent decides when it is done; these only stop one that goes on too long): MUP_AGENT_MAX_STEPS (default 100), MUP_AGENT_MAX_RUN_SECONDS (default 1200), MUP_AGENT_MAX_RUN_TOKENS (default 5000000)
+MUP_AGENT_USER_ACTIONS=off: do not tell the model about the person's actions on panels (default on)
 Voice (when OPENAI_API_KEY is set): OPENAI_TRANSCRIBE_MODEL, OPENAI_TTS_MODEL, OPENAI_TTS_VOICE, MUP_VOICE_LANGUAGE
 `;
 
@@ -336,8 +337,10 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       batcher.clear();
     },
   };
+  const userActions = userActionsEnabled();
+  if (!userActions) log("MUP_AGENT_USER_ACTIONS=off: the person's actions on panels are not delivered to the model");
   const agent = new Agent({
-    provider, tools, manager, immediate, session,
+    provider, tools, manager, immediate, session, userActions,
     workspace: () => workspaceView(manager),
     echoGraceMs: process.env.MUP_AGENT_ECHO_GRACE_MS?.trim() && Number.isFinite(echoGrace) && echoGrace >= 0 ? echoGrace : undefined,
     maxIterations: limit("MUP_AGENT_MAX_STEPS"),
@@ -428,6 +431,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
       level: manager.getNotificationLevel(mupId),
       immediateActions: immediate.of(mupId),
       recentCall: agent.echo.isEcho(mupId),
+      userActions,
     });
     if (mupId !== "mup-chat") trace({ type: "interaction", mupId, action, route: route.type, level: manager.getNotificationLevel(mupId), echo: agent.echo.isEcho(mupId), running: agent.active });
     switch (route.type) {

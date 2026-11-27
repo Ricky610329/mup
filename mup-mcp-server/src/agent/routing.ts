@@ -12,6 +12,13 @@ export interface RouteContext {
   immediateActions?: readonly string[];
   /** The panel finished a model call a moment ago: this interaction is probably an echo of that call (see EchoGuard). */
   recentCall?: boolean;
+  /** False when the person's actions on panels are not delivered to the model at all (MUP_AGENT_USER_ACTIONS=off). Default true. */
+  userActions?: boolean;
+}
+
+/** MUP_AGENT_USER_ACTIONS: "off" (also false, 0, no) stops the person's panel actions from reaching the model; anything else, or unset, leaves them on. */
+export function userActionsEnabled(env: Record<string, string | undefined> = process.env): boolean {
+  return !/^(off|false|0|no)$/i.test(env.MUP_AGENT_USER_ACTIONS?.trim() ?? "");
 }
 
 export type Route =
@@ -74,6 +81,8 @@ export function routeInteraction(ev: InteractionEvent, ctx: RouteContext): Route
     return { type: "turn", input: { text: `[Voice] ${transcript}`, source: "voice" }, thinking: false };
   }
 
+  // Switch off: the person's actions on panels are neither queued as notes nor start a turn (chat and voice above still work).
+  if (ctx.userActions === false) return { type: "ignore" };
   // A silent panel stays silent, even for actions its manifest lists as immediate.
   if (ctx.level === "silent") return { type: "ignore" };
   // The panel was just called by the model: what it reports now is the result of that call, not something the user did.

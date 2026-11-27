@@ -5,7 +5,7 @@ import type { FunctionResult } from "../types.js";
 import { Agent, pruneHistory, formatPanelNote, estimateTokens, type TurnInput, type TurnOutcome } from "../agent/agent.js";
 import { ToolHost } from "../agent/tools.js";
 import { buildSystemPrompt } from "../agent/prompt.js";
-import { routeInteraction } from "../agent/routing.js";
+import { routeInteraction, userActionsEnabled } from "../agent/routing.js";
 import { FakeProvider, type FakeScript } from "../agent/providers/fake.js";
 import type { Message, ProviderRequest, ProviderResponse } from "../agent/types.js";
 
@@ -272,6 +272,33 @@ describe("panel activity notes", () => {
       const blob = JSON.stringify(m);
       assert.doesNotMatch(blob, /self echo|quiet click|typed text/);
     }
+  });
+
+  it("MUP_AGENT_USER_ACTIONS=off: the person's panel actions are neither noted for the model nor routed to a turn, chat still works", async () => {
+    assert.equal(userActionsEnabled({}), true);
+    assert.equal(userActionsEnabled({ MUP_AGENT_USER_ACTIONS: "" }), true);
+    assert.equal(userActionsEnabled({ MUP_AGENT_USER_ACTIONS: "on" }), true);
+    for (const v of ["off", "OFF", " false ", "0", "no"]) assert.equal(userActionsEnabled({ MUP_AGENT_USER_ACTIONS: v }), false, v);
+
+    const ev = (mupId: string, action: string) => ({ mupId, action, summary: "s" });
+    const ctx = (level: "notify" | "immediate", userActions?: boolean) => ({ activeCallMupId: null, level, userActions });
+    assert.equal(routeInteraction(ev("mup-live", "go"), ctx("immediate")).type, "panel");
+    assert.equal(routeInteraction(ev("mup-live", "go"), ctx("immediate", true)).type, "panel");
+    assert.equal(routeInteraction(ev("mup-live", "go"), ctx("immediate", false)).type, "ignore");
+    assert.equal(routeInteraction(ev("mup-chat", "message"), ctx("immediate", false)).type, "turn");
+
+    // a notify panel's action reaches the model as a note with the switch on, and not at all with it off
+    const notes: Record<string, string> = {};
+    for (const userActions of [true, false]) {
+      const manager = makeManager();
+      manager.activate("mup-board");
+      manager.addEvent("mup-board", "move", "user moved piece");
+      const agent = new Agent({ provider: new FakeProvider(), tools: new ToolHost({ manager, bridge: makeBridge() as never }), manager, systemPrompt: () => buildSystemPrompt(manager), userActions });
+      await agent.submit(chat("hi"));
+      notes[String(userActions)] = (agent.history[0] as { text: string }).text;
+    }
+    assert.match(notes.true, /\[Panel activity since your last step\]\n\[Board\] move: user moved piece/);
+    assert.equal(notes.false, "hi");
   });
 
   it("formats grouped notes compactly", () => {

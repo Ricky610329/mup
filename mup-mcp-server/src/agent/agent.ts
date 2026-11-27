@@ -123,6 +123,8 @@ export interface AgentDeps {
   maxContextTokens?: number;
   /** How long after a model call on a panel its reports still count as echoes of that call (default: ECHO_GRACE_MS). */
   echoGraceMs?: number;
+  /** False: the person's panel actions are not noted for the model (MUP_AGENT_USER_ACTIONS=off). Default true. */
+  userActions?: boolean;
   log?: (message: string) => void;
 }
 
@@ -409,6 +411,7 @@ export class Agent {
   collectEvents(excludeMupId?: string, echoSince = 0, ctx: Conversation = this.ctx): void {
     for (const e of this.deps.manager.drainEvents()) {
       if (HOST_HANDLED_PANELS.has(e.mupId)) continue;
+      if (this.deps.userActions === false) continue;
       if (excludeMupId && e.mupId === excludeMupId && e.timestamp >= echoSince) continue;
       if (this.echo.isEcho(e.mupId, e.timestamp)) continue;
       if (this.deps.manager.getNotificationLevel(e.mupId) !== "notify") continue;
