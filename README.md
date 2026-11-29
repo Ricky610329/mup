@@ -179,7 +179,7 @@ npm test       # build, test both servers, and check MUP manifests/scripts
 npm run check  # only the manifest and script check
 ```
 
-`npm test` runs 588 tests in `mup-mcp-server`, 32 tests in `mup-mini-mcp-server`, and the project check (`scripts/check-project.mjs`: every manifest validates, no duplicate MUP IDs, every script parses, the helpers shared by both servers have not drifted apart).
+`npm test` runs 589 tests in `mup-mcp-server`, 32 tests in `mup-mini-mcp-server`, and the project check (`scripts/check-project.mjs`: every manifest validates, no duplicate MUP IDs, every script parses, the helpers shared by both servers have not drifted apart).
 
 | Path | Purpose |
 |---|---|

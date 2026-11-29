@@ -179,7 +179,7 @@ npm test       # 編譯、執行兩個伺服器測試，檢查 MUP manifest 與�
 npm run check  # 只做 manifest 與腳本檢查
 ```
 
-`npm test` 會執行 `mup-mcp-server` 的 588 個測試、`mup-mini-mcp-server` 的 32 個測試，以及專案檢查（`scripts/check-project.mjs`：每個 manifest 都通過驗證、MUP ID 不重複、每支腳本都能解析、兩個伺服器共用的程式沒有分歧）。
+`npm test` 會執行 `mup-mcp-server` 的 589 個測試、`mup-mini-mcp-server` 的 32 個測試，以及專案檢查（`scripts/check-project.mjs`：每個 manifest 都通過驗證、MUP ID 不重複、每支腳本都能解析、兩個伺服器共用的程式沒有分歧）。
 
 | 路徑 | 用途 |
 |---|---|
